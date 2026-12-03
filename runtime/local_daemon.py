@@ -1578,13 +1578,15 @@ class Daemon:
         # 統一期貨: only through president_local's cert step
         # (president_connect.local_bind_gate) — the chat bind still cannot.
         # Bitget: only once its real-account run passed (venue_traits verified_modes) — the
-        # shell's connect screen and trusted set follow the same cell
+        # shell's connect screen and trusted set follow the same cell. Bitunix: the same gate
+        # (venue_traits bitunix verified_modes; the shell lists it once its connect screen opens).
         # 永豐金 (SINOPAC, AutoTradeSys fork 2026-10-26): like OKX — the app's
         # venue-connect, gated by _local_real_key_gate (lib/account_sinopac
         # reads the simulation account); the chat bind still cannot.
         cl.LOCAL_OPEN_VENUES = frozenset(cl.LOCAL_OPEN_VENUES
                                          | {"BINANCE", "OKX", "BINGX", "GATEIO", "BYBIT", "STOCKCOIN", "PRESIDENT", "CAPITAL", "SINOPAC"}
-                                         | ({"BITGET"} if cl.venue_traits.verified_modes("bitget") else set()))
+                                         | ({"BITGET"} if cl.venue_traits.verified_modes("bitget") else set())
+                                         | ({"BITUNIX"} if cl.venue_traits.verified_modes("bitunix") else set()))
         # (upstream adds SINOPAC only with its futures gate open, through sinopac_local's bind; the fork's
         # stock bind opens it always — command_listener._fork_sinopac_stock_bind keeps the two apart)
         self.pc.set_seal_key(self.secret)

@@ -27,9 +27,10 @@ contextBridge.exposeInMainWorld("blave", {
   replyNotifySet: (on) => ipcRenderer.invoke("reply-notify-set", on === true),
   replySoundSet: (on) => ipcRenderer.invoke("reply-sound-set", on === true),
   replyNotifyOs: () => ipcRenderer.invoke("reply-notify-os"),
-  replyCue: (kind, snippet, sid) => ipcRenderer.send("reply-cue", { kind: String(kind), snippet: typeof snippet === "string" ? snippet : "", ...(typeof sid === "string" && sid ? { sid } : {}) }),
+  replyCue: (kind, snippet, sid, title) => ipcRenderer.send("reply-cue", { kind: String(kind), snippet: typeof snippet === "string" ? snippet : "", ...(typeof sid === "string" && sid ? { sid } : {}), ...(typeof title === "string" && title ? { title } : {}) }),
   theme: () => ipcRenderer.invoke("theme"),
   themeSet: (v) => ipcRenderer.invoke("theme-set", typeof v === "string" ? v : ""),
+  redactText: (text) => ipcRenderer.invoke("redact-text", typeof text === "string" ? text : ""),   // 回合失敗卡「錯誤訊息」的原文:主行程遮過才上畫面
   errReportPending: (sid) => ipcRenderer.invoke("err-report-pending", typeof sid === "string" ? sid : null),   // sid = 剛結束那一輪的對話;沒帶 = 剛開 app
   errReportDecide: (id, action, always) => ipcRenderer.invoke("err-report-decide", String(id), String(action), always === true),
   errReportMode: () => ipcRenderer.invoke("err-report-mode"),
@@ -38,13 +39,17 @@ contextBridge.exposeInMainWorld("blave", {
   welcomePrefs: () => ipcRenderer.invoke("welcome-prefs"),
   mainMarket: () => ipcRenderer.invoke("main-market"),
   // { v, fresh } 改值;{ seal: true } 從連結畫面進工作頁;{ shown: true } 第二步畫出來了。主行程再驗一次值域
-  mainMarketSet: (p) => ipcRenderer.invoke("main-market-set", p && typeof p === "object" ? { v: p.v, fresh: p.fresh === true, seal: p.seal === true, shown: p.shown === true } : {}),
+  mainMarketSet: (p) => ipcRenderer.invoke("main-market-set", p && typeof p === "object" ? { v: p.v, fresh: p.fresh === true, seal: p.seal === true, shown: p.shown === true, ab: p.ab === "a" || p.ab === "b" ? p.ab : null } : {}),
   onMainMarket: (fn) => ipcRenderer.on("main-market", (_e, s) => fn(s)),
   welcomePrefsSet: (p) => ipcRenderer.invoke("welcome-prefs-set", { ...(p && "done" in p ? { done: p.done === true } : {}), ...(p && "cloudDone" in p ? { cloudDone: p.cloudDone === true } : {}) }),
+  abFirstReply: () => ipcRenderer.invoke("ab-first-reply"),   // 首開 A/B:{ g: "a"|"b", log } 或 null(不在實驗裡)
   introCheck: () => ipcRenderer.invoke("intro-check"),
   introSeen: () => ipcRenderer.invoke("intro-seen"),
   stratPrefs: () => ipcRenderer.invoke("strat-prefs"),
   stratPrefsSet: (p) => ipcRenderer.invoke("strat-prefs-set", { stratOrder: p && p.stratOrder, stratFlags: p && p.stratFlags, stratGroups: p && p.stratGroups, stratGroupsCollapsed: p && p.stratGroupsCollapsed }),
+  // agent 改資料夾的往返(renderer/stratflags.js sgAgentOn):主行程問 begin／push,畫面回 { ok } / { applied }
+  onSgAgent: (fn) => ipcRenderer.on("sg-agent", (_e, m) => fn(m && typeof m === "object" ? { id: m.id, kind: m.kind, env: m.env, groups: m.groups } : {})),
+  sgAgentReply: (id, r) => ipcRenderer.invoke("sg-agent-reply", id, { ok: !!(r && r.ok === true), applied: !(r && r.applied === false) }),
   // 雲端那一袋的部位大小(renderer/portfolio.js):存 ui-prefs.json、主行程綁這次登入;換人讀回 null
   mgSizingCloud: () => ipcRenderer.invoke("mg-sizing-cloud"),
   mgSizingCloudSet: (v) => ipcRenderer.invoke("mg-sizing-cloud-set", v),
@@ -65,7 +70,9 @@ contextBridge.exposeInMainWorld("blave", {
   accountStatus: () => ipcRenderer.invoke("account-status"),
   authState: () => ipcRenderer.invoke("auth-state"),   // 登入狀態的單一來源:out / in / revoked
   balance: () => ipcRenderer.invoke("balance"),   // Blave 餘額:{ balance, trial } 或 null(讀不到);憑證在主行程
-  planStart: (opts) => ipcRenderer.invoke("plan-start", opts),
+  // 方案狀態橫幅(renderer/planbanner.js):{ ok, active };force = 付款回程、登入切換。主行程說「可能變了」時叫 fn
+  planBanner: (force) => ipcRenderer.invoke("plan-banner", force === true),
+  onPlanBannerStale: (fn) => ipcRenderer.on("plan-banner-stale", () => fn()),
   // 改價 v3 付款框(renderer/planv3.js):報價、試用綁卡、綁卡付第一期、框內開主機、只開 888 階、付款頁回程
   plan3Quote: () => ipcRenderer.invoke("plan3-quote"),
   plan3BindTrial: (o) => ipcRenderer.invoke("plan3-bind-trial", o),
@@ -157,6 +164,7 @@ contextBridge.exposeInMainWorld("blave", {
   onEnvSwitch: (fn) => ipcRenderer.on("env-switch", (_e, env) => fn(env)),
   updateState: () => ipcRenderer.invoke("update-state"),
   updateCheck: () => ipcRenderer.invoke("update-check"),
+  updateMove: () => ipcRenderer.invoke("update-move"),   // 更新卡在唯讀位置時關於列的「移到應用程式」:主行程照搬移那一問的關卡走
   updateInstall: (opts) => ipcRenderer.invoke("update-install", { confirmed: !!(opts && opts.confirmed === true) }),   // confirmed = 已在 §4.1 按了重新啟動
   // 更新 modal 的主行程↔畫面往返:主行程送 update-ask → 畫面來拿 → 答 ok / 取消;update-ask-close = 主行程那邊已當取消,框收掉
   updateAskGet: () => ipcRenderer.invoke("update-ask-get"),
@@ -179,6 +187,23 @@ contextBridge.exposeInMainWorld("blave", {
   dataSrcSave: (input) => ipcRenderer.invoke("datasrc-save", input),
   dataSrcBlockers: (name) => ipcRenderer.invoke("datasrc-blockers", name),
   dataSrcRemove: (name) => ipcRenderer.invoke("datasrc-remove", name),
+  // 資料頁(手動更新＋補歷史):寫入一律經主行程交 lib/userdata.py;補歷史只交檔案的位元組,不交路徑
+  udList: () => ipcRenderer.invoke("ud-list"),
+  udDetail: (id) => ipcRenderer.invoke("ud-detail", id),
+  udCreate: (input) => ipcRenderer.invoke("ud-create", input),
+  udAdd: (input) => ipcRenderer.invoke("ud-add", input),
+  udNeedsPublish: (input) => ipcRenderer.invoke("ud-needs-publish", input),
+  udBlockers: (id) => ipcRenderer.invoke("ud-blockers", id),
+  udRemove: (id) => ipcRenderer.invoke("ud-remove", id),
+  udInbound: (input) => ipcRenderer.invoke("ud-inbound", input),
+  udHasMap: (file) => ipcRenderer.invoke("ud-has-map", file),
+  udPlan: (id, file, o) => ipcRenderer.invoke("ud-plan", id, file, o),
+  udApply: (id, file, o) => ipcRenderer.invoke("ud-apply", id, file, o),
+  udDiscard: (file) => ipcRenderer.invoke("ud-discard", file),
+  udSnap: () => ipcRenderer.invoke("ud-snap"),
+  udTurnRows: (snap, sid) => ipcRenderer.invoke("ud-turn-rows", snap, sid),
+  udStale: (names) => ipcRenderer.invoke("ud-stale", names),
+  udTradeStale: () => ipcRenderer.invoke("ud-trade-stale"),
   // 設定 › Agent 規則:這台電腦的常駐規則與回覆語言。存檔回的是本機 daemon 的結果
   rulesState: () => ipcRenderer.invoke("rules-state"),
   rulesSave: (rules, base) => ipcRenderer.invoke("rules-save", { rules, base }),

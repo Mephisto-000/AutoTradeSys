@@ -5,7 +5,7 @@ TAIFEX futures strategy missing the mandatory txf_settlement_mask, an
 indicator-driven Type A strategy without a PLOT_SERIES declaration, and a
 pinned END date (which freezes a deployed strategy's signals forever), and an
 `apply_exits` argument this machine's lib does not have yet (a strategy written on a
-newer lib), before a strategy is submitted to the marketplace or run after being purchased.
+newer lib), and random numbers (refused only under --context edit), before a strategy is submitted to the marketplace or run after being purchased.
 
 Usage:
     python3 lib/quality_check.py [--context install|fork|edit] strategies/xyz.py
@@ -379,10 +379,12 @@ def ladder_roll_findings(filepath: str) -> list[dict]:
 # built on — that is the "external indicator" case the rule targets.
 _PRICE_OR_META_FETCHERS = {
     "fetch_data",  # the strategy's own entry point
-    "fetch_kline", "fetch_kline_batch", "fetch_bingx_kline", "fetch_okx_kline", "fetch_db_kline",
+    "fetch_kline", "fetch_kline_batch", "fetch_bingx_kline", "fetch_okx_kline", "fetch_bitunix_kline",
+    "fetch_db_kline",
     "fetch_twstock_price", "fetch_twstock_price_adj",
     "fetch_twstock_price_batch", "fetch_twstock_price_adj_batch", "fetch_twstock_wide",
     "fetch_twstock_ohlcv", "fetch_twstock_quote", "fetch_twstock_quote_batch", "fetch_usstock_price",
+    "fetch_forex_price",
     "fetch_twfutures_ohlcv", "fetch_twfutures_ohlcv_batch",
     "fetch_stock_futures_batch_daily",
     "fetch_twstock_ohlcv_symbols", "fetch_stock_futures_ohlcv_symbols",
@@ -634,7 +636,8 @@ _SPOT_FIX = ("The backtest clamps it to flat, same as live, but scans and walk-f
 # first day — it raises BatchIncomplete — so a batch strategy whose top-level START
 # is earlier (or can't be read) is "can't tell", see _TW_CDN_BATCH below.
 _DESKTOP_PUBLIC_DATA = frozenset({
-    "fetch_kline", "fetch_kline_batch", "fetch_bingx_kline", "fetch_usstock_price", "price_at",
+    "fetch_kline", "fetch_kline_batch", "fetch_bingx_kline", "fetch_bitunix_kline", "fetch_usstock_price",
+    "fetch_forex_price", "price_at",
     "fetch_fear_greed", "fetch_binance_ticker_24h",
     "fetch_tw_announcements_public", "fetch_tw_breadth_public", "fetch_twfutures_institutional_public",
     "fetch_txf_daily_public", "fetch_twmarket_index_public", "fetch_twmarket_institutional_public",
@@ -647,9 +650,12 @@ _DESKTOP_PUBLIC_DATA = frozenset({
     "settlement_signals_from_db", "tw_not_trading", "twstock_industry_name", "txf_settlement_mask",
     "us_market_closed",
     "fetch_okx_kline",
+    # the user's own manual data (lib/userdata.py): local files, never Blave
+    "fetch_userdata", "align_userdata",
 })
 _BLAVE_DATA = frozenset({
-    "fetch_capital_shortage", "fetch_cme_cot", "fetch_cvd_coin", "fetch_cvd_table", "fetch_db_kline",
+    "fetch_capital_shortage", "fetch_cme_cot", "fetch_cvd_coin", "fetch_cvd_spot_perp", "fetch_cvd_table",
+    "fetch_db_kline",
     "fetch_economic_calendar", "fetch_funding_rate", "fetch_holder_concentration",
     "fetch_liquidation", "fetch_liquidation_coin", "fetch_liquidation_exchanges",
     "fetch_liquidation_map", "fetch_long_short_ratio_coin", "fetch_long_short_ratio_table",
@@ -699,7 +705,9 @@ _TW_CDN_FIRST_DAY = "2010-01-04"   # = lib/data.py _TW_CDN_FIRST_DAY
 _DATA_INERT = frozenset({
     "DataAccessError", "BatchIncomplete", "UnknownFetcher", "TwPublicUnavailable", "TwCdnUnavailable",
     "UsStockUnavailable", "UsStockNotHere", "UsStockNotFound", "FeedNotPublished", "closed_bars_only", "live_feeds",
-    "us_live_strategy",
+    "ForexUnavailable", "ForexNotHere", "ForexNotFound",
+    "BinanceUnavailable", "BinanceSymbolNotFound", "BingXBusy",
+    "us_live_strategy", "UserDataNotHere",
     "FEED_TIMING", "TW_FLOWS", "TWSE_INDUSTRY_NAMES", "PUBLIC_SOURCE_EN", "TW_CLOSED_TYPES",
 })
 # Shipped lib modules that call Blave themselves (the report builders; paper_data's
@@ -834,6 +842,82 @@ def _top_start(tree):
     return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}" if m else None
 
 
+# ── Random numbers in a strategy ───────────────────────────────────────────────
+
+_SYNTHETIC_FIX = ("its backtest and its live position can differ, and prices come only from lib/data.py — "
+                  "remove them (references/strategy-code.md › Data a strategy may use).")
+
+
+def _check_synthetic(tree: ast.AST) -> list[dict]:
+    """np.random.*, default_rng, the random module, scipy.stats.<dist>.rvs — seeded or not."""
+    findings, seen = [], set()
+
+    def hit(node, what):
+        if node.lineno not in seen:
+            seen.add(node.lineno)
+            findings.append(_w(node.lineno, f"{what} — random numbers in a strategy: {_SYNTHETIC_FIX}"))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name == "random" or a.name.startswith("numpy.random"):
+                    hit(node, f"import {a.name}")
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            if node.level == 0 and (mod == "random" or mod.startswith("numpy.random")):
+                hit(node, f"from {mod} import")
+            elif node.level == 0 and mod == "numpy" and any(a.name == "random" for a in node.names):
+                hit(node, "from numpy import random")
+        elif isinstance(node, ast.Attribute):
+            if node.attr == "random" and isinstance(node.value, ast.Name) and node.value.id in ("np", "numpy"):
+                hit(node, f"{node.value.id}.random")
+            elif node.attr == "default_rng":
+                hit(node, "default_rng")
+            elif node.attr == "rvs":
+                hit(node, ".rvs")
+        elif isinstance(node, ast.Name) and node.id == "default_rng":
+            hit(node, "default_rng")
+    return findings
+
+
+# ── Writing the user's data from a strategy ────────────────────────────────────
+
+# a path into userdata/, or the writer's module name in any spelling a string can carry
+# ("lib.userdata" for importlib / __import__ / `python -m lib.userdata` in a subprocess)
+_USERDATA_PATH = re.compile(r"(^|[./\\])userdata([/\\]|$)")
+
+
+def _check_userdata_write(tree: ast.AST) -> list[dict]:
+    """A strategy never writes userdata/: no path into it (open(), Path, os calls all need one),
+    no import of lib.userdata (its writers) — also by name in a string (importlib, __import__,
+    `-m lib.userdata` in a subprocess) — and no touching BLAVE_STRATEGY_RUN, the flag that makes
+    lib.userdata refuse inside a strategy run. Reading goes through lib.data.fetch_userdata.
+    Known limit: a name assembled at run time ("lib." + "user" + "data"), or clearing the whole
+    environment, is not seen statically — the same accepted level as an agent's own shell."""
+    findings, seen = [], set()
+
+    def hit(node, what):
+        if node.lineno not in seen:
+            seen.add(node.lineno)
+            findings.append(_c(node.lineno, f"{what} — a strategy never writes the user's data; read it with "
+                                            f"lib.data.fetch_userdata (references/lib.md › User data)"))
+
+    docs = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs \
+                and _USERDATA_PATH.search(node.value):
+            hit(node, f"path {node.value[:40]!r}")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs \
+                and "BLAVE_STRATEGY_RUN" in node.value:
+            hit(node, "BLAVE_STRATEGY_RUN")
+        elif isinstance(node, ast.ImportFrom) and not node.level and (
+                node.module == "lib.userdata" or node.module == "lib" and any(a.name == "userdata" for a in node.names)):
+            hit(node, "import from lib.userdata")
+        elif isinstance(node, ast.Import) and any(a.name == "lib.userdata" for a in node.names):
+            hit(node, "import lib.userdata")
+    return findings
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _c(line: int, msg: str) -> dict:
@@ -856,16 +940,20 @@ _CHECKS = (
     ("exit_loop", _check_exit_loop),
     ("ladder_roll", _check_ladder_roll),
     ("lib_caps", _check_lib_caps),
+    ("synthetic", _check_synthetic),
+    ("userdata_write", _check_userdata_write),
 )
 # Every id a finding can carry, with its level. tests/check_scan_context.py enumerates it.
 CHECK_LEVELS = {
     "read": "CRITICAL", "compute_signals": "CRITICAL", "txf_mask": "CRITICAL", "end": "CRITICAL",
     "template": "WARNING", "fee": "WARNING", "plot_series": "WARNING", "spot_short": "WARNING",
-    "exit_loop": "WARNING", "ladder_roll": "WARNING", "lib_caps": "CRITICAL",
+    "exit_loop": "WARNING", "ladder_roll": "WARNING", "lib_caps": "CRITICAL", "synthetic": "WARNING",
+    "userdata_write": "CRITICAL",
 }
 CONTEXTS = ("install", "fork", "edit")
-# WARNINGs that refuse the file in these contexts: an unfinished template is not installed or forked.
-BLOCKS_IN = {"template": ("install", "fork")}
+# WARNINGs that refuse the file in these contexts: an unfinished template is not installed or forked;
+# random numbers are not in a strategy you write or change (installed and forked ones run as they are).
+BLOCKS_IN = {"template": ("install", "fork"), "synthetic": ("edit",)}
 
 # install / fork run a WARNING-only file unchanged (references/marketplace.md); the reply then
 # says what the user will see, one plain sentence per warning.
@@ -875,6 +963,7 @@ USER_EFFECT = {
     "spot_short": "its short signals stay flat because spot cannot short",
     "exit_loop": "its stop / target exits are custom code rather than the standard exit helper",
     "ladder_roll": "its scale-in ladder can add or take profit on a futures contract roll instead of a real move",
+    "synthetic": "it uses random numbers, so its backtest and its live position can differ",
 }
 # edit: the user decides whether a warning gets fixed; this is what fixing it would mean.
 EDIT_FIX = {
@@ -884,6 +973,7 @@ EDIT_FIX = {
     "spot_short": "make compute_signals long-only",
     "exit_loop": "use lib.exits.apply_exits",
     "ladder_roll": "reset the ladder at each contract roll",
+    "synthetic": "remove the random numbers",
 }
 
 
@@ -920,7 +1010,10 @@ def next_line(context: str, findings: list) -> str:
                     + "; ".join(USER_EFFECT[w] for w in warns) + ".")
         return "NEXT: Go on with the fork flow (references/marketplace.md, steps 4–5)."
     if blocked:
-        return "NEXT: Do not backtest or submit it — fix every critical finding above, then run this check again."
+        held = list(dict.fromkeys(f["check"] for f in findings if f["level"] == "WARNING" and blocks(context, f)))
+        todo = (["fix every critical finding above"] if any(f["level"] == "CRITICAL" for f in findings) else []) \
+            + [EDIT_FIX[w] for w in held]
+        return "NEXT: Do not backtest or submit it — " + ", and ".join(todo) + ", then run this check again."
     if warns:
         return ("NEXT: Before the backtest or a submission, tell the user each warning in plain words and ask "
                 "whether to fix it (" + "; ".join(EDIT_FIX[w] for w in warns) + "); if the user accepts it "
@@ -993,9 +1086,9 @@ if __name__ == "__main__":
             print("✅ No issues found.")
             return 0
 
-        print(f"{'❌' if criticals else '⚠️ '} {len(results)} issue(s) found in {path}:\n")
+        print(f"{'❌' if any(blocks(_context, r) for r in results) else '⚠️ '} {len(results)} issue(s) found in {path}:\n")
         for r in results:
-            icon = "❌" if r["level"] == "CRITICAL" else "⚠️ "
+            icon = "❌" if blocks(_context, r) else "⚠️ "
             print(f"  {icon} Line {r['line']}: {r['msg']}")
 
         if _context:   # the NEXT line already said what to do

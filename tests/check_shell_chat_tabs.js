@@ -27,8 +27,8 @@ const GLOBAL_OK = {
   attachedFiles: "共用輸入框的附件;切分頁時由 tabShow 換成那個分頁的 composer.files", rpWaitShownAt: "中欄報告", rpcSeq: "中欄雲端報告", rpcOwed: "中欄雲端報告欠的重抓(任何回合結束才補)",
   csItems: "歷史清單", delCtx: "確認框", paneSideAuto: "雲端沒主機時系統代收側欄(整個視窗一個,不分分頁)", csSearched: "歷史搜尋埋點", turnSeq: "全 app 回合流水號(每個分頁另記 turnSeqMine)",
   thinkFoldSeq: "aria-controls 流水號", stepCharW: "量字寬的快取", loginPending: "本機 AI 登入中", acct: "帳號狀態", acctAt: "同上", acctRetry: "同上", balLast: "餘額",
-  balSeq: "同上", acctGone: "去瀏覽器綁卡", acctPending: "帳號重查", acctSettled: "同上", taKeyed: "輸入框打過字(帳號卡)", planSlowSaid: "方案開通", planBusyPlan: "同上",
-  planErr: "同上", planBusy: "同上", planSince: "同上", planTimer: "同上", planWas: "同上", planDoneSaid: "同上", planDonePending: "方案開好了那句:等眼前分頁閒著才講",
+  balSeq: "同上", acctGone: "去瀏覽器綁卡", acctPending: "帳號重查", acctSettled: "同上", taKeyed: "輸入框打過字(帳號卡)", planSlowSaid: "方案開通",
+  planErr: "同上", planSince: "同上", planTimer: "同上", planWas: "同上", planDoneSaid: "同上", planDonePending: "方案開好了那句:等眼前分頁閒著才講",
   sideCvGone: "左下角「免費試用」去外面綁卡、回前景要重查一次(全 app 一格)", sideBooted: "同上(開機讀到 token 之前不畫)", pub: "公開資訊", pubAt: "同上", PH: "手機對話設定(主行程 relay.js 的狀態)", PH_BUSY: "同上", PH_WAIT: "同上(這次請求;取消就換掉)", PH_ERR: "同上", PH_PHONES: "同上(帳號下的手機,唯讀)", PH_QUIET: "同上(同步數字變時不念)", PH_ASKED: "同上(配對確認框跳過的那一次)", PH_ASK_BOX: "同上(開著的配對確認框)", PH_NOTICE_KEY: "同上(輸入框上方「剛配對」那一列畫著哪一批;全 app 一列,不跟分頁換)", PH_NOTICE_CLOSED: "同上(剛按掉的那一批)", planLoginBusy: "方案登入", planLastView: "同上", planLoginOut: "同上",
   SET_OPENING: "設定框還在開(setOpen 沒回來;雲端主機有新版的點等它才判看過)",
 };
@@ -53,8 +53,8 @@ const MOD_GLOBAL = {
   "president.js": { PRES: "統一期貨", presTimer: "同上", PRES_FIRST_ARMED: "同上" }, "sinopac.js": { SP: "永豐期貨連接框(全 app 一個)", spAsk: "設定列〔換金鑰〕開框那一下的意圖,spResume 讀走即清(框全 app 一個)" }, "report-sharelist.js": { SHL_IO: "分享清單" }, "stratflags.js": { sfPop: "彈出層" }, "stratgroups.js": { sgMenu: "資料夾 ⋯ 選單,一次一個", sgPick: "emoji 選擇器,一次一個" },
   "suggest.js": { SUG: "TAB_KEYS 整個換(托盤跟著分頁)" }, "form.js": { FORM: "TAB_KEYS 整個換(表單跟著分頁)", formSeq: "radio 群組名流水號(全 app 一組,兩條分頁的表單名字不撞)" },
   "answers.js": { ANS: "TAB_KEYS 整個換(答案鈕跟著分頁)", ansSeq: "預選說明節點的 id 流水號(全 app 一組,兩條分頁的 id 不撞;同 form.js formSeq)" },
-  "trade.js": { TR_AS_SAVED: "自動下單頁", TR: "同上", trTipSeq: "同上", trHistTipEl: "同上", trHistTipAt: "同上", trHistTipOpened: "同上", trHistTipQuiet: "同上", trCvHide: "同上", trCvEscN: "同上", cxOpener: "同上", psOpener: "同上", psMode: "同上", psToAmt: "同上", psFromWhy: "同上", psLoading: "同上", ENV_COMPOSING: "輸入法" },
-  "versions.js": { vcSeq: "版本頁", vcSide: "同上" }, "errreport.js": { ERR_MODE: "設定 › 隱私的錯誤回報(全 app 一個)", errAsking: "錯誤回報詢問一次一個", errLive: "還沒按的詢問卡(全 app 一張,一天最多一張)" }, "promptslot.js": { SLOT_SHOW_DAY: "左下角手機圖示(全 app 一顆)", SLOT_POP_KEY: "同上(pop 內容照開關與語言建)", SLOT_WHO_HOST: "同上(已登入那步的字,email 晚到原地補)", SLOT_WHO: "同上" },
+  "trade.js": { TR_AS_SAVED: "自動下單頁", TR: "同上", trTipSeq: "同上", trHistTipEl: "同上", trHistTipAt: "同上", trHistTipOpened: "同上", trHistTipQuiet: "同上", trCvHide: "同上", trCvEscN: "同上", trLevWatched: "同上", cxOpener: "同上", psOpener: "同上", psMode: "同上", psToAmt: "同上", psFromWhy: "同上", psLoading: "同上", ENV_COMPOSING: "輸入法" },
+  "versions.js": { vcSeq: "版本頁", vcSide: "同上", vcRaw: "比較框的〔看全部程式碼〕(全 app 一個比較框,開框歸零)" }, "errreport.js": { ERR_MODE: "設定 › 隱私的錯誤回報(全 app 一個)", errAsking: "錯誤回報詢問一次一個", errLive: "還沒按的詢問卡(全 app 一張,一天最多一張)" }, "promptslot.js": { SLOT_SHOW_DAY: "左下角手機圖示(全 app 一顆)", SLOT_POP_KEY: "同上(pop 內容照開關與語言建)", SLOT_WHO_HOST: "同上(已登入那步的字,email 晚到原地補)", SLOT_WHO: "同上" },
 };
 const FIELDS = {
   LIB: { pending: "SID", seq: "GLOBAL 清單請求流水號(丟掉晚到的舊回應)", noNew: "GLOBAL 灰字掛在那一支卡上", cloudWait: "GLOBAL 一次只等一支(換一支就放掉)",
@@ -111,6 +111,7 @@ const TAB = [   // 眼前這一條(分頁自己的 running;切分頁時整組換
   ["app.js", /if \(running === true\) \{ swHeld = \{ from, to \}; return; \}/, "切視角的系統行等這一輪結束"],
   ["app.js", /function canResend\(\) \{ return !running/, "重送"], ["app.js", /if \(running\) \{ busySendTell\(\); return; \}   \/\/ 卡上的鈕回合中照畫/, "錯誤卡的重送"],
   ["app.js", /st\.on = async \(\) => \{ if \(running\) \{ busySendTell\(\); return; \}/, "資料卡的重送"],
+  ["app.js", /if \(running\) \{ busySendTell\(\); return Promise\.resolve\(false\); \}/, "綁卡的重送(resendRec):這條在跑就不送"], ["app.js", /^    if \(running\) \{ busySendTell\(\); return; \}$/, "回合失敗卡的鈕(kfShow)"],
   ["app.js", /if \(running\) planDonePending = sessionId; else planSayDone\(\);/, "方案開好了那句不插進眼前這條的串流,記是哪一條"],
   ["app.js", /if \(ph\) withTab\(T, \(\) => \{ running = true; turnSeq\+\+; turnSeqMine = turnSeq;/, "開成分頁時主行程那邊已在跑(手機來的):記成回合中"],
   ["app.js", /const keep = running \? \{ busy, liveBubble,/, "畫歷史時那一條在跑:狀態列與串流泡泡留著"],
@@ -138,6 +139,7 @@ const ANY = [   // 任何回合(機器層級的鎖;busyOn() = csAnyTurn())
   ["busy.js", /if \(!busyOn\(\)\) \{ fn\(\); return; \}/, "停了再做"], ["busy.js", /if \(!busyOn\(\)\) \{ go\(\); return; \}/, "busyCut"], ["busy.js", /const on = busyOn\(\);/, "busySync"],
   ["chattabs.js", /if \(!csAnyTurn\(\)\) return;/, "回覆中的時長每秒進一格"], ["chattabs.js", /function csAnyTurn\(\) \{/, "定義"],
   ["intro.js", /running: \(typeof csAnyTurn === "function" \? csAnyTurn\(\) : typeof running !== "undefined" && running === true\)/, "第一次對話 modal 不在任何回合中彈"],
+  ["market.js", /\(typeof csTitle !== "undefined" && csTitle\) \|\| \(typeof busyOn === "function" && busyOn\(\)\)\) return;/, "首開 B2 替用戶送第一句:任何回合在跑都不送(不開第二輪)"],
   ["reports.js", /if \(!csAnyTurn\(\)\) RPT\.busyTold = false;/, "原因句"], ["trade.js", /busyLock\(d, busyOn\(\)\); d\.onBusy = \(\) => busyHit\("del"\);/, "雲端刪策略"],
   ["errreport.js", /if \(!sid && typeof csAnyTurn === "function" && csAnyTurn\(\)\) return;   \/\/ 剛開 app:不打斷進行中的回合/, "錯誤回報詢問卡(剛開 app 那次):任何回合在跑都不出;回合結束那次只看那一條(tabRun)"],
   ["stratrename.js", /if \(typeof busyOn === "function" && busyOn\(\)\) return "strat\.renameLockTurn";/, "〔改名〕停用:同刪策略,任何回合(機器 rename_strategy 也是任何回合都拒);停用時講原因"],
@@ -171,7 +173,8 @@ ok("切換對話、開新對話、從別處送一句話不再上鎖:busy.js 沒�
     turnStopping = false, turnStopped = false, engineWait = false, engineAbort = null, engineSeq = 0, lastUserTyped = false, lastUserNote = null, lastUserText = "", lastUserAttachments = [],
     faultShown = false, acctCard = null, creditCards = [], dataCard = null, draft = "", turnFail = null, turnFailSrc = null, turnModel = null, turnGotReply = false, turnErrored = false,
     turnFaulted = false, turnLimit = false, turnChanged = false, turnCap = false, turnBubble = null, turnHadTool = false, turnCards = [], pendingErr = [], turnAiBubbles = [], turnFaultEl = null, turnSeqMine = 0,
-    SUG = {}, FORM = { live: null }; const UPD = {}, XP = {}, RES = {}, RPT = {}, BR = { blocks: [], cur: null }, synced = [];
+    turnDone = false, turnRaw = "", turnAsk = false, turnOwn = null, turnEnv = "local", turnRec = null, turnFromKf = null, tabKf = null,
+    SUG = {}, FORM = { live: null }; const recNew = () => ({ mine: false }); const UPD = {}, XP = {}, RES = {}, RPT = {}, BR = { blocks: [], cur: null }, synced = [];
     const document = { createElement: () => ({ hidden: false, className: "" }) }, $ = () => ({ appendChild() {} });
     function turnUiSync() { if (CS.bg) { CS.dirtyUi = true; return; } synced.push(sessionId); }
     ${core}

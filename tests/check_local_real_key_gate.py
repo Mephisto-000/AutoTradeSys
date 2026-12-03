@@ -110,9 +110,10 @@ cl.LOCAL_OPEN_VENUES = frozenset(cl.LOCAL_OPEN_VENUES | {"KUCOIN"})
 msg = refused({"KUCOIN_API_KEY": "not-a-real-kucoin-key", "KUCOIN_SECRET_KEY": "not-a-real-kucoin-secret"})
 check(bool(msg) and "no permission check" in msg and not os.path.exists(ENV_PATH),
       "a widened switch without a checker still writes nothing")
-check(sorted(cl._LOCAL_KEY_CHECKS) == ["BINGX", "BITGET", "BYBIT", "GATEIO", "OKX", "SINOPAC", "STOCKCOIN"],
-      "the venues with a desktop checker are exactly OKX, BingX, Gate.io, Bybit, StockCoin, Bitget, SinoPac (AutoTradeSys "
-      "fork) (a new one is a decision; Bitget's is reachable only once local_daemon opens it — tests/check_bitget_surfaces.py)")
+check(sorted(cl._LOCAL_KEY_CHECKS) == ["BINGX", "BITGET", "BITUNIX", "BYBIT", "GATEIO", "OKX", "SINOPAC", "STOCKCOIN"],
+      "the venues with a desktop checker are exactly OKX, BingX, Gate.io, Bybit, StockCoin, Bitget, Bitunix, SinoPac "
+      "(AutoTradeSys fork) (a new one is a decision; Bitget's and Bitunix's are reachable only once local_daemon opens "
+      "them — tests/check_bitget_surfaces.py, tests/check_bitunix_lib.py)")
 check(cl._LOCAL_KEY_CHECKS["SINOPAC"] == ("SINOPAC_API_KEY", "SINOPAC_SECRET_KEY"),
       "SinoPac's check wants the key pair only: no SINOPAC_LIVE, so the read is the simulation account")
 check(not hasattr(cl, "_WITHDRAW_CHECKED") and not hasattr(cl, "_withdraw_gate"),

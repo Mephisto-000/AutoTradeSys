@@ -80,11 +80,12 @@ async function detectFresh() {
 }
 async function detectRun(quiet) {
   detectAt = Date.now();
-  if (!quiet) { detectingRows(); setHint(null); }
+  if (!quiet && !$("view-connect").hidden) trackFeature("cn_shown");   // 連結畫面的曝光:帶出這個畫面的四處都緊接著 detect();外殼每日去重
+  if (!quiet) { detectingRows(); if (!oauthPending) setHint(null); }   // 等 Blave 登入中:「已在瀏覽器開啟」那句還在講現在的事
   let d = null;
   try { d = await window.blave.detectAgents(); } catch (_) { d = null; }
   // 回前景那一次:提示句等結果回來才清(一回前景就抹掉,新的答案卻還沒到);途中又開始等登入就留著那一句
-  if (quiet && !loginPending) setHint(null);
+  if (quiet && !loginPending && !oauthPending) setHint(null);
   // 整份列重建會把鍵盤焦點清掉:記下焦點在哪一列的鈕、畫完還回去(同 codexPkgOnState)
   const box = $("agent-rows"), a = document.activeElement, fk = quiet && box && a && box.contains(a) ? (a.closest("[data-kind]") || {}).dataset : null;
   if (d) {
@@ -404,6 +405,8 @@ function paintBlaveBtn() {
   // 鈕講結果不講動作(mockup 01 B 版):本機沒有能用的 CLI → 「用 Blave AI 先試」;本機已登入自己的 CLI → 「用 Blave AI」。按下去都是 OAuth
   b.dataset.mode = hasToken && cur !== "blave" ? "switch" : cnFreeMode() ? "try" : "use";   // click 只在 try 記 cn_try(切換、OAuth 等待中的「取消」不算)
   b.textContent = t({ switch: "cn.blave.switch", try: "cn.blave.try", use: "cn.blave.use" }[b.dataset.mode]);
+  // 等待中被重畫(從瀏覽器切回來會重偵測):這顆這時按下去是取消,字要跟著
+  if (oauthPending && !$("view-connect").hidden) { b.dataset.mode = "cancel"; b.textContent = t("oauth.cancel"); }
   b.className = localReady ? "btn-out" : "btn-fill";
   mdlPaint();                                // 設定 › 模型接入 是另一份 DOM(那張卡不再搬家),同一份狀態各畫各的
   cnFreePaint();
@@ -584,6 +587,7 @@ function enterWorkspace(kind, info) {
     const boot = csInit().catch(() => {}).then(() => { CS_BOOTED = true; upSayLines(TR_BAGS.cloud.st); });
     if (typeof CS !== "undefined") CS.boot = boot;   // 分頁接回之前就送出的那句等它(submitMessage),不然沒有 CS.loaded 可落
   }
+  if (typeof abFirstFire === "function") abFirstFire();   // 首開 B2:第二步選的市場就是第一句(renderer/market.js);要排在 CS.boot 之後
   acctPrecheck();   // 換 agent 不換對話:只在第一次進工作頁接回
   trInit();         // 自動下單(trade.js):開始輪詢本機交易狀態;重複呼叫只會起一次
   if (typeof engSync === "function") engSync();   // 開 app 就在背景裝引擎:這一頁進來時可能已經裝到一半(engine.js)
@@ -620,7 +624,7 @@ async function acctSignOut() {
   if (!hasToken || oauthPending || planLoginBusy || acctOutBusy) return;
   acctOutBusy = true;
   const r = await window.blave.signOutBlave().finally(() => { acctOutBusy = false; });
-  hasToken = false; acct = null; balLast = null; planErr = null; planBusy = false;
+  hasToken = false; acct = null; balLast = null; planErr = null;
   if (typeof wdPaint === "function") wdPaint();   // 歡迎頁的資料清單退回沒登入那一版
   MP.freeOnly = false; if (mpFreeSync()) mpPaint();   // 綁卡前額度的鎖跟著帳號走:登出才清(讀不到狀態不清)
   RPC_CACHE.clear();   // 上一個帳號的雲端報告不能在下一個帳號點同名策略時先畫出來
@@ -646,6 +650,19 @@ const oauthGaveUp = (code) => code === "OAUTH_CANCELLED" || code === "OAUTH_TIME
 // 等待期間這顆鈕變成「取消」而不是變灰:用戶把瀏覽器分頁關掉之後不會有人按
 // 「允許」,沒有取消的話這裡就卡到五分鐘逾時為止。
 let oauthPending = false;
+// 等待中把同一個授權頁再開一次:不重來、不延長逾時(main.js reopenOAuth)。false = 主行程說沒在等(剛好完成或逾時)
+async function oauthAgain() {
+  try { return (await window.blave.reopenOAuth()) === true; } catch (_) { return false; }
+}
+async function cnAgain() { if (await oauthAgain()) trackFeature("login_cn_again"); }
+// 連結畫面與策略詳情的〔重開授權頁〕跟著等待旗標出現、收起(acctPaintAcct 叫;waitChanged 會經過它)
+function againPaint() {
+  const b = $("btn-blave-again"), had = document.activeElement === b;
+  b.hidden = !oauthPending || cur === "blave";
+  if (had && b.hidden) $("btn-blave").focus();
+  if (typeof libAgainSync === "function") libAgainSync();
+}
+$("btn-blave-again").addEventListener("click", cnAgain);
 $("btn-blave").addEventListener("click", () => { if ($("btn-blave").dataset.mode === "try") trackFeature("cn_try"); blaveGo($("btn-blave")); });
 function blaveGo(b) {
   if (oauthPending) { window.blave.cancelOAuth(); return; }
@@ -678,9 +695,10 @@ async function blaveGoNow(b) {
   trackFeature("login_click");
   try {
     // 同意頁的 <lang> 收 en/zh/cn/…,跟我們的語系代號同一組,直接送。"blave" = 為了用 Blave AI 登入:還不能跑就不搶前景(main.js loginFocus)
-    await oauthStart(LANG, "blave");
+    const lr = await oauthStart(LANG, "blave");
     hasToken = true; acct = null; if (typeof libInvalidate === "function") libInvalidate(); if (typeof rptInvalidate === "function") rptInvalidate(); sideCvPaint();
     await window.blave.saveConnection({ kind: "blave" });
+    if (!(lr && lr.phoneOff)) setHint(null);   // oauthPending 到 finally 才放,進門那次偵測不會替它清;phoneOff 那句(手機對話已關)要留
     enterWorkspace("blave", {});
   } catch (e) {
     const m = (e && e.message) || "";
@@ -693,7 +711,8 @@ async function blaveGoNow(b) {
     else setHint({ text: code && t(code) !== code ? t(code) : (m || t("oauth.failed")) });
   } finally {
     oauthPending = false;
-    b.textContent = was; b.dataset.mode = wasMode;
+    // 連結畫面那顆照現況重畫:等待中可能換了語言、或本機剛登入好變成可用,還原開始那一刻的字會是錯的
+    if (b === $("btn-blave")) paintBlaveBtn(); else { b.textContent = was; b.dataset.mode = wasMode; }
     waitChanged();                           // 等待結束:兩個表面都要把「取消」換回來
   }
 }
@@ -845,6 +864,8 @@ function applyLangChoice(v) {
   // 存不了就只換這一次
   try { localStorage.setItem("ws_lang", v); } catch (_) { /* noop */ }
   setLang(v);
+  // 餘額字照語言格式化(外語面是外幣):用上一次讀到的原值重排,不等下一次 balLoad
+  if (balLast !== null && typeof P3 !== "undefined" && P3.bal && typeof P3.bal.balance === "number") balLast = balNum(P3.bal.balance);
   syncLangControls();
   applyStatic();
   mpPaint(); csRenderHead(); if (!$("cs-list").hidden) csRenderList();
@@ -888,7 +909,7 @@ var UP = null;   // var:applyStatic 可能在這一行之前就被叫到(let 的
    開關的真值在主行程(telemetry.js 的狀態檔);這裡每次打開這一類就重讀,切換後以主行程回的為準。 */
 let PRIV = null;   // null = 還沒讀到(開關先鎖著,免得先畫成開、再跳成關)
 // 會收:組 → 組內幾句(0.1.39 設計稽核 §C)。key = priv.c.<組>.h 與 priv.c.<組>.<n>;組數與句數改了,tests/check_shell_settings.js 逐字對
-const PRIV_COLLECT = [["step", 4], ["strat", 5], ["feat", 13], ["stuck", 9], ["auth", 5], ["meta", 5], ["acct", 2]].map(([g, n]) => ["priv.c." + g + ".h", Array.from({ length: n }, (_, i) => "priv.c." + g + "." + (i + 1))]);
+const PRIV_COLLECT = [["step", 5], ["strat", 5], ["feat", 17], ["stuck", 11], ["auth", 5], ["meta", 5], ["acct", 2]].map(([g, n]) => ["priv.c." + g + ".h", Array.from({ length: n }, (_, i) => "priv.c." + g + "." + (i + 1))]);
 /* 功能被使用(canon .claude/docs/product-telemetry.md):只交一個白名單裡的名字給主行程,不帶內容、不計次(api 每安裝每 name 每日一列)。
    送出點放在「功能被使用」那一層(分頁切換、主要動作的 handler),不放 render;名字的字面在 tests/check_shell_telemetry.js 對兩端白名單掃 */
 function trackFeature(name) { try { window.blave.trackFeature(name); } catch (_) { } }   // 追蹤永遠不擋功能
@@ -1204,7 +1225,7 @@ function privPaint() {
   { const col = mk("div"); col.append(mk("h6", "", off ? t("priv.collect.hOff") : t("priv.collect.h")));
     PRIV_COLLECT.forEach(([gh, keys]) => {
       const g = mk("div", "priv-g"), ul = mk("ul"); g.append(mk("p", "priv-gh", t(gh)));
-      keys.forEach((k) => ul.append(mk("li", "", t(k)))); g.append(ul); col.append(g);
+      keys.filter((k) => k !== "priv.c.feat.16" || (typeof udOn === "function" && udOn())).forEach((k) => ul.append(mk("li", "", t(k)))); g.append(ul); col.append(g);   // 第 16 條是資料頁:總開關關著不列
     });
     two.append(col); }
   box.append(two, mk("p", "priv-fine", off ? t("priv.kept") : t("priv.fine")));
@@ -1324,13 +1345,17 @@ function upPlan(o) {
   let status = null;
   if (ready) status = ["up.row.ready"];
   else if (ph === "error" && st.error === "INSTALL_FAILED") status = [o.win ? "up.installFailed.win" : "up.installFailed", { nv: st.version || "" }];
+  // 在唯讀位置暫存失敗(updater stuck):這一輪不再查,連結換成「移到應用程式」
+  else if (ph === "error" && st.error === "MOVE_NEEDED") status = ["up.moveNeeded", { nv: st.version || "" }];
   /* 「已是最新版」只在查過之後才接上:啟動後 30 秒(updater FIRST_CHECK_MS)才第一次查,checkedAt 只有 update-not-available 會寫;
      檢查中沿用上一次的結論(圓環在連結上) */
   else if ((ph === "idle" || ph === "checking") && st.checkedAt > 0) status = ["up.row.latest"];
   else if (ph === "downloading" || ph === "staging") status = ["up.row.downloading"];   // 這時按檢查更新不會查(updater check 回 false),不講就是沒反應
   else if (ph === "error") status = ["up.row.checkFail"];
   const spin = !!(o.checking || ph === "checking");
-  const link = restarting ? { kind: "restarting", disabled: true } : ready ? { kind: "restart", disabled: turn, ask } : { kind: "check", disabled: spin };
+  const move = ph === "error" && st.error === "MOVE_NEEDED";
+  // move:搬移會重開 app,回合在跑時同「重新啟動」是鎖(點了講原因)
+  const link = restarting ? { kind: "restarting", disabled: true } : ready ? { kind: "restart", disabled: turn, ask } : move ? { kind: "move", disabled: turn } : { kind: "check", disabled: spin };
   /* 第二行(雲端主機):只在主機在跑或停機時出現。版號讀不到(舊機器 / api 快取 null)不印「雲端主機 null」;
      重開沒能確認停住而版號一樣(cloudStale)不寫有新版,連結照出。
      ask:自動下單在跑、重開沒能確認停住(含模擬)、或讀不到下單狀態 → 按了先問;已暫停 / 停了 / 沒連帳戶才直接送。
@@ -1352,12 +1377,14 @@ function upPlan(o) {
   return { slot, row: { segs, status }, link, spin, cloudLag, cloud };
 }
 /* 側欄左下的更新膠囊(spec desktop-update-pill §3):只看 updater 自己的 phase,不讀 upPlan 的 slot(雲端更新中時 slot 會蓋掉它)。
-   o:{ up(updater 狀態,含 restarting), localTurn(本機回合在跑) }。回 { show, kind, ask, disabled }:
-   kind = ready(可按,開 §4.1)| trading(下單中:字尾「…」,按了由主行程開 §4.2)| busy(回合中:aria-disabled,點了講原因)| restarting(停用)
-   ask = 下單中(blocked);disabled = busy 或 restarting */
+   o:{ up(updater 狀態,含 restarting), localTurn(本機回合在跑) }。回 { show, kind, ask, disabled },裝不上的位置多一個 move:
+   kind = ready(可按,開 §4.1)| trading(下單中:字尾「…」,按了由主行程開 §4.2)| move(裝不上的位置,只認 MOVE_NEEDED:走搬移那條路)|
+   busy(回合中:aria-disabled,點了講原因)| restarting(停用)
+   ask = 下單中(blocked;move 看 st.trading);disabled = busy 或 restarting */
 function upPillPlan(o) {
   const st = (o && o.up) || {}, ph = st.phase;
   if (st.restarting) return { show: true, kind: "restarting", ask: false, disabled: true };
+  if (ph === "error" && st.error === "MOVE_NEEDED") return { show: true, kind: o.localTurn ? "busy" : "move", ask: st.trading === true, disabled: !!o.localTurn, move: true };
   if (ph !== "ready" && ph !== "blocked") return { show: false, kind: null, ask: false, disabled: false };
   const ask = ph === "blocked";
   if (o.localTurn) return { show: true, kind: "busy", ask, disabled: true };
@@ -1510,9 +1537,9 @@ function upPaint() {
   // 右邊那個文字連結:檢查更新 / 重新啟動以完成更新;檢查中是 16/2 圓環(被按的控件自己的回饋),不寫「檢查中」
   const btn = $("set-up-btn"); btn.textContent = ""; btn.dataset.kind = p.link.kind;
   if (p.spin) { const sp = document.createElement("span"); sp.className = "spin16"; sp.setAttribute("aria-hidden", "true"); btn.append(sp); btn.setAttribute("aria-label", t("up.check")); }
-  else { btn.append(p.link.kind === "restarting" ? t("up.restarting") : p.link.kind === "restart" ? t("up.restart") + (p.link.ask ? "…" : "") : t("up.check")); btn.removeAttribute("aria-label"); }
-  // 回合在跑時的「重新啟動以完成更新」是鎖(busy.js):aria-disabled,點了講原因;重新啟動中那一格照舊 disabled
-  const upBusy = p.link.kind === "restart" && !!p.link.disabled;
+  else { btn.append(p.link.kind === "restarting" ? t("up.restarting") : p.link.kind === "restart" ? t("up.restart") + (p.link.ask ? "…" : "") : p.link.kind === "move" ? t("tm.move.go") + "…" : t("up.check")); btn.removeAttribute("aria-label"); }
+  // 回合在跑時的「重新啟動以完成更新」「移到應用程式」是鎖(busy.js):aria-disabled,點了講原因;重新啟動中那一格照舊 disabled
+  const upBusy = (p.link.kind === "restart" || p.link.kind === "move") && !!p.link.disabled;
   btn.disabled = !!p.link.disabled && !upBusy; busyLock(btn, upBusy); btn.title = upBusy ? t("busy.update") : "";
   // 第二行:雲端主機(版號 · 狀態 + 「更新雲端主機」;會先問時字尾「…」)
   const crow = $("set-upc"), cline = $("set-upc-line"), cbtn = $("set-upc-btn");
@@ -1624,6 +1651,8 @@ async function upInstall(opts) {
   const r = await window.blave.updateInstall(opts).catch(() => null);   // 主行程那邊拋例外:當成沒裝成,重讀狀態(稽核 P2-3)
   if (!r || !r.ok) upRefresh();
 }
+// 「移到應用程式」(關於列、更新圓鈕):問與擋下的原因都由主行程的原生框講;只有回合剛好在這一刻開跑(回 "turn")由畫面講
+function upMove(turnTell) { return window.blave.updateMove().then((r) => { if (r === "turn") turnTell(); }).catch(() => {}); }
 /* 三個入口(膠囊、關於列、選單列)同一套 modal(§4):沒在下單由畫面直接開 §4.1,按〔重新啟動〕帶 confirmed;
    下單中直接叫主行程,由它回頭叫畫面開 §4.2(它算交易所、雲端、草稿)。選單列入口全由主行程叫(upAskPull) */
 function upRestartAsk(opener, ask) {
@@ -1690,13 +1719,14 @@ async function upAskPull() {
   try { upModal(a.kind === "trading" ? "trading" : "plain", a.data, null, answer, a.id); } catch (_) { answer(false); }
 }
 /* 更新圓鈕(spec sidebar-conversion §3.3):列裡一顆、細軌一顆,同一份 plan、同一個長相(.ws-foot 在細軌時整塊藏起來)。不寫字:版號只在 title 與 aria-label */
-var UP_PILL_DAY_KEY = "ws_upd_pill_day";   // var:upPaint 可能在這一行之前被叫到
+var UP_PILL_DAY_KEY = "ws_upd_pill_day", UP_MOVE_DAY_KEY = "ws_upd_move_day";   // var:upPaint 可能在這一行之前被叫到
 function upPillNow() { return upPillPlan({ up: UP, localTurn: upLocalTurn() }); }
 /* 提示與可及名稱:「重新啟動更新：{v}」,v = updater 暫存好、等著裝的那一版(UP.version)。拿不到或形狀不像版號就退回不帶版號那句,不出空冒號 */
 function upPillLabel(p, v, tt) {
   if (p.kind === "restarting") return tt("up.restarting");
   const ok = typeof v === "string" && /^\d+(\.\d+){1,3}([-+][0-9A-Za-z.-]{1,20})?$/.test(v);
-  return (ok ? tt("up.pillV", { v }) : tt("up.pill")) + (p.ask ? "…" : "");
+  const s = p.move ? (ok ? tt("up.pillMoveV", { v }) : tt("up.pillMove")) : ok ? tt("up.pillV", { v }) : tt("up.pill");
+  return s + (p.ask ? "…" : "");
 }
 function upPillPaint() {
   const p = upPillNow(), pill = $("up-pill"), dot = $("up-rail");
@@ -1713,29 +1743,33 @@ function upPillPaint() {
   if (!p.show) { const why = $("up-pill-why"); if (why) { why.hidden = true; why.textContent = ""; } }
   if (p.show && (pill.offsetParent !== null || dot.offsetParent !== null)) {
     const day = new Date().toDateString();
-    if (lsGet(UP_PILL_DAY_KEY) !== day) { lsSet(UP_PILL_DAY_KEY, day); trackFeature("upd_pill_shown"); }
+    // 裝不上的位置另記一個名字:upd_pill_shown = 新版已暫存好,混在一起那一欄就沒意思了
+    if (p.move) { if (lsGet(UP_MOVE_DAY_KEY) !== day) { lsSet(UP_MOVE_DAY_KEY, day); trackFeature("upd_move_shown"); } }
+    else if (lsGet(UP_PILL_DAY_KEY) !== day) { lsSet(UP_PILL_DAY_KEY, day); trackFeature("upd_pill_shown"); }
   }
 }
 function upPillClick(btn) {
   const p = upPillNow();
   if (!p.show || p.kind === "restarting") return;
-  const anchor = $("foot-why");   // 原因句出在列的上方:插在列前面那個錨點後面,列本身不動
-  if (busyLocked(btn)) {   // 回合中是鎖:講原因(lock_update)。細軌 44 寬寫不下一句:先把側欄展開,句子出在列上方
-    // 雲端沒主機、系統代收的細軌展不開:原因走細軌既有的 tooltip(title)＋ aria-describedby 指到同一句,不寫進藏著的列(複稽 b)
-    if (btn.id === "up-rail" && typeof paneSideAuto !== "undefined" && paneSideAuto) {
-      let d = $("up-rail-why"); if (!d) { d = document.createElement("span"); d.id = "up-rail-why"; d.className = "sr-only"; btn.after(d); }
-      d.textContent = t("busy.update"); btn.title = t("busy.update"); btn.setAttribute("aria-describedby", "up-rail-why");
-      srSay(t("busy.update")); busyHit("update");
-      return;
-    }
-    const opened = btn.id === "up-rail" && typeof paneSt !== "undefined" && paneSt.side.off;
-    if (opened) paneToggle("side", false);
-    busyTell(busySlot("up-pill-why", anchor), "update");
-    if (opened) $("up-pill").focus();   // 圓鈕跟著細軌藏起來了:焦點接到列裡那顆,不掉到 BODY
-    return;
-  }
+  if (busyLocked(btn)) { upPillBusy(btn); return; }
+  if (p.move) { trackFeature("upd_move_pill"); upMove(() => upPillBusy(btn)); return; }
   trackFeature("upd_go_pill");
   upRestartAsk(btn, p.ask);
+}
+// 回合中是鎖:講原因(lock_update),句子出在列的上方(插在列前面那個錨點後面,列本身不動)。細軌 44 寬寫不下一句:先把側欄展開,句子出在列上方
+function upPillBusy(btn) {
+  const anchor = $("foot-why");
+  // 雲端沒主機、系統代收的細軌展不開:原因走細軌既有的 tooltip(title)＋ aria-describedby 指到同一句,不寫進藏著的列(複稽 b)
+  if (btn.id === "up-rail" && typeof paneSideAuto !== "undefined" && paneSideAuto) {
+    let d = $("up-rail-why"); if (!d) { d = document.createElement("span"); d.id = "up-rail-why"; d.className = "sr-only"; btn.after(d); }
+    d.textContent = t("busy.update"); btn.title = t("busy.update"); btn.setAttribute("aria-describedby", "up-rail-why");
+    srSay(t("busy.update")); busyHit("update");
+    return;
+  }
+  const opened = btn.id === "up-rail" && typeof paneSt !== "undefined" && paneSt.side.off;
+  if (opened) paneToggle("side", false);
+  busyTell(busySlot("up-pill-why", anchor), "update");
+  if (opened) $("up-pill").focus();   // 圓鈕跟著細軌藏起來了:焦點接到列裡那顆,不掉到 BODY
 }
 /* 排程自動更新那一行:預設開(主行程 ui-prefs autoUpdate,缺 = 開);沒有更新來源(phase off,開發版)整行不出 */
 var UP_AUTO = true;
@@ -1776,7 +1810,7 @@ $("set-upsch-sw").addEventListener("click", async () => {
   if (r !== UP_AUTO) trackFeature(r ? "upd_sched_on" : "upd_sched_off");
   UP_AUTO = r; upSchedPaint();
 });
-$("set-up-btn").addEventListener("click", () => { const b = $("set-up-btn"), k = b.dataset.kind; if (k === "restart" && busyLocked(b)) { busyTell(busySlot("set-up-why", b.parentNode), "update"); return; } if (k === "restart") upRestartAsk(b, upNow().link.ask); else if (k === "check") upCheck(); });   // restarting:什麼都不做
+$("set-up-btn").addEventListener("click", () => { const b = $("set-up-btn"), k = b.dataset.kind; if ((k === "restart" || k === "move") && busyLocked(b)) { busyTell(busySlot("set-up-why", b.parentNode), "update"); return; } if (k === "restart") upRestartAsk(b, upNow().link.ask); else if (k === "move") { trackFeature("upd_move_link"); upMove(() => busyTell(busySlot("set-up-why", b.parentNode), "update")); } else if (k === "check") upCheck(); });   // restarting:什麼都不做
 $("set-upc-btn").addEventListener("click", () => upCloudUpdate($("set-upc-btn")));
 /* 安裝識別碼(設定 › 一般 › 關於,全 app 只這一處):只收 UUID 的形狀(它會被畫出來、放進剪貼簿);追蹤關掉也照出——
    要求刪除的是關掉之前送出去的那些。每次切到「一般」重讀 */
@@ -2540,6 +2574,7 @@ function rpPaintHead(B) {
   if (typeof xpPaint === "function") xpPaint();   // 分頁列右端「轉出程式碼」+ 程式碼分頁的檔案切換(renderer/export.js)
   if (typeof verPaint === "function") verPaint(B);   // 第二行的版本觸發器 + 時光機橫幅(renderer/versions.js)
   if (typeof rpPaintLogic === "function") rpPaintLogic();   // 在 verPaint 之後:看舊版時說明收起,邏輯跟著收
+  if (typeof udPaintRp === "function") udPaintRp(B === RP ? B.name : null);   // 這支用到、過期的手動資料那一句(renderer/userdata.js;雲端那支沒有)
 }
 /* 策略邏輯(mockup 方案 A):說明行尾「策略邏輯」,點開在頁首第二行下面展開,五個分頁都看得到。內容是策略檔寫的字
    (本機 main.js stratLogic、雲端 cloud.js logicOf),一律 textContent。展開狀態全站一個(不分策略、不分視角),喜歡常開的人開一次就好。
@@ -3011,7 +3046,7 @@ function csStartNew(o) {
    比對:用模板字串本身組出前後錨定的 regex(不另抄一份模板),{name} = 最短的任意字串、{lookback}/{step} = 數字,整則吻合才算;
    zh / en 兩種模板都試(舊對話、送出後換了介面語言都認得),摘要照現在的語言。用戶自己逐字打出同一整句也會顯示摘要——
    那句要 agent 做的就是這件事,可以接受。fixedMatch 是純函式(tests/check_shell_wf.js 從原文切出來跑) */
-const FIXED_PROMPTS = [["wf.msgRun", "wf.msgRunLabel", "wf.msgRunTitle"], ["rob.msgScan", "rob.msgScanLabel", "rob.msgScanTitle"], ["rob.msgRescan", "rob.msgRescanLabel", "rob.msgScanTitle"], ["rob.msgRescan1", "rob.msgRescanLabel", "rob.msgScanTitle"], ["lib.msgLocal", "lib.msgTitle", "lib.msgTitle"], ["lib.msg", "lib.msgTitle", "lib.msgTitle"], ["lib.msgPaid", "lib.msgTitle", "lib.msgTitle"], ["xp.msg.xq", "xp.msgLabel.xq", "xp.msgLabel.xq"], ["xp.msg.mc", "xp.msgLabel.mc", "xp.msgLabel.mc"], ["xp.msg.pine", "xp.msgLabel.pine", "xp.msgLabel.pine"]];   // 策略庫的安裝句:對話名與泡泡走「{名稱} · 安裝並回測」
+const FIXED_PROMPTS = [["wf.msgRun", "wf.msgRunLabel", "wf.msgRunTitle"], ["rob.msgScan", "rob.msgScanLabel", "rob.msgScanTitle"], ["rob.msgRescan", "rob.msgRescanLabel", "rob.msgScanTitle"], ["rob.msgRescan1", "rob.msgRescanLabel", "rob.msgScanTitle"], ["lib.msgLocal", "lib.msgTitle", "lib.msgTitle"], ["lib.msg", "lib.msgTitle", "lib.msgTitle"], ["lib.msgPaid", "lib.msgTitle", "lib.msgTitle"], ["xp.msg.xq", "xp.msgLabel.xq", "xp.msgLabel.xq"], ["xp.msg.mc", "xp.msgLabel.mc", "xp.msgLabel.mc"], ["xp.msg.pine", "xp.msgLabel.pine", "xp.msgLabel.pine"], ["ud.msgCheck", "ud.msgCheckLabel", "ud.msgCheckTitle"]];   // 策略庫的安裝句:對話名與泡泡走「{名稱} · 安裝並回測」
 function fixedMatch(text, strings) {
   if (typeof text !== "string" || !text) return null;
   // 11-23 以前的重新掃描句(scan_grid 流程、「延伸一次」):舊對話裡的原句照樣認得
@@ -3123,7 +3158,7 @@ async function csOpen(id, o) {
   const T = tabMake(id, { title: (csItems.find((m) => m && m.id === id) || {}).title || "" });
   // 主行程那邊這一條已經在跑(手機來的、重載前就開跑的):先記成回合中,再畫歷史(即時那一段接在歷史後面)
   const ph = CS.main.get(id);
-  if (ph) withTab(T, () => { running = true; turnSeq++; turnSeqMine = turnSeq; turnViewCloud = true; turnUiSync(); if (ph !== "queued") busyStart(); });
+  if (ph) withTab(T, () => { running = true; turnSeq++; turnSeqMine = turnSeq; turnViewCloud = true; turnUiSync(); turnSeen = ph === "queued"; if (ph !== "queued") busyStart(); });   // 排隊中還沒開跑就接上:之後的 chunk 都看得到;已經在跑才接上的沒看到開頭(turnSeen 維持假)
   if (ph === "queued") tabsQueued(T, true);
   tabsAdd(T);
   if (!(o && o.focus === false)) tabShow(T);
@@ -4279,8 +4314,11 @@ let lastUserNote = null;   // 上一句帶的外殼指示(代號);重送同一�
 function taWaitShow(on) {
   const p = $("ta-wait");
   if (on) { p.dataset.i18n = "ws.waitTurn"; p.textContent = t("ws.waitTurn"); }
-  else if (p.textContent) { delete p.dataset.i18n; p.textContent = ""; }
+  else if (p.textContent && !(p.dataset.i18n === "kf.cloudGated" && p._tab === CS.cur && envCloudGated())) { delete p.dataset.i18n; p.textContent = ""; }
 }
+/* 卡上的鈕要送去雲端主機、那台現在不能接指令:同一行講一句(spec desktop-turn-failed §4.3)。那台能接了、換了分頁(taWaitShow)、這條送出下一句(submitMessage)才收 */
+function cloudGateTell() { const p = $("ta-wait"); p.dataset.i18n = "kf.cloudGated"; p.textContent = t("kf.cloudGated"); p._tab = CS.cur; }
+function cloudGateClear() { const p = $("ta-wait"); if (p.dataset.i18n === "kf.cloudGated") { delete p.dataset.i18n; p.textContent = ""; } }
 function sendBtnSync() {
   if (tabBg()) { CS.dirtyUi = true; return; }   // 送出鈕是眼前分頁的:背景那條換回時重畫
   const b = $("btn-send");
@@ -4340,6 +4378,7 @@ async function sendDraft() {
 function turnFresh(bubble) {
   liveBubble = null; faultShown = false; turnLimit = false; turnChanged = false; pendingErr = []; turnAiBubbles = []; turnFaultEl = null;
   turnModel = MP.model; turnGotReply = false; turnErrored = false; turnFaulted = false; turnCap = false; turnCards = []; turnDataCode = null; turnBubble = bubble; turnHadTool = false;
+  turnDone = false; turnRaw = ""; turnAsk = false; turnOwn = null; turnEnv = "local"; turnFromKf = null; turnRec = recNew(); turnSeen = true;
   if (!bubble && typeof ansSettle === "function") ansSettle(null);   // 畫面外開跑的一輪(手機、別的裝置):答案鈕收掉(renderer/answers.js)
 }
 /* 真的送出一句話。回傳這一輪有沒有跑起來(「再送一次」要知道)。不碰輸入框的字;這一句帶的檔送出去了就把 chip 清掉。 */
@@ -4351,11 +4390,12 @@ async function submitMessage(msg, opts) {   // opts.handoff:「送上雲端 / �
   // 重送、建議句等不經輸入框的入口同一道擋;呼叫端指定 viewing 的(更新雲端)自己知道要去哪
   if (!(opts && opts.viewing) && typeof envInputGate === "function" && envInputGate()) return false;
   // opts.attachments:這一句帶的清單 [{ file, name, from }](sendDraft,以及重送 / 安裝失敗後重試帶的同一份)。
-  // 「再送一次」連檔一起重送(resendLast)——跟雲端不同:雲端的重送鈕出現時檔已經落在機器上,這裡 started 回來時主行程還沒落地,
+  // 「再送一次」連檔一起重送(resendRec)——跟雲端不同:雲端的重送鈕出現時檔已經落在機器上,這裡 started 回來時主行程還沒落地,
   // 失敗的那一輪(Codex 不見、金鑰不見、形狀不對)可能根本沒存到檔;只重送句子的話檔就無聲不見,純附件那句更是無從重送
   const attachments = opts && Array.isArray(opts.attachments) ? opts.attachments : [];
   if ((!msg && !attachments.length) || running) return false;
   if (typeof sugCollapse === "function") sugCollapse();   // 任何入口送出,上一句建議都作廢(renderer/suggest.js)
+  cloudGateClear();
   if (typeof introMarkSent === "function") introMarkSent();   // 這次開著送出過:第一次對話 modal 不再彈(renderer/intro.js)
   // 操作對象在送出當下定案:之後切視角不改這一輪。opts.viewing = 呼叫端指定(更新雲端那一句永遠帶 env:cloud)。先記 turnViewCloud,下面開跑那次重畫才讀得到
   const viewing = opts && opts.viewing && typeof opts.viewing === "object" ? opts.viewing : chatViewing();
@@ -4416,6 +4456,12 @@ async function submitMessage(msg, opts) {   // opts.handoff:「送上雲端 / �
       if (turnStopped) { turnStopped = false; unlock(); unsend(); return false; }
       // 沒有型錄(選擇器沒畫)時 model / effort 都是 null,runTurn 就不帶旗標
       turnFresh(bubble);
+      turnRec = { ...recNew(), mine: true, text: msg, attachments, note: lastUserNote, typed: lastUserTyped, viewing, handoff: !!(opts && opts.handoff) };
+      turnEnv = viewing && viewing.env === "cloud" ? "cloud" : "local";
+      turnFromKf = (opts && opts.fromKf) || null;
+      // 主行程那邊這條對話有一輪還在跑、而這個分頁沒看到它開跑(重開視窗後建回來的分頁,畫面以為是閒的):這一句會被回 busy,
+      // 原本那一輪結束時不能因為這次送出就被當成從頭看到
+      if (CS.main && CS.main.get(sessionId)) turnSeen = false;
       return true;
     });
     if (!step2) return false;
@@ -4439,6 +4485,7 @@ async function submitMessage(msg, opts) {   // opts.handoff:「送上雲端 / �
       if (r.started || r.queued) { trackFeature("chat_sent"); for (const k of attachKinds(attachments)) trackFeature(ATTACH_FEATURE[k]); if (attachments.length > 1) trackFeature("attach_multi"); }
       if (r.started) { busyStart(); return true; }
       if (r.queued) { tabsQueued(T, true); return true; }   // 排隊行＋〔取消排隊〕;輪到時主行程送 started 才亮指示器
+      turnSeen = false;   // 這一句沒開跑(busy = 主行程說這條還有一輪在跑):那一輪這個畫面沒有從頭看到
       if (r.blocked === "UPDATE_REQUIRED") {
         // 不是「上一輪還在跑」:這個版本被停用了,要更新才能繼續。鈕帶去 設定 › 一般 最下面的「關於」(那裡有更新鈕)
         faultCard().set(sysLz(() => ({ text: t("minv.chat"), label: t("minv.btn"), out: true, on: () => setOpen().then(() => { setCat("display"); $("set-up-btn").hidden ? null : $("set-up-btn").focus(); }) })));
@@ -4593,6 +4640,8 @@ function classifyFault(text, o) {
   // /login 是 CLI 互動模式的指令,在我們這裡不存在——原樣顯示等於叫用戶去按一顆沒有的鈕。
   // 自帶 API 金鑰:401/403 不是 CLI 登入、402 不是 Blave 餘額(creditFlow 會去畫 Blave 帳號卡)——要排在下面兩條之前
   if (cur === "apikey" && typeof akFault === "function") { const f = akFault(text, turnCap); if (f) return f; }
+  // 403 是 Claude 那邊拒絕(帳號、組織權限、地區都可能),不一定是沒登入;原文常帶「· Please run /login」尾巴,所以排在沒登入那條前面
+  if (cur === "claude" && /^(?:Failed to authenticate\. )?API Error: 403\b/.test(text || "")) return localAuthFault("claude", 403);
   if (cur === "claude" && /^Not logged in\b|Please run \/login/.test(text || "")) return localAuthFault("claude");
   const m = /^(?:Failed to authenticate\. )?API Error: (40[123])\b/.exec(text || "");
   if (!m) return null;
@@ -4603,7 +4652,7 @@ function classifyFault(text, o) {
   return { flow: "blave" };
 }
 
-function localAuthFault(kind) { return { flow: "local", kind }; }
+function localAuthFault(kind, status) { return { flow: "local", kind, ...(status ? { status } : {}) }; }
 
 // 分類過的錯誤畫完之後,引擎緊接著那句「這輪沒跑起來」就是重複,吞掉。
 let faultShown = false;
@@ -4652,14 +4701,15 @@ function faultCard() {
   chatEl().appendChild(el); busyPin(); scrollChat();
   return {
     el, b1, b2,
-    // s = { calm, text, label, out, quiet, disabled, on, sub(Node|string|null), second:{label,on,quiet}|null, third:{label,on}|null(文字鈕) },
+    // s = { calm, gray, text, label, out, quiet, disabled, on, sub(Node|string|null), second:{label,on,quiet}|null, third:{label,on}|null(文字鈕) },
     // 用 sysLz(() => s) 包起來的才記進 SYS_RELANG,換語言時照現在的語言重畫
     set(s) {
       if (s && s.__mk) SYS_RELANG.set(el, () => this.set(sysLz(s.__mk))); else SYS_RELANG.delete(el);
       // 回前景、每 5 秒重查會拿一模一樣的內容重畫(acctPaint):內容沒變就不再念、不再拉到底(同 dataCardSync 的 key;稽核 S1)
-      const key = JSON.stringify([!!s.calm, s.text, s.label || null, !!s.disabled, s.second ? s.second.label : null, s.third ? s.third.label : null, s.sub ? (typeof s.sub === "string" ? s.sub : s.sub.textContent) : null]);
+      const key = JSON.stringify([!!s.calm, !!s.gray, s.text, s.label || null, !!s.disabled, s.second ? s.second.label : null, s.third ? s.third.label : null, s.sub ? (typeof s.sub === "string" ? s.sub : s.sub.textContent) : null]);
       const changed = key !== shown; shown = key;
       el.classList.toggle("is-calm", !!s.calm);
+      el.classList.toggle("is-gray", !!s.gray);   // 只換記號顏色:照樣拉到底、通知摘錄照用這一句(calm 兩樣都不做)
       // 只有鈕、沒有句子(資料卡的試用態:agent 那一輪已經講了拿不到什麼):不放記號,讀屏念鈕字
       el.classList.toggle("act-only", !s.text);
       el.classList.toggle("two-quiet", !!(s.second && s.second.quiet && (s.third || s.quiet)));   // 同一列兩顆文字鈕:拉開一階,兩條底線才不會黏成一條
@@ -4680,16 +4730,32 @@ function faultCard() {
 /* 「再送一次」(設計師 M3):不自動重送(那句話可能是下單,而且已經隔了好幾分鐘,最後一步留給人),
    也不要他重打(那一輪沒跑是我們知道的事)。不碰輸入框——他可能已經在打下一句。 */
 let lastUserText = "", lastUserAttachments = [];   // 上一句的字與它帶的清單(各自記來源 file / paste;沒帶 = [])
-const resendable = () => !!(lastUserText || lastUserAttachments.length);   // 純附件那句(字是空的)也能重送;手機那一輪清空 = 不出鈕
+const resendable = () => !!(lastUserText || lastUserAttachments.length);   // 純附件那句(字是空的)也能重送;手機那一輪清空 = 付完款不自動接續
 function canResend() { return !running && resendable(); }
 function resendLast() { return canResend() ? submitMessage(lastUserText, { attachments: lastUserAttachments }) : Promise.resolve(false); }
+/* 那一輪出了「中途斷了」或「步驟超限」(card.rec.kf)時,上面那張既有卡的「這一輪沒有跑」換成「沒有跑完」(fault.*Part;回合結束 kfShow 照記錄重畫)。
+   卡上的〔再送一次〕送的是那張卡那一輪的記錄(card.rec),不讀分頁當下的 lastUserText:兩輪之後按舊卡,送出的仍是那一輪的句子、附件與操作對象。
+   recNew = 不是這個畫面送出的那一輪(手機來的、重載後接上的):沒有可送的原句。kf = 那一輪出了「中途斷了」(part)或「步驟超限」(max),
+   回合結束才填;同一輪所有卡都不給這顆鈕。changed = 那一輪做過會改東西的步驟(回合結束才填):資料卡不給這顆鈕(同付完款不自動接續的條件),其他卡不看它。帶 handoff 的那一輪也不給(重送不帶 handoff)。resendLast 只留給付完款的自動接續(planv3.js) */
+const recNew = () => ({ mine: false, text: "", attachments: [], note: null, typed: false, viewing: null, handoff: false, kf: null, changed: false, cards: [], kfEl: null });
+const recCan = (rec) => !!(rec && rec.mine && !rec.handoff && !rec.kf && (rec.text || rec.attachments.length));
+// 記錄裡的對象是雲端主機、那台現在不能接指令:不送、講一句。對象是這台電腦不過這道擋(submitMessage 帶 viewing 時不看眼前的視角)
+function recGated(viewing) {
+  if (!(viewing && viewing.env === "cloud" && typeof envCloudGated === "function" && envCloudGated())) return false;
+  cloudGateTell(); return true;
+}
+function resendRec(rec, fromKf) {
+  if (running) { busySendTell(); return Promise.resolve(false); }
+  if (!recCan(rec) || recGated(rec.viewing)) return Promise.resolve(false);
+  return submitMessage(rec.text, { attachments: rec.attachments, typed: rec.typed, fromKf: fromKf || null, ...(typeof rec.note === "string" ? { note: rec.note } : {}), ...(rec.viewing ? { viewing: rec.viewing } : {}) });
+}
 // okText:字或回傳字的函式(函式才跟著換語言,見 sysRelang)
 function resendState(card, okText) {
-  const ok = () => (typeof okText === "function" ? okText() : okText);
-  if (!resendable()) return { calm: true, text: ok() };
+  const ok = () => (typeof okText === "function" ? okText() : okText), rec = card.rec;
+  if (!recCan(rec)) return { calm: true, text: ok() };
   return { calm: true, text: ok(), label: t("fault.resend"), on: async () => {
     if (running) { busySendTell(); return; }   // 卡上的鈕回合中照畫:原因寫在輸入框上方那一行
-    if (await resendLast()) {
+    if (await resendRec(rec)) {
       card.set(sysLz(() => ({ calm: true, text: ok(), label: t("fault.resendDone"), disabled: true })));
       $("ta").focus();
     }
@@ -4700,23 +4766,23 @@ function resendState(card, okText) {
    原本去按另一家的「登入」會立刻顯示「登入沒有完成」,說了一件沒發生的事。 */
 let loginPending = null;
 
-function localLoginFlow(card, kind) {
-  const name = kind === "codex" ? "Codex" : "Claude Code";
+function localLoginFlow(card, kind, status) {
+  const name = kind === "codex" ? "Codex" : "Claude Code", k = status === 403 ? "fault.local403" : "fault.localAuth";
   const me = { card, kind, done: () => {
     const i = LOCAL_FAULTS.indexOf(me); if (i >= 0) LOCAL_FAULTS.splice(i, 1);
     card.set(sysLz(() => (resendState(card, () => t("login.ok", { name })))));
   } };
   LOCAL_FAULTS.push(me);
   const fault = (failed) => card.set(sysLz(() => ({
-    text: failed ? t("login.failed", { name }) : t("fault.localAuth", { name }),
-    label: failed ? t("login.retry") : t("fault.localAuthBtn", { name }),
+    text: failed ? t("login.failed", { name }) : t(card.rec && card.rec.kf ? k + "Part" : k, { name }),
+    label: failed ? t("login.retry") : t(k + "Btn", { name }),
     sub: failed ? cmdLine(kind) : null, on: start })));
   async function start() {
     if (loginPending || oauthPending) return;
     loginPending = kind;
     // 「已在瀏覽器開啟」同連結畫面:登入行程 spawn 起來活過 1 秒才講(agentLoginRun);在那之前原句不動、鈕先換成取消
     const cancel = () => window.blave.cancelAgentLogin();
-    card.set(sysLz(() => ({ text: t("fault.localAuth", { name }), label: t("login.cancel"), out: true, on: cancel })));
+    card.set(sysLz(() => ({ text: t(card.rec && card.rec.kf ? k + "Part" : k, { name }), label: t("login.cancel"), out: true, on: cancel })));
     let r;
     try { r = await agentLoginRun(kind, () => card.set(sysLz(() => ({ calm: true, text: t("login.opened", { name }), label: t("login.cancel"), out: true, on: cancel })))); }
     catch (_) { r = { ok: false, cancelled: false, busy: false, cantRun: false }; }   // 同 localLogin:例外不能讓鈕永遠是「取消等待」
@@ -4732,7 +4798,7 @@ function localLoginFlow(card, kind) {
    連線設定再重載——對話與策略畫面瞬間消失,而且用戶在瀏覽器按了取消的話,連原本的連線設定也沒了。
    token 是每一輪開子行程時才讀的,OAuth 成功就直接覆寫,不必重啟任何東西。 */
 function blaveLoginFlow(card) {
-  const fault = (subText) => card.set(sysLz(() => ({ text: t("fault.authInvalid"), label: t("fault.authBtn"), sub: subText || null, on: start })));
+  const fault = (subText) => card.set(sysLz(() => ({ text: t(card.rec && card.rec.kf ? "fault.authInvalidPart" : "fault.authInvalid"), label: t("fault.authBtn"), sub: subText || null, on: start })));
   async function start() {
     if (loginPending || oauthPending) return;
     oauthPending = true; waitChanged();
@@ -4771,7 +4837,8 @@ let acct = null, acctCard = null, acctAt = 0, acctRetry = 0;
    回 "1,234" 或 null(讀不到:非 200、舊登入、api 還沒部署……一律畫「—」/ 只出規則那半句,不把讀不到畫成 0)。
    什麼時候讀:打開「帳號與方案」、打開模型選單(引擎是 Blave AI)、Blave AI 的回合結束、登入回來。不輪詢 */
 let balLast = null, balSeq = 0;
-function balNum(v) { return typeof v === "number" && isFinite(v) ? (Math.round(v) || 0).toLocaleString("en-US") : null; }
+// 外語面是錢包類金額(canon pricing §2.2「外語面幣別」):÷ 顯示匯率、1 位小數;zh 照舊整數 TWD
+function balNum(v) { return typeof v === "number" && isFinite(v) ? (typeof fxOn === "function" && fxOn() ? fxWallet(v) : (Math.round(v) || 0).toLocaleString("en-US")) : null; }
 // 還在讀沿用上一個數字,讀到才換;登入 / 登出 / 換帳號由呼叫端把 balLast 清掉
 function balNow() { return hasToken ? balLast : null; }
 async function balLoad() {
@@ -4800,9 +4867,12 @@ const planCryptoUrl = (o) => "https://blave.org/agent/" + LANG + "?pay=crypto" +
 const usageUrl = () => "https://blave.org/agent/" + LANG + "/usage?from=desktop";
 // 網站定價頁的 API 卡(api ERR007 的 next_steps.api_plan 同一處):#api 讓手機直接落在 API 卡而不是排第二的 Pro;from=desktop 給定價頁事件分來源
 const apiPlanUrl = () => "https://blave.org/landing/" + LANG + "/pricing?from=desktop#api";
-function planRepay() { trackFeature("plan_repay"); window.blave.openExternal(planPayUrl()); }
-// 換卡、改階、恢復這些電腦版沒有入口的事:外開方案頁(不記 plan_repay——那顆只算「重新付款」)
-function planWebGo() { window.blave.openExternal(planPayUrl()); }
+// 網站 帳戶 › 方案與付款(方案狀態橫幅與〔重新付款〕同一頁):tail 是錨點,前面可帶參數(#agent-card 換卡、#agent-plan 方案卡)
+const billWebUrl = (tail) => "https://blave.org/landing/" + LANG + "/setting?tab=billing&from=desktop" + tail;
+// 〔重新付款〕(資料卡、設定、策略庫、雲端視角):落在方案卡,扣款失敗的出口(儲值補上、換卡、用 USDT 付清)都在那張卡上
+function planRepay() { trackFeature("plan_repay"); if (typeof pbnAway === "function") pbnAway(); window.blave.openExternal(billWebUrl("#agent-plan")); }
+// 停著的主機在雲端主機頁繼續或恢復方案(#box_instance 同 web 工作頁停機通知)。planPayUrl 對沒卡的人會換成綁卡頁,方案卡也沒有開機鈕
+function planHostGo() { window.blave.openExternal(planWebUrl() + "?from=desktop#box_instance"); }
 // 方案制要雲端主機:電腦版只開方案,主機到網站開(Wei:方案 = 權限,不一定要主機)
 // 開通頁的「其他方案與月價」:外開定價頁;from=desktop 給定價頁事件分來源
 function cloudPricingGo() { trackFeature("cloud_pricing"); window.blave.openExternal("https://blave.org/landing/" + LANG + "/pricing?from=desktop"); }
@@ -4830,20 +4900,18 @@ function planMo() {
   if (acct) return !!((acct.plan && typeof acct.plan.tier === "string") || (acct.data_paths && typeof acct.data_paths === "object"));
   return !!(pub && pub.plan && pub.plan.monthly_billing_active === true);
 }
-/* 同一個 key 三版字:方案制 → `.m`(雲端方案或 API 方案);切換前、api 帶著 data_access → 本名(按有用到的整點小時收,
-   那段時間是真話);舊 api(沒有 data_access)→ `.old`(那時沒有主機的人真的拿不到資料)。還沒登入(acct 為 null)講本名:
-   .old 的「資料要啟動雲端方案才有」在 data_access 上線後已是假話,未登入的人沒有舊 api 可退。切換前兩版逐字同 origin/main */
-const pvK = (k) => (planMo() ? k + ".m" : !acct || typeof acct.data_access === "string" ? k : k + ".old");
+// 同一個 key 兩版字:方案制 → `.m`;切換前 → 本名(按有用到的整點小時收,那段時間是真話)
+const pvK = (k) => (planMo() ? k + ".m" : k);
 /* 綁卡那一格的扣款句:設定 › 方案頁與雲端開通頁共用,方案制／切換前／舊 api 的選字只有 pvK 這一處。
    數字拿不到就不出(t 會把空值接成「扣第一期  TWD」) */
 function pvCardFoot(pv, v) {
   // v3:沒試用資格的人按〔綁卡〕走綁卡並付第一期(bind_pay),要講的是那一筆錢(讀報價;讀不到不寫),不是舊的「最少儲值」(稽核 B2)
   if (pv === "noTrial" && (typeof p3Live === "function" && p3Live())) return v.p ? t(v.pd ? "pv.f.noTrial.v3" : "pv.f.noTrial.v3NoNum", v) : "";
-  if (pv === "noTrial") return v.b ? t("pv.f.noTrial", v) : "";
   // v3:驗證金、試用天數、到期扣的第一期 888 都讀報價;價讀不到整句不出(不退回舊價)
-  if (typeof p3Live === "function" && p3Live()) return v.vf && v.t && v.p ? t(v.pd ? "pv.f.offer.v3" : "pv.f.offer.v3NoNum", { ...v, v: v.vf }) : "";
-  const k = pvK("pv.f.offer");
-  return v.v && v.t && (k === "pv.f.offer" || pvPriced(k, v)) ? t(k, v) : "";
+  if (pv !== "noTrial" && typeof p3Live === "function" && p3Live()) return v.vf && v.t && v.p ? t(v.pd ? "pv.f.offer.v3" : "pv.f.offer.v3NoNum", { ...v, v: v.vf }) : "";
+  // v3 前的方案制、切換前的 noTrial:現行 api 走不到,不出句子
+  if (pv === "noTrial" || planMo()) return "";
+  return v.v && v.t ? t("pv.f.offer", v) : "";
 }
 /* 雲端開通頁試用中那一格的扣款句,日期在卡右上,「開機不另收」在上一行。切換前照舊「之後照上面的價格」。
    下一期金額 v.x(已排月↔年、內部帳號都算進去),沒有就退 Starter 月價 v.p;到期不會扣、或扣不到的人不講扣款 */
@@ -4853,12 +4921,11 @@ function planTrialLine(v) {
   if (typeof p3TrialV3 === "function" && p3TrialV3()) return p3TrialConvertLine();
   if (!planMo()) return t("plan.trialFree", v);
   const pl = (acct && acct.plan) || {}, off = planTrialCx(v) || pl.no_auto_payment || pl.next_charge_source === "free" || pl.next_charge_source === "none", amt = v.x || v.p;
-  return !off && amt ? t("env.open.trial", { p: amt }) : "";
+  return !off && amt ? t("env.open.trial", { p: amt, fx: (v.x ? v.fxx : v.fx) || "" }) : "";
 }
-// 拿到資料之後那張卡的話:切換前按小時付的那條要講「會收錢」(剛因為沒錢被擋過,不能只說「可以用了」);免費那條照舊
-function dataReadyText(s) {
-  if (dataAccessOf(s) !== "billed") return t("data.ready");
-  const v = planVars(); return v.r ? t("data.readyBilled", v) : t("data.readyBilledNoNum");
+// 拿到資料之後那張卡的話
+function dataReadyText() {
+  return t("data.ready");
 }
 /* 服務條款 / 隱私權政策(法遵稽核:app 裡本來一個入口都沒有)。網址帶目前的介面語言,zh 的人不會落到英文頁
    (web 的路由是 /disclaimer/<lang>/…)。外開走既有的 openExternal(主行程的 externalUrl 已經認得 blave.org) */
@@ -4872,7 +4939,8 @@ function acctSub(s) { return s && s.trial_eligible ? t("acct.sub", acctVars(s)) 
 function acctAction(s, where) {
   // 查不到(s 為 null)不猜:沿用「儲值」
   const noCard = !!s && s.reason === "NO_CARD";
-  return { label: t(noCard ? "acct.addCard" : "fault.noCreditBtn"), on: () => { acctClicked(where, s); window.blave.openExternal(acctUrl()); } };
+  // 綁卡走 v3 方案框(同一個預設年繳的框;v3 沒開或回 404 才照舊外開網站精簡綁卡頁,那頁一律月繳);儲值照舊外開
+  return { label: t(noCard ? "acct.addCard" : "fault.noCreditBtn"), on: () => { acctClicked(where, s); if (noCard && typeof p3Route === "function" && p3Route("bind_acct")) return; window.blave.openExternal(acctUrl()); } };
 }
 /* 綁卡漏斗(acct_card_shown → acct_card_click → acct_card_back;canon product-telemetry 登記表)。
    卡的種類跟著句子走(同 acctPaint):預檢卡 NO_CREDIT 講儲值、其餘講綁卡;402 卡 NO_CARD 講綁卡、其餘講儲值。
@@ -4914,8 +4982,8 @@ function acctPaint() {
     const free = !s.can_run && acctCardKind("turn", s) === "turn_free"; card._free = free;
     if (s.can_run) card.set(sysLz(() => (resendState(card, () => t("acct.creditIn")))));
     else if (free && typeof p3Live === "function" && p3Live()) p3FreeCardPaint(card, "turn", s);
-    else if (s.reason === "NO_CARD") card.set(sysLz(() => ({ text: free ? acctFreeUpText("turn") : t("fault.needCard"), sub: acctSub(s), ...acctAction(s, "turn"), second: free ? laiSecond(card) : resendSecond(), third: acctCrypto(s) })));
-    else card.set(sysLz(() => ({ text: t("fault.noCredit"), ...acctAction(s, "turn"), second: resendSecond() })));
+    else if (s.reason === "NO_CARD") card.set(sysLz(() => ({ text: free ? acctFreeUpText("turn") : t(card.rec && card.rec.kf ? "fault.needCardPart" : "fault.needCard"), sub: acctSub(s), ...acctAction(s, "turn"), second: free ? laiSecond(card) : resendSecond(card), third: acctCrypto(s) })));
+    else card.set(sysLz(() => ({ text: t(card.rec && card.rec.kf ? "fault.noCreditPart" : "fault.noCredit"), ...acctAction(s, "turn"), second: resendSecond(card) })));
     if (!s.can_run) acctShown(card, "turn", s);
   });
   dataCardSync(s);
@@ -4928,7 +4996,7 @@ function acctPaint() {
   // 長任務跑到 25+ 次時多幾次預檢會把一筆 LLM 擠成 429——稽核抓的)
   if (s.can_run) creditCards.length = 0;
 }
-function resendSecond() { return resendable() ? { label: t("fault.resend"), on: () => { resendLast(); } } : null; }
+function resendSecond(card) { return recCan(card.rec) ? { label: t("fault.resend"), on: () => { resendRec(card.rec); } } : null; }
 let acctPending = 0;
 // 這次開 app 至少查完過一次(不論查到沒):歡迎頁的卡在這之前出骨架,之後查不到就當 unknown(離線時不能永遠停在骨架)
 let acctSettled = false;
@@ -4944,7 +5012,7 @@ async function acctCheck(o) {
   acctPaint();
   if (!acct) planWatchIdle();               // 查不到、手上也沒有:方案頁這時才換成「查不到」那一格
   // 問不到、手上也沒有狀態:中性句不能一直掛著,退回「沒額度 → 儲值」那組(不猜沒卡)
-  if (!acct && cur === "blave") creditCards.forEach((card) => { card.set(sysLz(() => ({ text: t("fault.noCredit"), ...acctAction(null, "turn"), second: resendSecond() }))); acctShown(card, "turn", null); });
+  if (!acct && cur === "blave") creditCards.forEach((card) => { card.set(sysLz(() => ({ text: t(card.rec && card.rec.kf ? "fault.noCreditPart" : "fault.noCredit"), ...acctAction(null, "turn"), second: resendSecond(card) }))); acctShown(card, "turn", null); });
   // 還是不能跑:再等 5 秒查一次,最多 3 次(藍新回呼到我們這邊有幾秒延遲)
   // 只在連的是 Blave AI、而且真的有卡片在等的時候重試:自帶 CLI 的登入者 can_run=false 是常態,
   // 照舊重試會把跟 LLM 共用的每分鐘 30 次的桶打滿
@@ -5163,17 +5231,21 @@ async function dataTurnEnd() {
 function dataCardSync(s) {
   if (!dataCard) return;
   const card = dataCard, ready = hasData(s) && !card._relogin;
-  const mk = () => { const st = ready ? resendState(card, () => dataReadyText(s)) : dataCardState();
-    if (ready) { const go = st.on; st.on = async () => { if (running) { busySendTell(); return; } if (!canResend()) return; if (dataCard === card) dataCard = null; await go(); }; }
+  // 那一輪做過會改東西的步驟:資料補上了也只換字、不給〔再送一次〕(整句重跑會把那些步驟再做一次)
+  const mk = () => { const st = ready ? (card.rec && card.rec.changed ? { calm: true, text: dataReadyText(s) } : resendState(card, () => dataReadyText(s))) : dataCardState();
+    if (ready && st.on) { const go = st.on; st.on = async () => { if (running) { busySendTell(); return; } if (!recCan(card.rec)) return; if (dataCard === card) dataCard = null; await go(); }; }
     return st; };
   const now = mk(), key = JSON.stringify([now.text, now.sub || null, now.label || null]);
   if (dataCard._key === key) return;
   dataCard._key = key;
   dataCard.set(sysLz(mk));
+  // 資料補上了、這張卡又沒有〔再送一次〕可按(做過會改東西的步驟、沒有原句):到這裡就放手。不放的話它一直算「這條分頁有資料卡」,
+  // 之後別輪結束去付款會拿到自動接續的記號
+  if (ready && !now.on) dataCard = null;
   // data_card_shown(0.1.52):那兩態真的畫上去才送,換語言重畫(mk 重跑)不經這裡;同日同值主行程去重
   if (now.shown) { const state = now.shown; trackEvent("data_card_shown", { state }); }
   // 登入那兩態的鈕可能在登入等待中才長出來(鈕字是取消等待):記原字,planLogin 收尾才換得回來(稽核 r2 S2)
-  const b1 = dataCard.b1;
+  const b1 = card.b1;
   if (b1) { if (!ready && (!hasToken || card._relogin || authRevoked())) b1.dataset.signin = t(hasToken ? "fault.authBtn" : "pv.signin"); else delete b1.dataset.signin; }
 }
 /* 出卡:runtime 的 card chunk(turnDataCode)為主,模型寫的記號保底。err007 而重讀後拿得到資料 → 不出(比對錯了也不會叫拿得到資料的人去看方案);
@@ -5188,32 +5260,38 @@ function maybeDataCard() {
   dataCardSessions.add(sessionId + ":" + cls);
   trackFeature(code ? "data_card_rt" : "data_card_tag");
   dataCard = faultCard();
+  // 綁這一輪的記錄;這張卡回合結束後才問到帳號狀態、才畫:同一輪的回合失敗卡已經在畫面上就排到它前面(回合結束才畫的卡在上)
+  dataCard.rec = turnRec;
+  if (turnRec.kfEl && turnRec.kfEl.parentNode === dataCard.el.parentNode) turnRec.kfEl.before(dataCard.el);
   dataCard._relogin = relogin;
   dataCardSync(acct);   // 卡出來的那一刻帳號已經拿得到資料(剛儲值):直接是〔再送一次〕
 }
 
 /* ── 設定 › 雲端方案(設計師定稿)──────────────────────────
    一頁講完:狀態 → 「不啟動也能用」→ 內含三條 → 計費 → 底列常駐「存在就扣」+ 鈕。
-   數字全部來自 account_status(plan.hourly / monthly / stop_below / trial_free_until、自動儲值門檻),
-   這裡不寫死。啟動 = 主行程用只存在 Keychain 的 app_secret 打 api,後端直接開一台固定的 Linux
-   Starter(冪等);停用 / 刪除主機是破壞性的,留在網頁,這裡只給連結。 */
+   數字全部來自 account_status 與報價(trial_free_until、next_charge_twd、自動儲值門檻),這裡不寫死。
+   開通走改價 v3 的付款框(planv3.js,動錢的 IPC 只有 plan3-*);停用 / 刪除主機是破壞性的,留在網頁,這裡只給連結。 */
 const PLAN_POLL_MS = 20000, PLAN_SLOW_MS = 15 * 60 * 1000;
 let planSlowSaid = false;
-let planBusyPlan = false;   // planBusy 的那一筆是「只開方案」(沒有主機,不畫啟動中)
-let planErr = null, planBusy = false, planSince = 0, planTimer = null, planWas = null, planDoneSaid = false, planDonePending = false;
+let planErr = null, planSince = 0, planTimer = null, planWas = null, planDoneSaid = false, planDonePending = false;
 const planState = () => (acct && acct.plan && acct.plan.state) || "none";
 const planWebUrl = () => "https://blave.org/agent/" + LANG;
-function planDate(iso) {
+/* 方案期限一律講台北時間(同網頁、通知信的數字):方案狀態橫幅的時刻(renderer/planbanner.js)與終止主機那一天(planVars 的 gu)用這一支。
+   回 { year, month, day, hour, minute }(都補零);機器事件的時間戳照舊用本機時區 */
+const TPE_FMT = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function tpeParts(ms) { const o = {}; TPE_FMT.formatToParts(new Date(ms)).forEach((x) => { o[x.type] = x.value; }); return o; }
+// tpe = 照台北時間取月日(方案期限);沒帶 = 本機時區。自己帶格式、不借 tpeParts:這一支被幾支測試單獨切出來跑
+function planDate(iso, tpe) {
   const d = new Date(iso); if (isNaN(d)) return "";
-  return LANG === "zh" ? (d.getMonth() + 1) + " \u6708 " + d.getDate() + " \u65e5"
-    : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const z = tpe ? { timeZone: "Asia/Taipei" } : {}, part = (o) => new Intl.DateTimeFormat("en-US", Object.assign(o, z)).format(d);
+  return LANG === "zh" ? part({ month: "numeric" }) + " \u6708 " + part({ day: "numeric" }) + " \u65e5" : part({ month: "short", day: "numeric" });
 }
 /* 沒登入時的數字(試用天數、AI 額度、驗證金、Starter 月價)來自 api 的公開價目端點;拿不到就用不帶
    數字的退化句,不寫死。登入後一律以 account_status 為準。 */
 let pub = null, pubAt = 0;
 async function pubLoad() {
   if (pub && Date.now() - pubAt < 3600000) return pub;
-  try { const r = await window.blave.publicPricing(); if (r && r.trial) { pub = r; pubAt = Date.now(); } }
+  try { const r = await window.blave.publicPricing(); if (r && r.trial) { pub = r; pubAt = Date.now(); if (typeof pbnPaint === "function") pbnPaint(); } }   // 方案狀態橫幅 en 的換算括號要手訂價表
   // 主行程還沒有這支、或離線:用退化句
   catch (_) { pub = null; }
   return pub;
@@ -5241,14 +5319,19 @@ function planVars() {
   const cyc = cy === "annual" ? "annual" : "monthly";
   // v3:下一期只認伺服器照 next_tier 算好的 next_charge_twd(plan.monthly／annual 是方案列舊階的價);讀不到不寫(下一期可能含主機,不能退回 888;稽核 B7)
   const x = pl.next_charge_source === "free" ? "" : v3 ? num(pl.next_charge_twd) : num(pl.next_charge_twd) || num(cyc === "annual" ? pl.annual : pl.monthly);
-  return { p: num(pr), h: num(pl.hourly || (pub && pub.starter_hourly)), m: num(pl.stop_below),
+  /* 外語面幣別(canon pricing §2.2):{fx} 跟著 {p}、{fxx} 跟著 {x}、{fxv} 跟著驗證金,是刷卡那一筆的換算括號;{ph} {ccy} 是方案價(手訂外幣價,表上沒有照寫 TWD)。
+     zh 的字串不帶這幾個佔位,畫面不變 */
+  const xRaw = x ? Number(String(x).replace(/,/g, "")) : null, hand = typeof p3Hand === "function" ? p3Hand(pr) : null;
+  const fx = (n) => (typeof p3FxHand === "function" ? p3FxHand(n) : "");
+  const vRaw = raw(v3 ? v3.verify || s.verify_amount : s.verify_amount || tr.verify_amount);
+  return { p: num(pr), fx: fx(pr), fxx: fx(xRaw), fxv: typeof fxParen === "function" ? fxParen(fxByRate(vRaw)) : "", ph: hand ? String(hand) : num(pr), ccy: hand ? t("lib.currency") : "TWD", h: num(pl.hourly || (pub && pub.starter_hourly)), m: num(pl.stop_below),
     a: num(s.auto_topup_min || tr.auto_topup_min), b: num(s.bind_min_topup || s.min_topup),
     v: num(s.verify_amount || tr.verify_amount), t: s.trial_days || tr.days || "", q: num(s.trial_ai_credit || tr.ai_credit),
     top: num(s.auto_topup_amount || tr.auto_topup_amount), r: num(s.data_hourly),
-    d: left > 0 ? planDate(pl.trial_free_until) : "", n: left > 0 ? left : 0,
+    d: left > 0 ? planDate(pl.trial_free_until, true) : "", n: left > 0 ? left : 0,
     pr, yr, y: num(yr), vf: v3 ? num(v3.verify) || num(s.verify_amount) : "", k: num(s.annual_pay_months || pp.annual_pay_months), yd: num(pp.annual_period_days), pd: num(pp.period_days), g: num(s.grace_days || pp.grace_days),
     c: t(cyc === "annual" ? "plan.cyc.annual" : "plan.cyc.monthly"), x, cy,
-    u: pl.paid_until ? planDate(pl.paid_until) : "", gu: pl.grace_until ? planDate(pl.grace_until) : "",
+    u: pl.paid_until ? planDate(pl.paid_until, true) : "", gu: pl.grace_until ? planDate(pl.grace_until, true) : "",
     tier: planTierLabel(),
     name: cur === "codex" ? "Codex" : cur === "apikey" ? (MP.provider || t("ak.row")) : "Claude Code" };
 }
@@ -5294,7 +5377,7 @@ function planView() {
   if (!hasToken) return "out";
   if (typeof authRevoked === "function" && authRevoked()) return "revoked";
   if (!acct) return "unknown";
-  const st = planBusy && !planBusyPlan ? "starting" : planState();
+  const st = planState();
   if (st !== "none") return st;                                   // starting / running / stopped
   const da = dataAccessOf(acct);
   if (planMo()) {
@@ -5331,7 +5414,7 @@ function planStateOf(view, v) {
   if (view === "stopped") {
     const k = planStopKind();
     return ["bad", k === "fail" ? t("plan.st.stoppedPlan") : k === "ended" ? t("plan.st.ended") : k === "self" ? (tOn && !tCx ? t("plan.st.stoppedTrial", v) : t("side.stopped"))
-      : v.m ? t("plan.st.stopped", v) : t("plan.st.stoppedNoAmt")];
+      : t("plan.st.stoppedNoAmt")];
   }
   return null;
 }
@@ -5376,13 +5459,13 @@ function planPaint() {
     hintFill(hint);
     id.append(who, hint);
     if (hasToken) {
-      const n = balNow(), row = el("div", "plan-bal"), val = el("span", "v" + (n ? "" : " na"), n ? n + " TWD" : "—");
+      const n = balNow(), row = el("div", "plan-bal"), val = el("span", "v" + (n ? "" : " na"), n ? n + " " + (typeof fxOn === "function" && fxOn() ? t("lib.currency") : "TWD") : "—");
       if (!n) { val.title = t("plan.balNa"); val.setAttribute("aria-label", t("plan.balNa")); }
       row.append(typeof p3Live === "function" && p3Live() ? p3BalLabel() : el("span", "l", t("plan.bal")), val); id.append(row);
     }
     // 餘額列正下方:自動儲值短句(錢包的事,餘額列是它最近的家;account_status 沒有自動儲值開關旗標,金額有就出)。沒卡的人不出:沒有卡可刷,綁卡那格的底列會講
     // 改價 v3:本期 AI 額度與超額;自動儲值收進餘額標籤的 tooltip(p3BalLabel)
-    if (!(typeof p3PlanRows === "function" && p3PlanRows(id)) && hasToken && v.a && v.top && !acctNoCard(acct)) id.append(el("p", "plan-fine", t("plan.topupShort", { a: v.a, b: v.top })));
+    if (!(typeof p3PlanRows === "function" && p3PlanRows(id)) && hasToken && v.a && v.top && !acctNoCard(acct)) id.append(el("p", "plan-fine", t("plan.topupShort", typeof fxOn === "function" && fxOn() ? { a: fxWallet(Number(acct.auto_topup_min || ((pub && pub.trial) || {}).auto_topup_min)), b: v.top, fx: fxParen(fxByRate(Number(acct.auto_topup_amount || ((pub && pub.trial) || {}).auto_topup_amount))) } : { a: v.a, b: v.top })));
     sc.append(id); }
   const ext = (u) => () => window.blave.openExternal(u);
   const slow = view === "starting" && planSince && Date.now() - planSince > PLAN_SLOW_MS;
@@ -5398,7 +5481,7 @@ function planPaint() {
   const offerList = () => [t("pv.offer.li.data")].concat((typeof p3Live === "function" && p3Live()) ? [] : [t("pv.offer.li.server")]).concat(v.q ? [t("pv.offer.li.ai", v)] : []);
   const tOn = planTrialOn(v), tCx = planTrialCx(v), pl = (acct && acct.plan) || {};
   // 試用結束扣的是下一期的金額與週期(next_cycle / next_charge_twd):試用中改成年繳的人不能印 Starter 月價＋每 30 天
-  const tv = { ...v, p: v.x || v.p, pd: (pl.next_cycle || pl.cycle) === "annual" ? v.yd : v.pd };
+  const tv = { ...v, p: v.x || v.p, fx: (v.x ? v.fxx : v.fx) || "", pd: (pl.next_cycle || pl.cycle) === "annual" ? v.yd : v.pd };
   // 已取消的方案制試用不扣第一期:扣款那句不能出(QA 0158 P1-2);結束日在狀態列、不收第一期在鈕上方那行
   const trialLead = () => (mo ? (trialCx ? "" : t(tv.pd ? "pv.d.trial.m" : "pv.d.trial.mNoNum", tv)) : t(pvK("pv.d.trial"), v));
   /* 有主機的試用戶(spec desktop-trial-with-machine §3–4):主機格照舊是主機格,試用加在狀態列與鈕上方那行;鈕不增加,第一顆(安靜)換成
@@ -5432,9 +5515,8 @@ function planPaint() {
                           acts: [btn("btn-quiet", t("plan.trialResume"), () => { trackFeature("trial_resume_web"); window.blave.openExternal(planPayUrl()); }), mo ? btn("btn-out", t((typeof p3Live === "function" && p3Live()) ? "p3.h.title" : "plan.cloudWeb"), cloudWebGo) : btn("btn-out", t("plan.start"), planAsk, !planPriceOk(v))] }
                       : { h: "pv.h.ready", lead: trialLead(), rule: t((typeof p3TrialV3 === "function" && p3TrialV3()) ? "p3.f.trial" : mo ? "pv.f.trial.m" : "pv.f.trial", v),
                           acts: [btn("btn-quiet", t("plan.trialCancel"), () => { trackFeature("trial_cancel_web"); window.blave.openExternal(planPayUrl()); }), mo ? btn("btn-out", t((typeof p3Live === "function" && p3Live()) ? "p3.h.title" : "plan.cloudWeb"), cloudWebGo) : btn("btn-out", t("plan.start"), planAsk, !planPriceOk(v))] },
-    // 只開方案不進「啟動中」那格(planBusyPlan):在途時主鈕停用、字換進行式,連點不會再開一次確認框
     plan:     mo ? { h: "pv.h.plan.m", lead: pvPriced("pv.d.plan.m", v) ? t("pv.d.plan.m", v) : "", rule: t("pv.f.plan.m", v),
-                     acts: [btn("btn-quiet", t("pv.apiPlan"), apiPlanGo), btn("btn-fill", t(planBusy ? "plan.startingM" : "plan.startM"), planAsk, !planPriceOk(v) || planBusy)] }
+                     acts: [btn("btn-quiet", t("pv.apiPlan"), apiPlanGo), btn("btn-fill", t("plan.startM"), planAsk, !planPriceOk(v))] }
                  : { h: "pv.h.plan", lead: t("pv.d.plan", v), rule: t("pv.f.plan", v), acts: [btn("btn-fill", t("plan.start"), planAsk, !planPriceOk(v))] },
     // 方案制的 included 是 API 方案或 legacy 機器戶:資料已含,要雲端主機到網站開
     // v3(設計 v3-included-state-2026-11-19):資料已含的人只剩「要不要全天候跑」這個決定;有試用資格多一顆安靜的〔綁卡試用 14 天〕開 Agent 方案框
@@ -5448,8 +5530,8 @@ function planPaint() {
     // 切換前付不出這一小時:唯一的主鈕是儲值;主機降成安靜文字鈕——這一刻推銷一台更貴的東西是錯的
     none:     { h: "pv.h.none", lead: v.r ? t("pv.d.none", v) : t("pv.d.noneNoNum"),
                 acts: [btn("btn-quiet", t("plan.start"), planAsk, !planPriceOk(v)), btn("btn-fill", t("fault.noCreditBtn"), () => bindGo("topup_set"))] },
-    // 方案扣款失敗、名下沒有主機(例如主機刪了、方案還在):出口是網站方案頁重新付款
-    payFail:  { h: "pv.h.payFail", lead: t("pv.d.payFail"), acts: [btn("btn-fill", t("plan.repay"), planRepay)] },
+    // 方案扣款失敗、名下沒有主機(例如主機刪了、方案還在):出口是網站方案頁重新付款。沒綁卡的人沒有卡可重刷,講每天看錢包
+    payFail:  { h: "pv.h.payFail", lead: t(acctNoCard(acct) ? "pv.d.payFailNoCard" : "pv.d.payFail"), acts: [btn("btn-fill", t("plan.repay"), planRepay)] },
     // 方案有效、沒有雲端主機:資料已含(電腦版也能用);雲端主機到網站開(電腦版只開方案,不建主機)
     planOn:   { h: "pv.h.ready", lead: (typeof p3Live === "function" && p3Live()) ? t("p3.d.planOn") : t("pv.d.planOn", { tier: planTierLabel(), u: v.u }),
                 // 這一格是電腦版唯一看得到方案狀態的地方:底列講下次扣款(或已取消／扣款失敗;名下沒主機,講資料停不講刪機),取消與換卡在〔前往網頁管理〕;沒有非做不可的事,兩顆都不實心
@@ -5463,11 +5545,11 @@ function planPaint() {
                      acts: [btn("btn-quiet", t("plan.manageStopped"), ext(planPayUrl())), btn("btn-fill", t("plan.repay"), planRepay)] }
                  // 取消後到期被停:不會續約,寬限期滿刪機——講結束與刪機日,出口是網站恢復(api resume 會當場付一期)
                  : planStopKind() === "ended" ? { h: "pv.h.ended", lead: v.gu ? t("pv.d.ended", v) : t("pv.d.endedNoNum"),
-                     acts: [btn("btn-fill", t("plan.resumeWeb"), planWebGo)] }
+                     acts: [btn("btn-fill", t("plan.resumeWeb"), planHostGo)] }
                  // 試用中自己停機:「這一期已付、到期照常續約」對一毛都沒付的人是錯話,換成試用版的標題與說明;鈕上方那行照 planRunRule
                  : planStopKind() === "self" ? (tOn ? { h: "pv.h.stopped.mOkTrial", lead: t("pv.d.stopped.mOkTrial"), rule: planRunRule(v),
-                                                        acts: [trialBtn(), btn("btn-out", t("plan.manageStopped"), ext(planPayUrl()))].filter(Boolean) }
-                                                    : { h: "pv.h.stopped.mOk", lead: t("pv.d.stopped.mOk"), acts: [btn("btn-out", t("plan.manageStopped"), ext(planPayUrl()))] })
+                                                        acts: [trialBtn(), btn("btn-out", t("plan.resumeHostWeb"), planHostGo)].filter(Boolean) }
+                                                    : { h: "pv.h.stopped.mOk", lead: t("pv.d.stopped.mOk"), acts: [btn("btn-quiet", t("plan.manageStopped"), ext(planPayUrl())), btn("btn-out", t("plan.resumeHostWeb"), planHostGo)] })
                  : { h: "pv.h.stopped", lead: t("pv.d.stopped", v),
                      acts: [btn("btn-quiet", t("plan.manageStopped"), ext(planWebUrl())), btn("btn-fill", t("plan.addCredit"), () => bindGo("topup_set"))] },
   }[view];
@@ -5484,14 +5566,7 @@ function planPaint() {
   (V.rules || []).forEach((x) => foot.append(el("p", "plan-rule", x)));
   const act = el("div", "plan-act");
   if (V.wait) act.append(el("span", "wait", V.wait));
-  let acts = V.acts;
-  if (err && err.key === "plan.err.relogin") acts = [btn("btn-fill", t("plan.relogin"), planRelogin)];
-  else if (err && (err.key === "plan.err.nocard" || err.key === "plan.err.nocard.m")) acts = [btn("btn-fill", t("plan.addCard"), () => bindGo("bind_set"))];
-  else if (err && err.key === "plan.err.credit") acts = [btn("btn-fill", t("plan.addCredit"), () => bindGo("topup_set"))];
-  // 卡被拒:同一張卡儲值多半也不會過,主鈕是去網站換卡,儲值降成第二顆
-  else if (err && err.key === "plan.err.charge") acts = [btn("btn-quiet", t("plan.addCredit"), () => bindGo("topup_set")), btn("btn-fill", t("plan.changeCard"), planWebGo)];
-  else if (err && err.key === "plan.err.web") acts = [btn("btn-fill", t("plan.onWeb"), planWebGo)];
-  acts.forEach((b, i) => { b.dataset.k = view + ":" + i; act.append(b); });
+  V.acts.forEach((b, i) => { b.dataset.k = view + ":" + i; act.append(b); });
   foot.append(act); box.append(sc, foot);
   // 重畫前焦點在這一頁的鈕上 → 還給同一顆(或現在的主鈕);那顆是 disabled 就退到左側的分類鈕——焦點掉到
   // BODY 的話 Esc 關不掉設定
@@ -5568,66 +5643,9 @@ function planRunRule(v, noServer) {
   if (tOn) return tv.u && v.x ? t("pv.f.running.trial", tv) : "";
   return v.x && v.u ? t("pv.f.running.m", v) : "";
 }
-/* 花錢動作的唯一確認點。每一次送出前都過這個框(失敗後重按也一樣):規則只有一條。
-   方案制:兩個週期是框裡的單選(月繳／年繳;年價 api 沒給就只有月繳、不出單選),按下送的金額 = 框上印的那個整數,
-   api 拿它比現價;對不上回 409,planGo 用 api 回的現價再開一次這個框(repriced),不自動重送。 */
-function planAsk(e, repriced) {
-  if (typeof p3Live === "function" && p3Live()) { p3OpenAgent(e && e.currentTarget, null, "set"); return; }   // 改價 v3:開 888 階走付款框(/plan/start 帶 plan_tier)
-  // 開框那顆鈕的 data-k 記在函式上(測試只切這支函式跑):409 重開時格子已重畫過,找同一顆當 opener,關框焦點才回得去
-  if (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.k) planAsk.k = e.currentTarget.dataset.k;
-  const opener = (e && e.currentTarget) || (repriced && planAsk.k ? $("set-plan").querySelector('button[data-k="' + planAsk.k + '"]') : null);
-  // repriced:api 剛回 409,已經是方案制——就算重讀帳號失敗(acct 還是舊的)也不能退回時價框
-  if (planMo() || repriced) {
-    // 年繳付幾個月、寬限天數在公開價目裡:先補問一次(問不到也照開,那幾句用不帶數字的版本)
-    if (!pub && !(e && e.pubTried)) { pubLoad().then(() => planAsk({ currentTarget: opener, pubTried: true }, repriced)); return; }
-    const v = planVars(), q = repriced && repriced.monthly ? repriced : null;
-    const pr = q ? q.monthly : v.pr, yr = q ? q.annual : v.yr;
-    if (!pr) return;
-    const vv = { ...v, p: pr.toLocaleString("en-US"), y: yr ? yr.toLocaleString("en-US") : "" };
-    const lines = [...(q ? [t("cf.m.repriced")] : []), t("cf.m.body1"), v.d ? t("cf.m.body2Trial", vv) : t("cf.m.body2"), t(v.g ? "cf.m.body3" : "cf.m.body3NoNum", vv)];
-    // 鈕上就是要付的那一筆;試用中寫哪天起扣(年繳一次就是一整年)
-    const okOf = (x) => (v.d ? t("cf.m.okTrial", { d: v.d, x: x.toLocaleString("en-US") }) : t("cf.m.ok", { x: x.toLocaleString("en-US") }));
-    /* 預選年繳(對齊網站的開通框:鈕一開就能按),兩個例外照既有週期:409 重開用的是用戶剛選的那個(planGo 帶進 repriced.cycle),
-       帳號已有週期(試用中選過、待開通重開)照帳號的;沒有年價就只有月繳。鈕上的金額與 onOk 送的是同一個整數 */
-    const want = q ? q.cycle : v.cy, pick = yr && want !== "monthly" ? "annual" : "monthly";
-    // 一期幾天讀公開價目,拿不到就不講天數
-    const mo = { id: "monthly", title: t("plan.cyc.monthly"), desc: t(vv.pd ? "cf.m.mo.d" : "cf.m.mo.dNoNum", vv), ok: okOf(pr), onOk: () => planGo("monthly", pr), checked: pick === "monthly" };
-    if (!yr) { confirmBox({ title: t("cf.m.title"), ok: mo.ok, opener, onOk: mo.onOk, lines: [...lines, mo.desc] }); return; }
-    const yrc = { id: "annual", title: t("plan.cyc.annual"), desc: t(v.k && v.yd ? "cf.m.yr.d" : "cf.m.yr.dNoNum", vv), ok: okOf(yr), onOk: () => planGo("annual", yr), checked: pick === "annual" };
-    confirmBox({ title: t("cf.m.title"), ok: (pick === "annual" ? yrc : mo).ok, opener, lines, choices: [mo, yrc], choicesLabel: t("cf.m.pick") });
-    return;
-  }
-  const v = planVars();
-  if (!(v.p && v.h)) return;
-  confirmBox({ title: t("cf.title"), ok: t("cf.ok"), opener, onOk: () => planGo(),
-    lines: [t("cf.body1"), t(v.d ? "cf.body2Trial" : "cf.body2", v), t("cf.body3")] });
-}
-/* 送出開通。方案制(帶 cycle)= 只開方案、不建主機(server: false,方案 = 資料權限,主機到網站開);
-   切換前不帶任何參數,照舊開一台 Starter。只開方案時不進「啟動中」(沒有主機要等) */
-async function planGo(cycle, confirm) {
-  planErr = null; planBusy = true; planBusyPlan = !!cycle; if (!cycle) planSince = Date.now(); planPaint();   // 不等回應才變鈕:擋連點
-  if (cycle) srSay(t("plan.startingM"));   // 只開方案不換格:鈕字換成進行式之外,讀屏也念一次
-  const r = await window.blave.planStart(cycle ? { cycle, confirm, server: false } : undefined);
-  planBusy = false; planBusyPlan = false;
-  if (r && r.error === "PLAN_ALREADY_ACTIVE") { planPaint(); acctCheck(); return; }   // 別的地方(網站、另一台)剛開好:以伺服器現況為準
-  if (r && r.state) {
-    if (cycle) trackFeature(cycle === "annual" ? "plan_annual" : "plan_monthly");
-    if (acct) acct = { ...acct, plan: { ...(acct.plan || {}), state: r.state } };
-    planPaint(); sidePaint(); acctCheck();
-    return;
-  }
-  planSince = 0;
-  if (r && r.error === "PLAN_CONFIRM_REQUIRED") {
-    // 價格在框開著的時候變了(或 api 剛切換):重讀帳號、用 api 回的現價再問一次;沒有現價就退回一般錯誤
-    await acctCheck(); planPaint();
-    if (r.quote && r.quote.monthly) { planAsk(null, { ...r.quote, cycle }); return; }   // 重開的框停在用戶剛選的週期,不跳回預設
-  }
-  acctCheck();                               // 我們這邊逾時不代表沒開成:以伺服器的現況為準
-  const mo = planMo();
-  planErr = { key: { APP_SECRET_REQUIRED: "plan.err.relogin", INVALID_CREDENTIALS: "plan.err.relogin", NO_CARD: mo ? "plan.err.nocard.m" : "plan.err.nocard",
-    NO_CREDIT: "plan.err.credit", PLAN_CHARGE_FAILED: "plan.err.charge", PLAN_BUSY: "plan.err.busy", RATE_LIMITED: "plan.err.rate", PLAN_ON_WEB: "plan.err.web" }[r && r.error] || "plan.err.server" };
-  planErr.calm = planErr.key === "plan.err.relogin" || planErr.key === "plan.err.busy";
-  planPaint(); srSay(t(planErr.key));
+// 開通方案:開 888 階的付款框(框就是確認框,planv3.js)
+function planAsk(e) {
+  if (typeof p3Live === "function" && p3Live()) p3OpenAgent(e && e.currentTarget, null, "set");
 }
 /* 舊登入沒有 app_secret:重新登入一次(同一個 OAuth 流程)。回來停在這一類,**不自動送出**——
    要他自己再按一次「啟動方案」、再過一次確認框。 */
@@ -5667,6 +5685,7 @@ function planWatchIdle() { if (!$("set-scrim").hidden && !$("set-plan").hidden) 
    語言變了的地方照舊叫這一支:那一頁開著就整頁重畫,沒開就什麼都不做(下次切到那一類 setCat 會畫) */
 function acctPaintAcct() {
   if (!$("set-scrim").hidden && !$("set-plan").hidden) planPaint();
+  againPaint();
   sideCvPaint();   // 登入剛換到 token、acct 清成 null 那一刻這一格先空(§6.3);登出、換語言也從這裡過
   if (typeof shlAuthSync === "function") shlAuthSync();   // 同頁的公開連結區段:沒登入整段不畫
   setFocusGuard();
@@ -5709,8 +5728,7 @@ async function sideCvClick() {
   if (k === "login") {
     // 等待中再按:同一個授權頁再開一次(§6.1),不取消、不重來;主行程說沒有在等(剛好逾時或完成)才照一般情形走
     if (planLoginBusy) {
-      let ok = false; try { ok = (await window.blave.reopenOAuth()) === true; } catch (_) { ok = false; }
-      if (ok) { trackFeature("login_side_again"); return; }
+      if (await oauthAgain()) { trackFeature("login_side_again"); return; }
     }
     if (planLoginBusy || oauthPending || $("side-cv").dataset.kind !== "login") return;   // 別處的登入在等、或這一格已經換掉
     trackFeature("login_side"); planSignIn();
@@ -5786,7 +5804,14 @@ function amPaint() {
   if (cd) { sv = mk("span", "v"); const d = mk("span", "nav-new"); d.setAttribute("aria-hidden", "true"); sv.append(d, t("up.dot")); sv.title = t("up.dot"); }
   const set = item("ws.settings", () => { trackFeature("side_menu_set"); if (cd) { trackFeature("cloud_upd_dot_go"); rpWfUpdate(); } else setOpen(); }, sv);
   if (cd) set.setAttribute("aria-label", t("ws.settings") + sep + t("up.dot"));
-  kids.push(rpt, gap(), set);
+  // 資料(接資料批 1;renderer/userdata.js):列尾「{n} 筆過期」做法同帳號與方案;頭像上不加點
+  let udRow = null;
+  if (typeof udMenuRow === "function" && udOn()) {   // 總開關關著(0.1.69)不出這一列
+    const u = udMenuRow(); udRow = item("ud.nav", () => udMenuGo(), u.tail ? mk("span", "v", u.tail) : null);
+    if (u.aria) udRow.setAttribute("aria-label", u.aria);
+    if (u.current) udRow.setAttribute("aria-current", "page");
+  }
+  kids.push(rpt, ...(udRow ? [udRow] : []), gap(), set);
   if (inn) {
     const st = planStateShort(), full = planStateText(); let v = null;
     if (st) { v = mk("span", "v", st); if (full && full !== st) v.title = full; }
@@ -5886,11 +5911,118 @@ window.addEventListener("focus", () => {
 function addFault(f, mk) {
   const card = faultCard();
   turnFaultEl = card.el;   // 回合沒做完時系統通知用這張卡的那一句(replyCueSend)
-  if (f.flow === "local") return localLoginFlow(card, f.kind);
+  card.rec = turnRec; turnRec.cards.push(card);
+  turnOwn = f.cap ? "cap" : "card";   // 這一輪畫過既有專屬卡(faultPick 第 3 步;自帶金鑰的每輪上限卡另外記)
+  if (f.flow === "local") return localLoginFlow(card, f.kind, f.status);
   if (f.flow === "blave") return blaveLoginFlow(card);
   if (f.flow === "credit") return creditFlow(card);
-  card.set(sysLz(() => { const g = (mk && mk()) || f; return { text: g.text, label: g.label, on: g.act,
-             second: g.second ? g.second : g.resend && resendable() ? { label: t("fault.resend"), on: () => { resendLast(); } } : null }; }));
+  // g.resend = 主鈕是〔再送一次〕(自帶金鑰那組):綁這張卡的記錄,那一輪沒有可送的就不出鈕
+  card.set(sysLz(() => { const g = (mk && mk()) || f; return { text: g.text, label: g.resend ? (recCan(card.rec) ? t("fault.resend") : null) : g.label,
+             on: g.resend ? () => { resendRec(card.rec); } : g.act, second: g.second || null }; }));
+}
+
+/* ── 回合失敗卡(spec desktop-turn-failed-2026-11-29;參照面 web 工作頁的 FAULT／FAULT_ACT)──────────
+   回合結束時判一次(faultPick),一輪最多一張,畫在既有專屬卡下面。五張:up 模型服務沒回應、ns 沒跑起來、part 中途斷了、max 步驟超限、net 連不上。
+   句子:這個畫面對著雲端主機送出的那一輪用 cloud 那份(逐字同 web),其餘用本機那份。act = 卡上那一顆鈕。
+   KF／KF_CODE／KF_RAW_RE／faultPick／kfRawText 是純的,tests/check_shell_turn_fault.js 從原文切出來跑;句子與鈕字跟 web 的比對在 check_web_desktop_parity.js */
+const KF = {
+  up: { text: "kf.up", cloud: "kf.up.cloud", act: "resend" },
+  ns: { text: "kf.ns", cloud: "kf.ns.cloud", act: "resend" },
+  part: { text: "kf.part", act: "check" },
+  max: { text: "kf.max", act: "narrow", gray: true },
+  net: { text: "kf.net", act: "resend" },
+};
+const KF_CODE = { not_started_upstream: "up", not_started: "ns", partial: "part", max_turns: "max" };
+// 引擎把上游錯誤當回覆吐出來的原文:只認整段開頭(同 turnFailOf 的錨),回覆內文中段提到 API Error 不算
+const KF_RAW_RE = /^(?:Failed to authenticate\. )?API Error: (?:\d{3}\b|Connection error|Request timed out)/;
+/* 出哪一張卡。由上往下命中就停(spec §2.2 的十一步);回 null = 不出,否則 { card, src }(src = fault_shown 記的來源)。
+   i = { stopped, code(error chunk 的碼), errChunk, raw(引擎原文), own("cap" 自帶金鑰每輪上限卡 | "card" 其餘既有專屬卡 | null;資料卡不算),
+         changed(做過會改東西的步驟), hadTool, done, gotReply, ask(收到表單／答案鈕／搬策略卡), exit, errTail, faulted(turnEndPost 的判準),
+         blind(這一輪不是從頭看到的:當成工具跑過、做過會改東西的步驟;只有收到 done、結束碼 0、沒有錯誤訊號時當正常結束,不出卡) }
+   安全邊界:講「沒有跑」「什麼都沒動」的三張(up、ns、net)工具一定沒跑過——第 7 步先攔,第 9 步以後再擋一次 */
+function faultPick(i) {
+  if (i.stopped) return null;                                                                          // 1
+  const raw = i.raw || "", signal = !!i.errChunk || !!raw, failed = !!i.faulted;
+  const src = i.errChunk ? "chunk" : raw ? "text" : i.exit !== 0 ? "exit" : "none";
+  const hadTool = !!i.hadTool || !!i.blind, changed = !!i.changed || !!i.blind;
+  if (i.code === "max_turns") return { card: "max", src: "chunk" };                                    // 2
+  if (i.own) return i.own !== "cap" && changed ? { card: "part", src } : null;                         // 3
+  if (i.code === "partial") return { card: "part", src: "chunk" };                                     // 4
+  if (!signal && i.done && i.gotReply) return null;                                                    // 5
+  if (!signal && i.done && i.exit === 0 && i.blind) return null;                                       // 接上時回覆已經送完、只看到 done:正常結束
+  if (!signal && i.exit === 0 && i.ask) return null;                                                   // 6
+  if ((failed || signal) && hadTool) return { card: "part", src };                                     // 7
+  if (failed && !signal && i.gotReply && !i.done) return { card: "part", src: "exit" };                // 8
+  if (hadTool) return null;
+  if (/^API Error: Connection error/.test(raw)) return { card: "net", src: "text" };                   // 9
+  const last = String(i.errTail || "").split("\n").map((l) => l.trim()).filter(Boolean).pop() || "";
+  if (failed && TURN_NET_RE.test(last)) return { card: "net", src: "exit" };
+  if (i.code === "not_started_upstream") return { card: "up", src: "chunk" };                          // 10
+  if (/^(?:Failed to authenticate\. )?API Error: (?:5\d\d|429)\b|^API Error: Request timed out/.test(raw)) return { card: "up", src: "text" };
+  return failed || signal ? { card: "ns", src } : null;                                                // 11
+}
+/* 「錯誤訊息」摺疊的原文,順序固定:引擎原文 → 不認得的碼的 message → 非 0 結束的 exit N 加 stderr 最後 300 字;認得碼的那句不放(卡上已經講了)。
+   行程被訊號收掉時結束碼是 null,寫 exit signal。前兩段各自截到 KF_RAW_MAX:主行程只收前 8192 字,太長會把最後的結束碼與 stderr 切掉。
+   空字串 = 不出摺疊。這是遮蔽之前的字,只交給主行程遮,不直接上畫面 */
+const KF_RAW_MAX = 3000;
+function kfRawText(errs, raw, code, errTail) {
+  const cap = (x) => (x.length > KF_RAW_MAX ? x.slice(0, KF_RAW_MAX) + "…" : x), parts = [];
+  if (raw) parts.push(cap(raw));
+  const msgs = errs.filter((e) => e.msg && !KF_CODE[e.code]).map((e) => e.msg).join("\n\n");
+  if (msgs) parts.push(cap(msgs));
+  if (code !== 0) parts.push("exit " + (code == null ? "signal" : code) + (errTail ? "\n" + String(errTail).slice(-300) : ""));
+  return parts.join("\n\n");
+}
+function kfShow(pick, rec, raw) {
+  const kind = pick.card, spec = KF[kind], cloud = turnEnv === "cloud";
+  // 短句:畫面上這一輪沒有步驟收據(零工具寫到一半就斷),或這一輪不是從頭看到的(接上之後就算看到幾步,斷掉前做過什麼也不只那幾步)
+  const bare = kind === "part" && (!turnHadTool || !turnSeen);
+  // 中途斷了、步驟超限:這一輪所有卡都不再給〔再送一次〕。回合中先畫的既有卡拿的是同一份記錄,照現在的記錄重畫一次(不念、不捲)
+  if (kind === "part" || kind === "max") {
+    rec.kf = kind;
+    const was = SYS_QUIET; SYS_QUIET = true;
+    try { rec.cards.forEach((c) => { const f = SYS_RELANG.get(c.el); if (f) f(); }); } finally { SYS_QUIET = was; }
+  }
+  const kc = faultCard();
+  turnFaultEl = kc.el; kc.rec = rec; rec.kfEl = kc.el; kc.el.classList.add("is-kf");
+  let sent = false, det = null;
+  const mk = () => {
+    if (det) det.firstChild.textContent = t("eng.details");
+    const s = { text: bare ? t("kf.partBare") : t(cloud && spec.cloud ? spec.cloud : spec.text), gray: !!spec.gray, sub: det };
+    if (sent) return { ...s, gray: false, calm: true, label: t(spec.act === "check" ? "kf.checkDone" : "fault.resendDone"), disabled: true };
+    if (spec.act === "resend") return recCan(rec) ? { ...s, label: t("fault.resend"), on: send } : s;
+    if (spec.act === "check") return { ...s, label: t("kf.check"), on: rec.viewing ? send : ask };
+    return rec.mine && rec.text ? { ...s, label: t("kf.narrow"), on: narrow } : s;
+  };
+  const paint = (quiet) => { const was = SYS_QUIET; SYS_QUIET = quiet || was; try { kc.set(sysLz(mk)); } finally { SYS_QUIET = was; } };
+  async function send() {
+    trackEvent("fault_act", { on: spec.act === "check" ? "check" : kind + "_resend" });
+    if (running) { busySendTell(); return; }
+    // 〔確認做到哪〕送固定句,對象照那一輪的記錄
+    const ok = spec.act === "check" ? !recGated(rec.viewing) && await submitMessage(t(cloud ? "kf.msgCheck.cloud" : "kf.msgCheck"), { viewing: rec.viewing }) : await resendRec(rec, kind);
+    if (ok) { sent = true; paint(false); $("ta").focus(); }
+  }
+  // 放進輸入框、不送出;框裡已經有字就不蓋,只聚焦
+  const prefill = (text) => { const ta = $("ta"); if (!ta.value.trim()) { ta.value = text; autosize(); } ta.focus(); };
+  // 〔縮小範圍再問〕:原句放回輸入框
+  function narrow() { trackEvent("fault_act", { on: "narrow" }); prefill(rec.text); }
+  // 那一輪的操作對象記不到(手機發起、重開視窗後接上)的〔確認做到哪〕:固定句只放進輸入框,送不送、送去哪一邊由他按(句子照眼前的視角挑)
+  function ask() { trackEvent("fault_act", { on: "check" }); prefill(t(chatViewing().env === "cloud" ? "kf.msgCheck.cloud" : "kf.msgCheck")); }
+  paint(false);
+  trackEvent("fault_shown", { k: kind + "." + pick.src });
+  if (turnFromKf) trackEvent("fault_again", { kind });
+  tabKf = kind;
+  // 原文先過主行程的遮蔽(shell/redact.js)才上畫面;遮不到(舊 preload、主行程出錯)就不出摺疊
+  if (!raw || typeof window.blave.redactText !== "function") return;
+  Promise.resolve().then(() => window.blave.redactText(raw)).then(tabBound((safe) => {
+    if (typeof safe !== "string" || !safe || !kc.el.isConnected) return;
+    det = document.createElement("details"); det.className = "eng-err";
+    const sm = document.createElement("summary"), pre = document.createElement("pre");
+    pre.textContent = safe;
+    det.append(sm, pre);
+    det.addEventListener("toggle", () => { if (det.open) trackEvent("fault_act", { on: "details" }); });
+    paint(true);
+  }), () => {});
 }
 
 /* 回合進行中的文字先不進回覆區。串流當下還不知道這段後面有沒有工具呼叫:有的話它是過場旁白
@@ -5972,6 +6104,8 @@ function draftPromote() {
   const f = classifyFault(text);
   const fail = turnFailOf(f, text); if (fail) { turnFail = fail; turnFailSrc = fail === "auth" ? authFailSrc(text) : null; }
   if (f) { faultShown = true; turnFaulted = true; turnLimit = !!f.limit; { const model = turnModel; addFault(f, () => classifyFault(text, { again: true, model })); } liveBubble = null; return; }
+  // 引擎把上游的錯誤當回覆吐出來、上面沒有專屬卡的:不畫成回覆、不算回覆,原文留到回合結束收進失敗卡的「錯誤訊息」(內容模型寫得出來,不可信)
+  if (KF_RAW_RE.test(text)) { turnRaw = text; if (!fail) turnFail = "other"; liveBubble = null; return; }
   busyHide();   // 回覆定稿了:指示器收起(同以前「回覆在串流了,字本身就是還在跑」)
   if (!liveBubble) { liveBubble = addMsg("ai", ""); turnAiBubbles.push(liveBubble); }
   paintAi(liveBubble, (liveBubble._raw || "") + text); turnGotReply = true;
@@ -5988,6 +6122,8 @@ function turnEventIn(c) {
   const d = collectDraft({ draft }, c);
   draft = d.draft;
   if (d.promote) draftPromote();
+  if (c.type === "done") turnDone = true;   // runtime 收尾最後才送:有它才算講完(行程中途死掉時半段字也會被升成泡泡)
+  if (c.type === "form" || c.type === "answers" || c.type === "handoff") turnAsk = true;   // 回覆只有互動卡的回合沒有泡泡,但是正常回合
   if (c.type === "image") {
     // 下一段文字另起一個泡泡,順序才會是 文字 → 圖 → 文字,不是圖被擠到整段回覆的後面
     addImage(c.src, c.caption); liveBubble = null;
@@ -6037,10 +6173,8 @@ function turnEventIn(c) {
     // Codex 回 401(runtime needs_login):直接登入卡。憑證檔在、token 失效時偵測看不出來,只有這裡知道
     if (c.code === "needs_login" && !turnFaulted) { turnFaulted = true; turnFail = "auth"; addFault(localAuthFault("codex")); return; }
     if (turnLimit && limitSwallow(c.code, turnChanged)) return;   // 用量到上限那張卡已經講完了
-    const msg = c.message || "", line = () => t("turn.error", { msg });
-    // 本機 agent、這一輪還沒有任何回覆:先不畫,回合結束問過 CLI 的登入狀態再決定出哪一則
-    // (設計師 M4)。先畫再換掉會閃,讀屏也已經念出去收不回來。
-    if (holdErrors()) pendingErr.push(line); else { sysLine(line); scrollChat(true); }
+    // 不當場畫:碼與原文先記著,回合結束(結束碼、CLI 登入狀態都到齊)才決定出哪一張卡(faultPick)
+    pendingErr.push({ code: typeof c.code === "string" ? c.code : null, msg: typeof c.message === "string" ? c.message : "" });
   }
   scrollChat();
 }
@@ -6049,11 +6183,20 @@ function turnEventIn(c) {
 let turnModel = null, turnGotReply = false, turnErrored = false, turnFaulted = false;
 let turnLimit = false, turnChanged = false;   // 這一輪畫過用量上限卡 / 做過會改東西的步驟(limitSwallow)
 let turnCap = false;   // 這一輪轉送口回報過每輪用量上限(自帶 API 金鑰;main.js 在 429 寫回之前送 llm_cap)
+// 回合失敗卡要的每輪狀態(faultPick 的輸入):收到 done、引擎當回覆吐的錯誤原文、收到表單／答案鈕／搬策略卡、畫過哪種既有專屬卡("cap" | "card")
+let turnDone = false, turnRaw = "", turnAsk = false, turnOwn = null;
+/* 這一輪是不是從頭看到的:只有 turnFresh(這個畫面送出、或收到 started)設成真,回合結束清掉。回合已經在跑才接上的分頁(重開視窗、畫面重載後
+   tabsRestore 建回來的、csOpen 開成分頁的)沒有經過 turnFresh,是假:接上之前的工具沒看到,出卡時當成做過會改東西的步驟,不能講「什麼都沒動」 */
+let turnSeen = false;
+let turnEnv = "local";   // 這一輪的操作對象,挑本機或雲端那份句子用。不用 turnViewCloud:手機來的、重載後接上的回合它一律是 true
+let turnRec = recNew();   // 這一輪的記錄:卡拿著它,重送照它送
+let turnFromKf = null;   // 這一輪是從哪一張回合失敗卡的〔再送一次〕送出的(fault_again)
+let tabKf = null;   // 這條分頁上一輪出的回合失敗卡(fault_recover);不隨 turnFresh 歸零
 let turnBubble = null, turnHadTool = false;   // 這一輪「你的那則」與「有沒有工具收據」:停止收泡泡用(見 onTurnEnd)
 // 這一輪的回覆帶了哪些卡片標記(paintAi 從文字裡拿出來的);回合結束才出卡,不插在串流中間
 let turnCards = [];
 let turnDataCode = null;   // runtime 的 card chunk(denied／err005／err007):不放進 turnCards,draftPromote 會整個換掉它
-let pendingErr = [];
+let pendingErr = [];   // 這一輪收到、還沒歸到專屬卡的 error chunk:{ code, msg }
 let turnAiBubbles = [], turnFaultEl = null;   // 這一輪的回覆泡泡、最後一張錯誤卡:回合結束的系統通知摘錄用
 /* 回合結束交給主行程判斷要不要發系統通知(spec agent-reply-notifications-0130 §4):kind = done|fail|stopped;「等你回覆」由主行程看 runtime 的 done 判。
    摘錄:回覆(還在畫面上的泡泡,依序接起來);沒做完又沒有回覆時用錯誤卡那一句(在地化的字,不是 errTail、不是錯誤代碼) */
@@ -6067,9 +6210,12 @@ function replyCueSend(kind, binMissing, keyMissing) {
     const tx = turnFaultEl && turnFaultEl.parentNode && !turnFaultEl.classList.contains("is-calm") ? turnFaultEl.querySelector(".fault-body > div") : null;
     snip = replySnippet(tx && tx.textContent ? tx.textContent : binMissing ? t(binMissing) : keyMissing ? t("APIKEY_MISSING") : "");
   }
-  window.blave.replyCue(kind, snip, sessionId);
+  // 通知標題 = 對話標題:固定觸發句開頭的對話用畫面上那個「名稱 · 功能」,不是原句(canon 回合結束提示 §1;設計稽核 M8)。
+  // 補歷史的檢查那一輪不放 agent 的話,送空摘錄(主行程出「回覆好了。」):框裡重算的摘要才是真的會寫進去的版本
+  const title = csTitle ? fixedLabel(csTitle, "title") : null;
+  if (typeof CS_QUIET !== "undefined" && CS_QUIET.has(sessionId)) snip = "";
+  window.blave.replyCue(kind, snip, sessionId, title);
 }
-const holdErrors = () => (cur === "claude" || cur === "codex") && !turnGotReply && !turnFaulted;
 /* 回合結束分兩段(中間要問 CLI 的登入狀態,那個 await 期間用戶可能切分頁):turnEndPre / turnEndPost 各自在那個分頁裡同步跑,
    由 chattabs.js 的 tabsOnEnd 串起來。pre 回傳後半段要用的東西 */
 function turnEndPre(r) {
@@ -6078,14 +6224,15 @@ function turnEndPre(r) {
   // 用戶按了停止:不是失敗——不問登入、不畫錯誤、不攤開收據;保險殺掉時的非 0 結束碼也不顯示
   const stopped = turnStopped; turnStopped = false;
   // 這一輪有真的回覆、沒有分類過的錯誤 → 那個 model 是能用的
-  if (r.code === 0 && turnGotReply && !faultShown && turnModel) mpMarkWorks(turnModel);
+  if (r.code === 0 && turnGotReply && !faultShown && !turnRaw && turnModel) mpMarkWorks(turnModel);
   const rt = typeof resTurnClose === "function" ? resTurnClose() : null;   // 這一輪的結果卡(results.js):策略清單與報告都重讀完、回覆定稿之後才出
   if (typeof sgEditCommit === "function") sgEditCommit(); if (typeof srnCommit === "function") srnCommit();   // 資料夾編輯列、策略改名列(stratrename.js)開著:先照失焦送出,不然它擋住下面的 stratRefresh(true) 與結果卡
   stratRefresh(true).catch(() => {}).then(tabBound(() => { if (typeof libTurnEnd === "function") libTurnEnd(); const rx = typeof rptTurnEnd === "function" ? rptTurnEnd(rt) : null; if (rt) resTurnParts(rt, rx); }));   // 策略庫的「用這支」:清單重讀完才知道有沒有多一支;重讀失敗也要收掉 pending
   // 連的是 Codex 但隨包那顆不能用:主行程刻意讓這一輪失敗(不會偷偷改跑 Claude)。講人話,不要丟代碼給用戶看
+  // 其餘的非 0 結束不在這裡講:結束碼與 stderr 收進回合失敗卡的「錯誤訊息」(turnEndPost)
   const tail = r.errTail || "", code = r.code;
-  const exitLine = code !== 0 && !stopped
-    ? () => (/AGENT_BIN_BROKEN/.test(tail) ? t("AGENT_BIN_BROKEN") : /AGENT_BIN_DOWNLOADING/.test(tail) ? t("AGENT_BIN_DOWNLOADING") : /AGENT_BIN_MISSING/.test(tail) ? t("AGENT_BIN_MISSING") : /APIKEY_MISSING/.test(tail) ? t("APIKEY_MISSING") : t("turn.exit", { code }) + (tail ? ": " + tail.slice(-300) : ""))
+  const exitLine = code !== 0 && !stopped && /AGENT_BIN_(MISSING|DOWNLOADING|BROKEN)|APIKEY_MISSING/.test(tail)
+    ? () => (/AGENT_BIN_BROKEN/.test(tail) ? t("AGENT_BIN_BROKEN") : /AGENT_BIN_DOWNLOADING/.test(tail) ? t("AGENT_BIN_DOWNLOADING") : /AGENT_BIN_MISSING/.test(tail) ? t("AGENT_BIN_MISSING") : t("APIKEY_MISSING"))
     : null;
   // 不靠錯誤字串認登入失效(兩家 CLI 的措辭會變):本機 agent 這一輪出錯或沒有任何回覆時,直接問
   // CLI 現在是不是登入狀態。沒登入 → 只出登入卡,那串給工程師看的錯誤丟掉;有登入 → 才畫通用訊息。
@@ -6117,7 +6264,15 @@ function turnEndPost(r, pre, d) {
   if (loggedOut) addFault(localAuthFault(cur));
   // 上限到了但引擎那句錯誤沒以回覆的形式出來(走 error chunk 或直接結束):照樣講「這一輪用量到上限」
   else if (!stopped && cur === "apikey" && turnCap && !turnFaulted && typeof akFault === "function") { turnFaulted = true; addFault(akFault("API Error: 429", true), () => akFault("API Error: 429", true)); }
-  else { pendingErr.forEach((x) => sysLine(x)); if (exitLine) sysLine(exitLine); if (pendingErr.length || exitLine) scrollChat(true); }
+  else if (exitLine) { sysLine(exitLine); scrollChat(true); }
+  // 回合結束才畫的卡(登入、每輪上限)在上,回合失敗卡接在後面。這張卡不設 turnFaulted:turn_fail_why 上面已經算完,資料卡(dataTurnEnd)也還要看它
+  const ec = pendingErr.find((e) => KF_CODE[e.code]) || pendingErr[0] || null;
+  turnRec.changed = turnChanged;   // 資料卡(回合結束後才畫、之後還會跟著帳號狀態重畫)要看的是這一輪的,不是分頁當下的
+  const pick = faultPick({ stopped, code: ec ? ec.code : null, errChunk: turnErrored, raw: turnRaw, own: turnOwn || (exitLine ? "card" : null), changed: turnChanged, hadTool: turnHadTool, blind: !turnSeen,
+    done: turnDone, gotReply: turnGotReply, ask: turnAsk, exit: r.code, errTail: r.errTail, faulted });
+  if (pick) kfShow(pick, turnRec, kfRawText(pendingErr, turnRaw, r.code, r.errTail));
+  else if (!stopped) { if (!faulted && tabKf) trackEvent("fault_recover", { kind: tabKf }); tabKf = null; }
+  turnSeen = false;
   pendingErr = [];
   replyCueSend(stopped ? "stopped" : faulted ? "fail" : "done", ((r.errTail || "").match(/AGENT_BIN_(MISSING|DOWNLOADING|BROKEN)/) || [])[0] || false, /APIKEY_MISSING/.test(r.errTail || ""));
   const cloudTurn = UPD.turnCloud;   // upTurnEnded 會把它歸零,先記下
@@ -6207,6 +6362,7 @@ function paneToggle(key, off) {
   if (!off) paneSt[key].w = paneClamp(key, paneWant(key));
   panesRender(true);
   if (key === "chat" && !off && typeof phNoticeTrack === "function") phNoticeTrack();   // 聊天欄展開:輸入框上方那一列這時才看得到
+  if (key === "chat" && !off && typeof pbnSeen === "function") pbnSeen();   // 方案狀態橫幅的曝光也是
 }
 function panesInit() {
   try {
@@ -6310,6 +6466,7 @@ function applyStatic() {
   if (typeof upPaint === "function" && typeof UP !== "undefined") upPaint();
   if (typeof upRelang === "function") upRelang();   // 聊天裡那則更新 / 換官方檔的通知
   if (typeof phNoticePaint === "function" && typeof PH !== "undefined") phNoticePaint();   // 輸入框上方那一列「剛配對」(key 帶語言,換了才重寫)
+  if (typeof pbnPaint === "function") pbnPaint();   // 對話欄頂的方案狀態橫幅(renderer/planbanner.js;同上,key 帶語言)
   if (typeof resRelang === "function") resRelang();   // 聊天結果卡(renderer/results.js)
   if (typeof akRelang === "function") akRelang();     // API 金鑰表單(renderer/apikey.js)
   if (typeof xpRelang === "function") xpRelang();     // 轉出卡(renderer/export.js)
@@ -6365,6 +6522,7 @@ function applyStatic() {
     return;
   }
   if (prev && prev.kind) { enterWorkspace(prev.kind, prev); return; }
+  if (typeof abFirstLoad === "function") abFirstLoad();   // 首開 A/B:連結畫面出來這一刻定組(renderer/market.js)
   paintBlaveBtn();
   detect();
 })();

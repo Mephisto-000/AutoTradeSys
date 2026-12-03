@@ -26,15 +26,15 @@ ok("電腦版 TR_VENUE_CCY_OTHER 讀得到(旗標寫法的旗標也讀得到)", 
 const wa = web.indexOf("const CX_VENUES = ["), wb = web.indexOf("\n        ];\n", wa), wt = {};
 if (wa >= 0 && wb > wa) for (const m of web.slice(wa, wb).matchAll(/\{\s*id: "(\w+)"[^{}]*?ccy: "(\w+)"/g)) wt[m[1]] = m[2];
 const sorted = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
-ok("幣別對照表兩邊同一份(十一個帳戶)", Object.keys(dt).length === 11 && sorted(dt) === sorted(wt), sorted(dt) + " vs " + sorted(wt));
+ok("幣別對照表兩邊同一份(十二個帳戶)", Object.keys(dt).length === 12 && sorted(dt) === sorted(wt), sorted(dt) + " vs " + sorted(wt));
 // 連接框案一(spec connect-account-plan1 §3、§2-1):「到 X 建金鑰」的網址(keyUrl)兩邊同值、沒有的那家兩邊都沒有;交易所磚的順序兩邊一樣
 { const dk = {}, wk = {}, dOrd = cx ? [...cx[1].matchAll(/(\w+): \{([^}]*)\}/g)].map((m) => m[1]) : [];
   if (cx) for (const m of cx[1].matchAll(/(\w+): \{([^}]*)\}/g)) { const u = /keyUrl: "([^"]+)"/.exec(m[2]); dk[m[1]] = u ? u[1] : null; }
   const wItems = wa >= 0 && wb > wa ? [...web.slice(wa, wb).matchAll(/\{\s*id: "(\w+)"([^{}]*)\}/g)] : [];
   for (const m of wItems) if (Object.prototype.hasOwnProperty.call(dk, m[1])) { const u = /keyUrl: "([^"]+)"/.exec(m[2]); wk[m[1]] = u ? u[1] : null; }
   const wOrd = wItems.map((m) => m[1]).filter((id) => Object.prototype.hasOwnProperty.call(dk, id));
-  ok("連接框 keyUrl 兩邊同一份(電腦版 CX_VENUES 每一家;沒有的那幾家兩邊都沒有)", Object.keys(dk).length === 7 && Object.values(dk).filter(Boolean).length >= 5 && sorted(dk) === sorted(wk), sorted(dk) + " vs " + sorted(wk));
-  ok("連接框交易所磚順序兩邊一樣", dOrd.length === 7 && JSON.stringify(dOrd) === JSON.stringify(wOrd), JSON.stringify(dOrd) + " vs " + JSON.stringify(wOrd)); }
+  ok("連接框 keyUrl 兩邊同一份(電腦版 CX_VENUES 每一家;沒有的那幾家兩邊都沒有)", Object.keys(dk).length === 8 && Object.values(dk).filter(Boolean).length >= 6 && sorted(dk) === sorted(wk), sorted(dk) + " vs " + sorted(wk));
+  ok("連接框交易所磚順序兩邊一樣", dOrd.length === 8 && JSON.stringify(dOrd) === JSON.stringify(wOrd), JSON.stringify(dOrd) + " vs " + JSON.stringify(wOrd)); }
 // 階段表(canon › 回合狀態列 9):電腦版 app.js 與網頁 workspace.html 的 PHASE_OF / PHASE_NONE 同一份——網頁稽核改了表,這裡就紅
 const appSrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "app.js"), "utf8");
 const phaseOf = (src) => { const m = /const PHASE_OF = \{([\s\S]*?)\};/.exec(src); const o = {}; if (m) for (const x of m[1].matchAll(/(\w+): "(\w+)"/g)) o[x[1]] = x[2]; return o; };
@@ -124,7 +124,20 @@ const EV_PAIRS = {
   evHaltHangNote: "halt_hang_note",
   evWoke: "woke",
   evWokeNote: "woke_note",
-  evWokeNoteHeld: "woke_note_held" };
+  evWokeNoteHeld: "woke_note_held",
+  // 停損停利沒跟上部位數量(protect_not_resized,P2;設計 protect-not-resized-copy 定稿):failed 照 change 選、change 讀不到那句、partial
+  evProtectNotResized: "protect_not_resized",
+  evProtectFailedUp: "protect_failed_up",
+  evProtectFailedDown: "protect_failed_down",
+  evProtectFailedRetry: "protect_failed_retry",
+  evProtectPartial: "protect_partial",
+  // 補掛上了(restored)只有標題
+  evProtectRestored: "protect_restored",
+  // StockCoin 觸發被拒、鎖住(設計 stockcoin-protect-copy-v2 §9)
+  evProtectRejected: "protect_rejected", evProtectRejectedNote: "protect_rejected_note", evProtectRejectedPastNote: "protect_rejected_past_note",
+  evProtectRejectedReplacedNote: "protect_rejected_replaced_note", evProtectLockedFull: "protect_locked_full", evProtectLockedFullNote: "protect_locked_full_note",
+  evProtectLocked: "protect_locked", evProtectLockedNote: "protect_locked_note",
+  evProtectGaveUp: "protect_gave_up", evProtectGaveUpNote: "protect_gave_up_note" };
 for (const lang of ["zh", "en"]) {
   const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
   const diff = Object.entries(EV_PAIRS).filter(([d, w]) => !dp["tr.ov." + d] || dp["tr.ov." + d] !== wp["workspace_ov_ev_" + w]).map(([d]) => d);
@@ -225,6 +238,44 @@ for (const lang of ["zh", "en"]) {
   const bad = Object.entries(CREDIT_FAULT_PAIRS).filter(([d, w]) => typeof dp[d] !== "string" || dp[d] !== wp[w]);
   ok(`Blave AI 402 卡 ${lang} 兩邊逐字一致(${Object.keys(CREDIT_FAULT_PAIRS).length} 句)`, bad.length === 0, bad.map(([d, w]) => d + "「" + dp[d] + "」 vs " + w + "「" + wp[w] + "」").join(";"));
 }
+// 回合失敗卡(spec desktop-turn-failed-2026-11-29 §9;參照面 = 網頁工作頁的 FAULT／FAULT_ACT):四個碼的句子(電腦版雲端那份)、三顆鈕字、兩個完成態、
+// 〔確認做到哪〕送的固定句(雲端那份),zh / en 逐字一致。電腦版多的那幾句進豁免表並寫理由;兩邊任何一句沒配對也沒豁免就紅(列舉,不靠這張手寫表)
+const KF_PAIRS = { "kf.up.cloud": "workspace_fault_not_started_upstream", "kf.ns.cloud": "workspace_fault_not_started", "kf.part": "workspace_fault_partial", "kf.max": "workspace_fault_max_turns",
+  "fault.resend": "workspace_fault_act_resend", "kf.check": "workspace_fault_act_check", "kf.narrow": "workspace_fault_act_narrow",
+  "fault.resendDone": "workspace_fault_act_resend_done", "kf.checkDone": "workspace_fault_act_check_done", "kf.msgCheck.cloud": "workspace_fault_ask_sent" };
+const KF_EXEMPT = {
+  "kf.up": "本機那份:這個畫面對著這台電腦送出的回合,「主機」寫成「電腦」(雙視角;網頁只有雲端主機)",
+  "kf.ns": "同上",
+  "kf.msgCheck": "同上(送給 agent 的固定句)",
+  "kf.net": "連不上:本機網路是用戶修得了的;雲端主機的網路不是,網頁沒有這一張",
+  "kf.cloudGated": "卡上對象是雲端、雲端主機不能接指令:網頁單主機,主機不能接指令時輸入框本身就停用",
+  "kf.partBare": "中途斷了的短句:畫面上這一輪沒有步驟收據可指(接上的回合、零工具寫到一半就斷)。網頁收到 chunk 當下出卡、沒有接上去的回合",
+  "fault.noCreditPart": "既有卡與「中途斷了」／「步驟超限」並存時把「沒有跑」換成「沒有跑完」:網頁的 402 卡與失敗卡是同一個 chunk 二選一,不會並存",
+  "fault.needCardPart": "同上",
+  "fault.authInvalidPart": "同上(網頁沒有本機登入失效這張卡)",
+  "fault.localAuthPart": "同上(網頁沒有本機 AI 登入這張卡)",
+  "fault.local403Part": "同上(網頁沒有本機 Claude 403 這張卡)",
+};
+for (const lang of ["zh", "en"]) {
+  const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
+  const bad = Object.entries(KF_PAIRS).filter(([d, w]) => typeof dp[d] !== "string" || typeof wp[w] !== "string" || dp[d] !== wp[w]);
+  ok(`回合失敗卡 ${lang} 兩邊逐字一致(${Object.keys(KF_PAIRS).length} 句)`, bad.length === 0, bad.map(([d, w]) => d + "「" + dp[d] + "」 vs " + w + "「" + wp[w] + "」").join(";"));
+  const loose = Object.keys(dp).filter((k) => /^kf\.|^fault\..*Part$/.test(k) && !(k in KF_PAIRS) && !(k in KF_EXEMPT));   // fault.*Part = 既有卡與失敗卡並存時的句子
+  const webLoose = Object.keys(wp).filter((k) => /^workspace_fault_/.test(k) && !Object.values(KF_PAIRS).includes(k) && !Object.values(CREDIT_FAULT_PAIRS).includes(k));
+  ok(`回合失敗卡 ${lang}:電腦版每個 kf.* 與 fault.*Part 不是配對就是豁免;網頁每個 workspace_fault_* 都有配對`, loose.length === 0 && webLoose.length === 0 && Object.keys(KF_EXEMPT).every((k) => typeof dp[k] === "string"), JSON.stringify({ loose, webLoose }));
+}
+{ // 碼 → 哪一張卡、哪一顆鈕:電腦版 app.js 的 KF／KF_CODE 對網頁的 FAULT(no_credit 是 402 卡,電腦版走另一張既有卡,上面 CREDIT_FAULT_PAIRS 比)
+  const appSrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "app.js"), "utf8"), i = appSrc.indexOf("const KF = {"), j = appSrc.indexOf("const KF_RAW_RE", i);
+  const D = i >= 0 && j > i ? new Function(appSrc.slice(i, j) + "\nreturn { KF, KF_CODE };")() : null;
+  const wsSrc = fs.readFileSync(wsPath, "utf8"), wi = wsSrc.indexOf("const FAULT = {"), W = {};
+  if (wi >= 0) for (const m of wsSrc.slice(wi, wsSrc.indexOf("};", wi)).matchAll(/^\s*(\w+): \{ msg: "\w+", act: "(\w+)"(, limit: true)? \},/gm)) W[m[1]] = { act: m[2], limit: !!m[3] };
+  const codes = Object.keys(W).filter((c) => c !== "no_credit");
+  ok("回合失敗卡:同一個錯誤碼兩邊出同一顆鈕(再送一次／確認做到哪／縮小範圍再問),步驟超限兩邊都是灰的;碼的集合一致",
+    !!D && codes.length === 4 && JSON.stringify(Object.keys(D.KF_CODE).sort()) === JSON.stringify(codes.slice().sort())
+    && codes.every((c) => { const k = D.KF[D.KF_CODE[c]]; return !!k && k.act === W[c].act && !!k.gray === W[c].limit; }), JSON.stringify({ D: D && D.KF_CODE, W }));
+  ok("回合失敗卡:帶碼的四張用的句子就是上面配對的那四句(雲端那份;沒有雲端份的兩邊共用一句)",
+    !!D && JSON.stringify(Object.keys(D.KF_CODE).map((c) => { const k = D.KF[D.KF_CODE[c]]; return KF_PAIRS[k.cloud || k.text]; }).sort()) === JSON.stringify(codes.map((c) => "workspace_fault_" + c).sort()));
+}
 // 台指期休市全部平倉照送、拒了是失敗(spec txf-close-or-fail;designer txf-close-or-fail-copy-2026-11-16):統一回休市那一列、
 // 拒單 token market_closed 的白話句(網頁不帶標的:去掉開頭 {sym} 、首字大寫後比),兩邊同批上線,任一邊沒有也算紅。
 // 停止框／啟動框的台指期句兩邊都拿掉了(字串刪了才拿掉配對)
@@ -263,6 +314,56 @@ for (const lang of ["zh", "en"]) {
   const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
   const bad = Object.entries(CX_PLAN1_PAIRS).filter(([d, w]) => typeof dp[d] !== "string" || typeof wp[w] !== "string" || dp[d].trim() !== wp[w].trim());
   ok(`連接框案一的字 ${lang} 兩邊逐字一致(${Object.keys(CX_PLAN1_PAIRS).length} 句)`, bad.length === 0, bad.map(([d, w]) => d + "「" + dp[d] + "」 vs " + w + "「" + wp[w] + "」").join(";"));
+}
+// 永豐期貨開通精靈(web 工作頁雲端開通,spec sinopac-web-connect §9 表面表第二列;參照面電腦版 renderer/sinopac.js 雲端視角):
+// 兩邊都列舉:web 每一個 workspace_sino_*、電腦版 renderer/sinopac.js 每一個 sp.*,要嘛在 SINO_PAIRS 跟電腦版逐字同(zh / en,佔位兩邊都是 {x}),要嘛在 SINO_WEB_ONLY／SINO_DESKTOP_ONLY 附理由,否則紅
+const SINO_PAIRS = { "sp.title": "workspace_sino_title", "sp.keyPage": "workspace_sino_key_page", "sp.permCloud": "workspace_sino_perm_cloud",
+  "sp.pfx": "workspace_sino_pfx", "sp.pfxPick": "workspace_sino_pfx_pick", "sp.pfxHint": "workspace_sino_pfx_hint", "sp.pfxPicked": "workspace_sino_pfx_picked",
+  "sp.pfxOther": "workspace_sino_pfx_other", "sp.id": "workspace_sino_id", "sp.idHint": "workspace_sino_id_hint", "sp.pwOther": "workspace_sino_pw_other",
+  "sp.caPw": "workspace_sino_ca_pw", "sp.caPwHint": "workspace_sino_ca_pw_hint", "sp.storeCloud": "workspace_sino_store_cloud", "sp.storeTipCloud": "workspace_sino_store_tip_cloud",
+  "cx.chk.keyFormatV": "workspace_sino_err_key_fmt", "sp.err.idFmt": "workspace_sino_err_id_fmt", "sp.err.pfxFile": "workspace_sino_err_pfx_file",
+  "sp.err.pfxOpen": "workspace_sino_err_pfx_open", "sp.err.caPw": "workspace_sino_err_ca_pw", "sp.err.pfxExp": "workspace_sino_err_pfx_exp",
+  "sp.s.setup": "workspace_sino_s_setup", "sp.s.setupFail": "workspace_sino_setup_fail", "sp.s.login": "workspace_sino_s_login", "sp.s.loginRun": "workspace_sino_s_login_run",
+  "sp.s.loginDone": "workspace_sino_s_login_done", "sp.s.sim": "workspace_sino_s_sim", "sp.s.simRun": "workspace_sino_s_sim_run", "sp.s.simWait": "workspace_sino_s_sim_wait",
+  "sp.s.simDone": "workspace_sino_s_sim_done", "sp.s.worker": "workspace_sino_s_worker", "sp.s.workerRun": "workspace_sino_s_worker_run", "sp.s.workerFail": "workspace_sino_s_worker_fail",
+  "sp.confirm": "workspace_sino_confirm", "sp.err.key": "workspace_sino_err_key", "sp.err.noFut": "workspace_sino_err_no_fut", "sp.err.cert": "workspace_sino_err_cert",
+  "sp.fixCert": "workspace_sino_fix_cert", "sp.err.full": "workspace_sino_err_full", "sp.err.fullHint": "workspace_sino_err_full_hint", "sp.err.net": "workspace_sino_err_net",
+  "sp.err.unknown": "workspace_sino_err_unknown", "sp.err.version": "workspace_sino_err_version", "sp.err.notOpen": "workspace_sino_err_not_open",
+  "sp.err.workerOn": "workspace_sino_err_worker_on", "sp.err.notBound": "workspace_sino_err_not_bound", "sp.err.sendAgain": "workspace_sino_err_send_again",
+  "sp.sim.do": "workspace_sino_sim_do", "sp.sim.hint": "workspace_sino_sim_hint", "sp.signPage": "workspace_sino_sign_page", "sp.sim.go": "workspace_sino_sim_go",
+  "sp.sim.closedCloud": "workspace_sino_sim_closed_cloud", "sp.sim.wait": "workspace_sino_sim_wait", "sp.sim.notYet": "workspace_sino_sim_not_yet",
+  "sp.sim.notYetHint": "workspace_sino_sim_not_yet_hint", "sp.sim.rej": "workspace_sino_sim_rej", "sp.sim.again": "workspace_sino_sim_again", "sp.done.lead": "workspace_sino_done_lead",
+  "sp.ub.x0": "workspace_sino_ub_x0", "sp.head.stopped": "workspace_sino_head_stopped", "sp.err.notSigned": "workspace_sino_err_not_signed",
+  "sp.ev.unreachMin": "workspace_sino_ev_unreach_min", "sp.ev.unreachHour": "workspace_sino_ev_unreach_hour", "sp.ev.unreachNote": "workspace_sino_ev_unreach_note",
+  "sp.ev.unreachNoteLong": "workspace_sino_ev_unreach_note_long",
+  // 網頁用通用 key 的那幾句
+  "sp.fixKey": "workspace_pf_change_key", "sp.s.setupRun": "workspace_cap_s_setup_run", "sp.posPending": "workspace_pf_sp_pos_pending", "sp.venue": "trust_venue_sinopac" };
+const SINO_WEB_ONLY = {
+  workspace_sino_err_host_old: "引的是各表面自己的更新鈕(網頁「立即更新」、電腦版 sp.err.hostOld「更新雲端主機」),同 evRestartStopFailedNote",
+  workspace_sino_key_retry: "網頁主機金鑰過期自動重送前的那一句;電腦版 0.1.65 由 cloud_sinopac 帶碼重試、撞到用掉的碼改走驗證碼重寄(cx.kc.resent),字待裁" };
+// 電腦版那一邊:renderer/sinopac.js 用到的每一個 sp.* 要嘛在 SINO_PAIRS,要嘛在這裡附理由
+const SINO_DESKTOP_ONLY = {
+  "sp.err.hostOld": "引的是各表面自己的更新鈕(同 SINO_WEB_ONLY.workspace_sino_err_host_old)",
+  "sp.perm": "本機視角:權限句寫「不設 IP」;雲端是 sp.permCloud", "sp.store": "本機視角的存放句;雲端是 sp.storeCloud", "sp.storeTip": "本機視角;雲端是 sp.storeTipCloud",
+  "sp.sim.closed": "本機視角 08:00–20:00;雲端是 sp.sim.closedCloud", "sp.sim.twIp": "本機才有 s-twip(18:00 後只收台灣網路),網頁單主機沒有",
+  "sp.err.clock": "「這台電腦的時間」只在本機;雲端落 r-unknown", "sp.err.clockHint": "同 sp.err.clock",
+  "sp.err.noSeal": "這台電腦的加密儲存(本機 safeStorage)", "sp.err.rebound": "這台電腦存的那組對不上(本機 sinopac_local)",
+  "sp.rekeyNote": "設定列〔換金鑰〕只在本機視角", "sp.done.n1": "完成頁「關機就不下單」只在本機(雲端 done 沒有 n1)", "sp.acct.down": "本機:講重開 Blave",
+  "sp.acct.downCloud": "電腦版雲端視角帳戶列的 worker 沒回應句;網頁帳戶列沒有對應句(0.1.65 稽核列為已知缺口,待比對)",
+  "sp.acct.readFail": "電腦版帳戶列的讀帳失敗句;網頁帳戶列沒有對應句(同上,待比對)" };
+{ const rsrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "sinopac.js"), "utf8");
+  const used = [...new Set([...rsrc.matchAll(/"(sp\.[A-Za-z0-9_.]+)"/g)].map((m) => m[1]))];
+  const loose = used.filter((k) => !SINO_PAIRS[k] && !SINO_DESKTOP_ONLY[k]), gone = Object.keys(SINO_DESKTOP_ONLY).filter((k) => used.indexOf(k) < 0);
+  ok(`永豐開通精靈:電腦版 renderer/sinopac.js 每一個 sp.* 都在配對表或豁免表(${used.length} 個),豁免表沒有電腦版已拿掉的`, used.length >= 70 && loose.length === 0 && gone.length === 0,
+    "沒配對:" + loose.join(", ") + (gone.length ? ";豁免表多出:" + gone.join(", ") : "")); }
+for (const lang of ["zh", "en"]) {
+  const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
+  const bad = Object.entries(SINO_PAIRS).filter(([d, w]) => typeof dp[d] !== "string" || !dp[d] || typeof wp[w] !== "string" || dp[d] !== wp[w]);
+  ok(`永豐開通精靈 ${lang} 兩邊逐字一致(${Object.keys(SINO_PAIRS).length} 句)`, bad.length === 0, bad.map(([d, w]) => d + "「" + dp[d] + "」 vs " + w + "「" + wp[w] + "」").join(";"));
+  const paired = new Set(Object.values(SINO_PAIRS)), webKeys = Object.keys(wp).filter((k) => k.indexOf("workspace_sino_") === 0);
+  const loose = webKeys.filter((k) => !paired.has(k) && !SINO_WEB_ONLY[k]), gone = Object.keys(SINO_WEB_ONLY).filter((k) => typeof wp[k] !== "string");
+  ok(`永豐開通精靈 ${lang}:網頁每一個 workspace_sino_* 都在配對表或豁免表(${webKeys.length} 個),豁免表沒有網頁已拿掉的`, webKeys.length >= 67 && loose.length === 0 && gone.length === 0,
+    "沒配對:" + loose.join(", ") + (gone.length ? ";豁免表多出:" + gone.join(", ") : ""));
 }
 // Bitget 換帳戶類型:對不上的暫停句與清單(halt.mismatch)、事件列兩型(venue_mode_switched／venue_stops_missing)——zh / en 逐字一致,
 // 任一邊找不到這個 key 也算紅(稽核 v033-integ 第二輪 R2-P3-3)
@@ -1017,7 +1118,7 @@ for (const lang of ["zh", "en"]) {
     "mg.needFund": "workspace_mg_need_fund", "mg.needStrat": "workspace_mg_need_strat", "mg.busy": "workspace_mg_busy", "mg.shortOpt": "workspace_mg_short_opt", "mg.optDoneToast": "workspace_mg_opt_done_toast", "mg.needMethod": "workspace_mg_need_method", "mg.needTarget": "workspace_mg_need_target", "mg.sizeNoHist": "workspace_mg_size_no_hist", "mg.sizeNoSolve": "workspace_mg_size_no_solve",
     "sz.shortMdd": "workspace_sz_short_mdd", "sz.staleMdd": "workspace_sz_stale_mdd", "sz.oldMdd": "workspace_sz_old_mdd", "sz.noVol": "workspace_sz_no_vol",
     "mg.why.alloc": "workspace_mg_why_alloc", "mg.why.tbMethod": "workspace_mg_why_tb_method", "mg.why.rerun": "workspace_mg_why_rerun", "mg.why.replaced": "workspace_mg_why_replaced", "mg.why.updCloud": "workspace_mg_why_upd_cloud", "mg.why.pickTitle": "workspace_mg_why_pick_title",
-    "tr.noAccount": "workspace_pf_no_account", "tr.fogConnect": "workspace_pf_fog_connect", "po.fogNew": "workspace_pf_fog_new", "mg.fogNew": "workspace_mg_no_strategies", "tr.fogPosNew": "workspace_pf_fog_pos_new", "rpt.fogNew": "workspace_rp_fog_new" };
+    "tr.noAccount": "workspace_pf_no_account", "tr.fogConnect": "workspace_pf_fog_connect", "po.fogNew": "workspace_pf_fog_new", "po.fogPick": "workspace_pf_fog_pick", "mg.fogNew": "workspace_mg_no_strategies", "tr.fogPosNew": "workspace_pf_fog_pos_new", "rpt.fogNew": "workspace_rp_fog_new" };
   // en 兩條字樣小差,對齊前不比:sz.shortMdd 電腦版 Under、web Less than;mg.applyWhyQuote web 用直引號,其餘都是 ’
   const EN_OPEN = new Set(["sz.shortMdd", "mg.applyWhyQuote"]), norm = (s) => s.toLowerCase();
   for (const lang of ["zh", "en"]) { const d = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), w = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
@@ -1222,6 +1323,15 @@ for (const lang of ["zh", "en"]) {
   ok("網頁不再有舊的一整句 workspace_cx_paper_how_p(拆成清單後留著就是兩套字)", !/workspace_cx_paper_how_p/.test(web));
 }
 // 0.1.59 小項(Wei 11-20):優化工具列〔重算權重〕與上次計算時間、存金額被拒 VENUE_SYMBOL 那一句(標的分隔同一份)——zh / en 逐字一致,任一邊找不到也算紅
+// 0.1.66 存金額被拒 STALE_BACKTEST 那一句(spec agent-no-synthetic-klines §4.3):zh / en 逐字一致,任一邊找不到也算紅;兩邊都一碼一句、名字換顯示名
+{ for (const lang of ["zh", "en"]) {
+    const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
+    const d = dp["tr.staleBacktest.rejected"], w = wp["workspace_pf_rej_stale_backtest"];
+    ok(`0.1.66 STALE_BACKTEST 的字 ${lang} 兩邊逐字一致`, typeof d === "string" && !!d && d === w, d + " vs " + w);
+  }
+  ok("STALE_BACKTEST 兩邊都接上:網頁 PF_REJECT_RE 收這個碼、pfRejectText 一碼一句;電腦版 trRejectSentence 一碼一句",
+    /PF_REJECT_RE = [^\n]*\|STALE_BACKTEST\)/.test(web) && /m\[1\] === "STALE_BACKTEST"\) return tplText\(I18N\.pfRejStaleBacktest/.test(web)
+    && /rc\.code === "STALE_BACKTEST"\) return t\("tr\.staleBacktest\.rejected"/.test(desk)); }
 { const PAIRS = { "mg.why.rerun": "workspace_mg_why_rerun", "mg.lastRun": "workspace_mg_last_calc", "tr.venueSymbol.rejected": "workspace_pf_rej_venue_symbol",
     "tr.venueSymbol.rejectedSpot": "workspace_pf_rej_venue_symbol_spot", "tr.venueSymbol.more": "workspace_pf_rej_venue_symbol_more", "wf.listSep": "workspace_pf_rej_sym_sep" };
   for (const lang of ["zh", "en"]) {
@@ -1268,4 +1378,67 @@ for (const lang of ["zh", "en"]) {
   const bad = Object.entries(CU_PAIRS).filter(([d]) => lang === "zh" || !CU_ZH_ONLY.includes(d)).filter(([d, w]) => typeof dp[d] !== "string" || !dp[d] || typeof wp[w] !== "string" || dp[d] !== wp[w]);
   ok(`試用沒開成那一行與繼續主機 ${lang} 兩邊逐字一致`, bad.length === 0, bad.map(([d, w]) => d + "「" + dp[d] + "」 vs " + w + "「" + wp[w] + "」").join(";"));
 }
+// 外匯策略「只能回測」的原因句(電腦版 sp.fxWhy ↔ 網頁 workspace_sp_fx_why):zh／en 逐字一致
+for (const lang of ["zh", "en"]) {
+  const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
+  ok(`外匯原因句 ${lang} 兩邊逐字一致(sp.fxWhy ↔ workspace_sp_fx_why)`, !!dp["sp.fxWhy"] && dp["sp.fxWhy"] === wp["workspace_sp_fx_why"],
+    "電腦版「" + dp["sp.fxWhy"] + "」 vs 網頁「" + wp["workspace_sp_fx_why"] + "」");
+}
+// 策略的外幣售價(Wei 11-30):電腦版 libWalletPrice(列表、鈕、錢包付的框、付完那句共用)跟網頁 library_rules.js amount(…, true) 同一個數。
+// 兩邊各自照自己的匯率設定(電腦版 lib.fxRate／lib.currency、網頁 bc_currency_rate／bc_currency)跑同一組 TWD 售價
+{ let BLm = null; try { globalThis.window = globalThis; const rp = path.join(webDir, "app", "static", "js", "library_rules.js"); delete require.cache[require.resolve(rp)]; require(rp); BLm = globalThis.BlaveLibrary; } catch (_) { BLm = null; }
+  const vmm = require("vm"), R2 = path.join(__dirname, "..", "shell", "renderer"), libSrc = fs.readFileSync(path.join(R2, "library.js"), "utf8");
+  const cutF = (src, n) => { const i = src.indexOf("function " + n + "("); let d = 0; for (let k = src.indexOf("{", i); k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}" && --d === 0) return src.slice(i, k + 1); } return ""; };
+  const C = { document: { documentElement: {} } }; vmm.createContext(C);
+  vmm.runInContext(fs.readFileSync(path.join(R2, "strings.js"), "utf8").replace(/^const /gm, "var ") + "\n" + fs.readFileSync(path.join(R2, "i18n.js"), "utf8").replace(/^let /gm, "var ") + "\n" + cutF(libSrc, "libWalletPrice") + "\nsetLang('en');", C);
+  const wpEn = poMap(path.join(webDir, "app", "translations", "en", "LC_MESSAGES", "messages.po")), wRate = Number(wpEn.bc_currency_rate), wCcy = wpEn.bc_currency;
+  const N = [100, 300, 500, 150.5], rows = N.map((n) => [n, vmm.runInContext("libWalletPrice(" + n + ")", C), BLm ? BLm.amount(n, wRate, "en", true) + " " + wCcy : null]);
+  ok("策略外幣售價 en 兩邊同一個數(100／300／500／150.5 TWD;網頁 library_rules amount 進位版 vs 電腦版 libWalletPrice)", !!BLm && typeof BLm.amount === "function" && wRate > 0 && rows.every(([, d, w]) => d === w),
+    rows.map(([n, d, w]) => n + ": " + d + " vs " + w).join(";")); }
+// 保證金不夠的槓桿提示(designer leverage-hint-2026-12-02;網頁 c7e07b5f5／b9c500b87):五句字串、門檻常數、加密所範圍、句 4 的判斷兩邊一樣。
+// 句 1 電腦版多一個「{sym} 」前綴(en 去掉後首字大寫);其餘四句逐字一致
+{ const LEV_PAIRS = { "tr.err.marginLev": "workspace_pf_err_margin_lev", "po.marginShort": "workspace_pf_err_margin_short", "po.marginShortLast": "workspace_pf_err_margin_short_last",
+    "tr.lev.fact": "workspace_pf_lev_fact", "tr.lev.fix": "workspace_pf_lev_fix" };
+  for (const lang of ["zh", "en"]) {
+    const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
+    const norm = (d, v) => (d === "tr.err.marginLev" && typeof v === "string" && v.indexOf("{sym} ") === 0 ? v.slice(6).replace(/^[a-z]/, (c) => c.toUpperCase()) : v);
+    const bad = Object.entries(LEV_PAIRS).filter(([d, w]) => typeof dp[d] !== "string" || !dp[d] || norm(d, dp[d]) !== wp[w]);
+    ok(`槓桿提示五句 ${lang} 兩邊一致(句 1 電腦版多 {sym} 前綴)`, bad.length === 0 && /^\{sym\} /.test(dp["tr.err.marginLev"] || ""),
+      bad.map(([d, w]) => d + "「" + dp[d] + "」 vs " + w + "「" + wp[w] + "」").join(";"));
+  }
+  const dMin = /^const TR_LEV_HINT_MIN = (\d+(?:\.\d+)?);/m.exec(desk), wMin = /const LEV_HINT_MIN = (\d+(?:\.\d+)?);/.exec(web);
+  ok("槓桿提示門檻兩邊同值(TR_LEV_HINT_MIN ↔ LEV_HINT_MIN)", !!dMin && !!wMin && dMin[1] === wMin[1], (dMin && dMin[1]) + " vs " + (wMin && wMin[1]));
+  /* 加密所範圍:電腦版 trVenueKind === "crypto" = CX_VENUES 的鍵;網頁 pfLevCrypto = group crypto 且不是自訂(含 hidden 條目)。
+     hidden 那幾家(kraken 等)沒有 lib/order_*.py、下不了單,不會有保證金拒單——比「下得了單的加密所」兩邊同一份,且含 bitunix */
+  const dIds = cx ? [...cx[1].matchAll(/(\w+): \{([^}]*)\}/g)].map((m) => m[1]).sort() : [];
+  const wCrypto = wa >= 0 && wb > wa ? [...web.slice(wa, wb).matchAll(/\{\s*id: "(\w+)", group: "crypto"([^{}]*)\}/g)].filter((m) => !/custom: true/.test(m[2])).map((m) => m[1]) : [];
+  const orderable = (id) => fs.existsSync(path.join(__dirname, "..", "lib", "order_" + id + ".py"));
+  const wTradable = wCrypto.filter(orderable).sort();
+  ok("槓桿提示的加密所範圍兩邊同一份(下得了單的那幾家,含 bitunix)", dIds.length >= 8 && dIds.includes("bitunix") && JSON.stringify(dIds) === JSON.stringify(wTradable) && dIds.every(orderable),
+    JSON.stringify(dIds) + " vs " + JSON.stringify(wTradable));
+  // 句 4 的判斷:兩邊的真函式各自跑同一組案例(交易所認法與顯示名各給同一份樁),結果要一樣;門檻比畫出來的兩位小數(1.996 出、1.994 不出)
+  const vmm = require("vm"), cutW = (src, n) => { const i = src.indexOf("function " + n + "("); if (i < 0) return ""; let d = 0; for (let k = src.indexOf("{", i); k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}" && --d === 0) return src.slice(i, k + 1); } return ""; };
+  const CRYPTO = ["okx", "binance", "bitunix"], label = (id) => id.toUpperCase();
+  const W = { venueLabel: label, pfLevCrypto: (id) => CRYPTO.includes(id), isFinite, Math, String }, D = { trVenueLabel: label, trVenueKind: (id) => (CRYPTO.includes(id) ? "crypto" : id === "paper" ? "paper" : "tw"), Array, isFinite, Math, String };
+  vmm.createContext(W); vmm.createContext(D);
+  const wSrc = cutW(web, "pfLevFact"), dSrc = cutW(desk, "trLevFact");
+  vmm.runInContext("var LEV_HINT_MIN = " + (wMin ? wMin[1] : "NaN") + ";\n" + wSrc, W);
+  vmm.runInContext("var TR_LEV_HINT_MIN = " + (dMin ? dMin[1] : "NaN") + ";\n" + dSrc, D);
+  const sw = [{ market: "swap", sym: "BTCUSDT" }, { market: "swap", sym: "ETHUSDT" }];
+  const CASES = [["乾淨 17 倍", ["okx"], sw, 17], ["1.2 倍", ["okx"], sw, 1.2], ["剛好 2.00", ["okx"], sw, 2], ["1.996(畫 2.00)", ["okx"], sw, 1.996], ["1.994(畫 1.99)", ["okx"], sw, 1.994],
+    ["Bitunix 乾淨 3 倍", ["bitunix"], sw, 3], ["有現貨列", ["okx"], [sw[0], { market: "spot", sym: "BTCUSDT" }], 17], ["列帶 @spot", ["okx"], [{ market: "swap", sym: "BTCUSDT@spot" }], 17],
+    ["有列還沒狀態", ["okx"], [sw[0], { market: null, sym: "X" }], 17], ["綁兩家加密所", ["binance", "okx"], sw, 17], ["群益＋OKX", ["capital", "okx"], sw, 17], ["模擬＋OKX", ["okx", "paper"], sw, 17],
+    ["只綁模擬", ["paper"], sw, 17], ["倍數讀不到", ["okx"], sw, null], ["沒有列", ["okx"], [], 17]];
+  const res = CASES.map(([n, ids, rows, x]) => [n, JSON.stringify(vmm.runInContext("pfLevFact(" + JSON.stringify(ids) + ", " + JSON.stringify(ids[0]) + ", " + JSON.stringify(rows) + ", " + JSON.stringify(x) + ")", W)),
+    JSON.stringify(vmm.runInContext("trLevFact(" + JSON.stringify(ids) + ", " + JSON.stringify(rows) + ", " + JSON.stringify(x) + ")", D))]);
+  const hit = Object.fromEntries(res.map(([n, , d]) => [n, d !== "null"]));
+  ok("句 4 的判斷兩邊真函式同一組結果(" + CASES.length + " 案)", !!wSrc && !!dSrc && res.every(([, w, d]) => w === d), res.filter(([, w, d]) => w !== d).map(([n, w, d]) => n + ": " + w + " vs " + d).join(";"));
+  ok("句 4 案例本身:乾淨 17 倍、剛好 2、1.996、Bitunix 出;1.2、1.994、現貨、沒狀態、兩家、混券商、混模擬、讀不到都不出",
+    hit["乾淨 17 倍"] && hit["剛好 2.00"] && hit["1.996(畫 2.00)"] && hit["Bitunix 乾淨 3 倍"] && !hit["1.2 倍"] && !hit["1.994(畫 1.99)"] && !hit["有現貨列"] && !hit["列帶 @spot"]
+      && !hit["有列還沒狀態"] && !hit["綁兩家加密所"] && !hit["群益＋OKX"] && !hit["模擬＋OKX"] && !hit["只綁模擬"] && !hit["倍數讀不到"] && !hit["沒有列"]);
+  // 合約列的判斷兩邊同一條(句 1 的標的那一半)
+  const SYMS = ["BTCUSDT", "BTCUSDT@spot", "btc-usdt", "2330", "6488.TWO", "TXF", "MXFL6", "TMF", "", null, "AAPLUSDT", "ETH-USDT-SWAP"];
+  vmm.runInContext(cutW(web, "pfLevContractSym"), W); vmm.runInContext(cutW(desk, "trLevContractSym"), D);
+  const symBad = SYMS.filter((x) => vmm.runInContext("pfLevContractSym(" + JSON.stringify(x) + ")", W) !== vmm.runInContext("trLevContractSym(" + JSON.stringify(x) + ")", D));
+  ok("合約列的判斷兩邊同一條(" + SYMS.length + " 個標的)", symBad.length === 0 && vmm.runInContext('trLevContractSym("BTCUSDT") && !trLevContractSym("2330") && !trLevContractSym("TXF") && !trLevContractSym("ETHUSDT@spot")', D), JSON.stringify(symBad)); }
 console.log(red ? `\n${red} 紅` : "\nALL PASS"); process.exit(red ? 1 : 0);

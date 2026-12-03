@@ -169,7 +169,7 @@ t("§3.2 六條都成立 → 出", X.slotPhPlan(OK).draw === true);
     Object.defineProperty(ctx2, "planLoginBusy", { get: () => S.busy }); Object.defineProperty(ctx2, "oauthPending", { get: () => S.pending });
     const decl = app.match(/^const SIDE_CV = \{[\s\S]*?\n\};\n/m)[0] + app.match(/^let sideCvGone = [^\n]*\n/m)[0] + app.match(/^let sideBooted = [^\n]*\n/m)[0] + app.match(/^const SIDE_CV_DAY = [^\n]*\n/m)[0] + app.match(/^const SIDE_CV_FEATURE = [^\n]*\n/m)[0]
       + app.match(/^const AM = [^\n]*\n/m)[0] + app.match(/^const AM_USER = [^\n]*\n/m)[0] + ["amSignedIn", "amAnchor", "amIsOpen", "amMark", "amFirstPaint"].map((f) => cut(app, "function " + f + "(") + "\n").join("");
-    const F = new Function("ctx", "with (ctx) { " + decl + cut(app, "function sideCvPaint(") + "\n" + cut(app, "async function sideCvClick(") + "\n return { sideCvPaint, sideCvClick, gone: () => sideCvGone, boot: () => { sideBooted = true; }, newDay: () => { for (const k in SIDE_CV_DAY) delete SIDE_CV_DAY[k]; } }; }")(ctx2);
+    const F = new Function("ctx", "with (ctx) { " + decl + cut(app, "function sideCvPaint(") + "\n" + cut(app, "async function oauthAgain(") + "\n" + cut(app, "async function sideCvClick(") + "\n return { sideCvPaint, sideCvClick, gone: () => sideCvGone, boot: () => { sideBooted = true; }, newDay: () => { for (const k in SIDE_CV_DAY) delete SIDE_CV_DAY[k]; } }; }")(ctx2);
     ["side-cv", "side-note", "ws-conn", "rail-set"].forEach((id) => { $(id).hidden = false; $(id).attrs = {}; $(id).title = ""; });
     ["ws-conn", "rail-set"].forEach((id) => { $(id).replaceChildren(mkEl(null, "svg.ic")); }); $("side-menu").hidden = true;
     // 開機:token 讀到之前 hasToken 還是初值 false,真的 planView 會回 out(登入的人也一樣)——這時不畫、不記曝光
@@ -263,7 +263,7 @@ t("§3.2 六條都成立 → 出", X.slotPhPlan(OK).draw === true);
     t("§6.1 5 分鐘逾時也清掉 pendingOAuth(只清這一次的),逾時後再按是重新開始", /setTimeout\(\(\) => \{ if \(pendingOAuth === mine\) pendingOAuth = null; server\.close\(\); reject\(new Error\("OAUTH_TIMEOUT"\)\); \}, 300000\)/.test(main)); }
 
   // ── §6.4 更新原因句出在列上方 ──
-  t("§6.4 原因句錨點 #foot-why 在列前面:busySlot 插在它後面 = 列的上方,列本身不動", /const anchor = \$\("foot-why"\);/.test(cut(app, "function upPillClick(")) && /<div id="foot-why" hidden><\/div>\n\s*<div class="foot-row" id="foot-row">/.test(html));
+  t("§6.4 原因句錨點 #foot-why 在列前面:busySlot 插在它後面 = 列的上方,列本身不動", /const anchor = \$\("foot-why"\);/.test(cut(app, "function upPillBusy(")) && /<div id="foot-why" hidden><\/div>\n\s*<div class="foot-row" id="foot-row">/.test(html));
 
   // ── §2、§3.5 結構 ──
   { const r = html.slice(html.indexOf('<div class="foot-row" id="foot-row">'), html.indexOf("</aside>"));

@@ -6,7 +6,7 @@
    一輪的生命週期(app.js 接線):submitMessage → resTurnStart(記策略快照)→ onTurnEnd 開頭 resTurnClose()
    → stratRefresh / rptTurnEnd 之後 resTurnParts(rt, 報告)→ onTurnEnd 最後 resTurnEnd(rt, 碰過雲端)——那時回覆泡泡已定稿,卡才掛上去。
    雲端的報告 / 策略晚到(平台入庫最多 10 分鐘):resAdd(rt, items) 插回那一輪,不追加到對話最底。
-   用到 app.js 的 $ / t / LANG / sessionId / RP / addMsg / scrollChat / srSay / trackFeature / stratSelect / rpShowTab / rpCloudSelect、
+   用到 app.js 的 $ / t / LANG / sessionId / RP / addMsg / scrollChat / srSay / trackFeature / stratSelect / rpShowTab / rpCloudSelect / LIMIT_READONLY、
    reports.js 的 RPT / rptOpen / rptLoad / rptBag / rptShowRead / rptKey / rptFmtStamp / rptTypeKey、library.js 的 libEnv、
    trade.js 的 ENV / TR_BAGS / envCloudList / envSwitchGuarded、browser.js 的 BR / brCollapse——都在呼叫時才取(這支比它們先載)。 */
 
@@ -90,6 +90,7 @@ function resState(item, cur) {
 }
 function resTab(item) { return item.sub === "scan" ? "rob" : item.sub === "code" || !item.facts.has_bt ? "code" : "bt"; }
 function resBtnKey(item) {
+  if (item.kind === "userdata") return "ud.go";
   if (item.kind === "report") return "res.open.report";
   if (item.env === "cloud") return "res.open.strat";
   return { rob: "res.open.scan", code: "res.open.code", bt: "res.open.bt" }[resTab(item)];
@@ -99,8 +100,9 @@ function resBtnKey(item) {
    f = { t, pct, fixed, stamp }:i18n 與格式由呼叫端交進來(回測頁同一支 fmtSignedPct / fmtFixed、報告清單同一支時間) */
 function resFacts(item, state, f) {
   const x = item.facts || {}, W = (text, cls) => ({ text, cls: cls || "" });
-  if (state === "gone") return [[W(f.t(item.kind === "report" ? "res.gone.report" : "res.gone.strat"))]];
+  if (state === "gone") return [[W(f.t(item.kind === "report" ? "res.gone.report" : item.kind === "userdata" ? "ud.gone" : "res.gone.strat"))]];
   const g = [];
+  if (item.kind === "userdata") return [[W(f.ud ? f.ud(item) : "")]];   // 手動資料:一句事實列(renderer/userdata.js udResFacts;字在那邊組好)
   const kv = (label, v, fmt) => { const s = typeof v === "number" ? (fmt || f.pct)(v) : null; if (s) { const grp = [W(f.t(label) + " "), W(s, "v")]; grp.num = true; g.push(grp); } };
   if (item.kind === "report") {
     const one = item.env === "cloud" ? [W(f.t("env.cloud"), "tag")] : [], stamp = f.stamp(x.created_at), kind = resTypeText(item, f);
@@ -139,6 +141,7 @@ const RES = { turn: null, cw: null };
 const RES_ICON = {   // Lucide file-text / chart-line(stroke 2,同轉出卡與 .ic 的畫法)
   report: ["M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M14 2v4a2 2 0 0 0 2 2h4", "M16 13H8", "M16 17H8", "M10 9H8"],
   strategy: ["M3 3v16a2 2 0 0 0 2 2h16", "m19 9-5 5-4-4-3 3"],
+  userdata: ["M3 5a9 3 0 1 0 18 0a9 3 0 1 0-18 0", "M3 5v14a9 3 0 0 0 18 0V5", "M3 12a9 3 0 0 0 18 0"],   // Lucide database(設計補件 §12)
 };
 function resEl(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
 function resIcon(kind) {
@@ -149,20 +152,22 @@ function resIcon(kind) {
 }
 function resFmt() {
   const R = window.BlaveReport || {};
-  return { t, pct: (v) => (R.fmtSignedPct ? R.fmtSignedPct(v) : null), fixed: (v) => (R.fmtFixed ? R.fmtFixed(v) : null), stamp: rptFmtStamp };
+  return { t, pct: (v) => (R.fmtSignedPct ? R.fmtSignedPct(v) : null), fixed: (v) => (R.fmtFixed ? R.fmtFixed(v) : null), stamp: rptFmtStamp, ud: typeof udResFacts === "function" ? udResFacts : null };
 }
 
 /* ── 一輪的生命週期 ── */
 // submitMessage:記下回合開始與本機策略快照(當下重讀一次,不拿上一輪結束時的清單——那之後 live tick / 刪除都可能動過)
 function resTurnStart(viewing, noBt) {
   const rt = { sid: sessionId, at: Date.now(), ts: 0, env: viewing && viewing.env === "cloud" ? "cloud" : "local", snap: null, cloudSnap: resCloudSnap(), noBt: noBt === true,
-    items: [], host: null, anchor: null, cloud: false, ready: null, go: null, touched: new Set(), overlap: false, viewStrat: viewing && viewing.strategy ? viewing.strategy : null };
+    items: [], host: null, anchor: null, cloud: false, ready: null, go: null, touched: new Set(), made: new Set(), overlap: false, viewStrat: viewing && viewing.strategy ? viewing.strategy : null };
   rt.ready = new Promise((r) => { rt.go = r; });
   rt.snapP = window.blave.listStrategies().then((l) => { rt.snap = resSnapOf(l); }, () => { rt.snap = resSnapOf(RP.list); });
+  rt.udSnapP = rt.env === "local" && typeof udResSnap === "function" ? udResSnap() : Promise.resolve(null);   // 手動資料:回合開始各筆的最大 seq(renderer/userdata.js)
   RES.turn = rt;
 }
 /* 這一輪的 tool chunk 碰過哪幾支(摘要／受詞裡的 strategies/<name>/)。多條對話同時跑時,回合結束的清單差異會包含別條做的事:
-   那時只認這一輪自己碰過的(spec 技術方案 §1.2 結果卡會認錯輪);只有這一條在跑時照舊看整份差異(工具摘要不一定帶路徑) */
+   那時結果卡只認這一輪自己改過的(made;spec 技術方案 §1.2 結果卡會認錯輪),回合鎖照舊認碰過的(touched,含只讀);
+   只有這一條在跑時照舊看整份差異(工具摘要不一定帶路徑) */
 const RES_STRAT_PATH = /(?<![A-Za-z0-9_-])strategies[\\/]([A-Za-z0-9_-]{1,64})(?=[\\/"'\s]|$)/g;   // Windows 反斜線、`cd strategies/x` 的路徑尾
 const RES_KIND_STRAT = new Set(["strategy_write", "strategy_read", "backtest", "live_tick", "scan", "validate"]);   // 這些 kind 的 kind_obj 是資料夾名(runtime _tool_kind;scan／validate 可能空著)
 // 確定不碰策略資料夾的 kind(strategies/ 底下的讀寫 runtime 會判成 strategy_*)。其餘認不出碰哪支的一律當碰過(opaque):寧可多鎖,放過已經碰的會讓還原蓋掉進行中的修改
@@ -175,6 +180,8 @@ function resTurnTool(c) {
   if (RES_KIND_STRAT.has(c.kind) && obj && !obj.endsWith("…")) seen.push(obj);
   let changed = false;
   for (const n of seen) if (!rt.touched.has(n)) { rt.touched.add(n); changed = true; }
+  // 結果卡只認會改東西的步驟(app.js LIMIT_READONLY 以外):只讀過的那支,別條同時改了不算這一輪的(0.1.67 讀過就掛上別條的「改了程式碼」)
+  if (typeof LIMIT_READONLY === "undefined" || LIMIT_READONLY.indexOf(c.kind) < 0) for (const n of seen) rt.made.add(n);
   if (!seen.length && !RES_KIND_SAFE.has(c.kind) && !rt.opaque) { rt.opaque = true; changed = true; }
   if (changed && typeof verBusy === "function") verBusy();   // 回合中才碰到眼前這支:還原鈕當場鎖
 }
@@ -191,9 +198,10 @@ async function resTurnParts(rt, reportsP) {
   if (!rt) return;
   await rt.snapP;
   let items = resStratItems(rt.snap, RP.list), reps = [];
-  if (rt.overlap) items = items.filter((it) => rt.touched.has(it.ref));
+  if (rt.overlap) items = items.filter((it) => rt.made.has(it.ref));
   try { reps = (await reportsP) || []; } catch (_) { reps = []; }
   items = items.concat(reps);
+  if (typeof udResItems === "function") { try { items = items.concat(await udResItems(rt.udSnapP, rt.sid)); } catch (_) { /* 讀不到就不出那張卡 */ } }
   await rt.ready;
   for (const it of items) if (it.sub === "scan") await resScanFacts(it);   // 格數與落點要掃描本體:只對掃描卡讀
   resAdd(rt, items);
@@ -307,7 +315,7 @@ function resGone(it, card) {
   if (card.classList.contains("extra")) g.classList.add("extra");
   card.replaceWith(g);
   if (host && host._res) { const i = host._res.items.findIndex((x) => resSame(x, it)); if (i >= 0) host._res.states[i] = "gone"; }
-  srSay(t(it.kind === "report" ? "res.gone.report" : "res.gone.strat"));
+  srSay(t(it.kind === "report" ? "res.gone.report" : it.kind === "userdata" ? "ud.gone" : "res.gone.strat"));
 }
 
 /* ── 按了之後(spec §5)── */
@@ -316,9 +324,17 @@ async function resGo(it, card) {
   if (typeof BR !== "undefined" && BR.exp && typeof brCollapse === "function") brCollapse(false);
   const now = typeof ENV !== "undefined" ? ENV.cur : "local";
   if (it.env !== now && !envSwitchGuarded(it.env)) return;   // 別的框開著 / 選字中:切不了就不動
+  if (it.kind === "userdata") { const r = await resOpenUd(it); if (r === false) resGone(it, card); return; }
   trackFeature(it.kind === "report" ? "result_report" : "result_strategy");
   const r = it.kind === "report" ? await resOpenReport(it) : await resOpenStrat(it);
   if (r === false) resGone(it, card);
+}
+// 手動資料的〔看資料〕:那筆還在就開詳情,不在了回 false(卡換成已刪除態)
+async function resOpenUd(it) {
+  let r = null; try { r = await window.blave.udDetail(it.ref); } catch (_) { return null; }
+  if (r && r.error === "NOT_FOUND") return false;
+  if (typeof udOpenDetail === "function") await udOpenDetail(it.ref);
+  return true;
 }
 // 回 true = 開了;false = 確定不在了;null = 等的時候切走了,不下結論
 async function resOpenReport(it) {

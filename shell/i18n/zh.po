@@ -83,6 +83,30 @@ msgstr "之後可以在設定改。"
 msgid "cn.mkt.skip"
 msgstr "跳過"
 
+# 首開 A/B 的 B2(renderer/market.js AB_COPY;設計 abtest-desktop-first-reply-2026-11-30):第二步換這三句
+msgid "abfr.q"
+msgstr "先從哪個市場開始？"
+
+# 尾註:講按下去會發生什麼(選了就替用戶送出一句、用到他的 AI 額度或訂閱)
+msgid "abfr.foot"
+msgstr "選了就請 agent 給三個起點，會用到你連接的 AI。"
+
+msgid "abfr.type"
+msgstr "我有想法，自己打"
+
+# B2 選了市場、進工作頁時替用戶送出的第一句(讀者是模型;同 intro.msg 只多了市場)
+msgid "abfr.msg.crypto"
+msgstr "我想做加密貨幣，還沒有策略想法，可以從哪開始？回答短一點，最後給我三個可以直接選的下一步。"
+
+msgid "abfr.msg.twstock"
+msgstr "我想做台股，還沒有策略想法，可以從哪開始？回答短一點，最後給我三個可以直接選的下一步。"
+
+msgid "abfr.msg.txf"
+msgstr "我想做台指期，還沒有策略想法，可以從哪開始？回答短一點，最後給我三個可以直接選的下一步。"
+
+msgid "abfr.msg.usstock"
+msgstr "我想做美股，還沒有策略想法，可以從哪開始？回答短一點，最後給我三個可以直接選的下一步。"
+
 msgid "st.signedIn"
 msgstr "已登入"
 
@@ -95,8 +119,11 @@ msgstr "等待瀏覽器授權…"
 msgid "oauth.cancel"
 msgstr "取消等待"
 
+msgid "oauth.again"
+msgstr "重開授權頁"
+
 msgid "oauth.opened"
-msgstr "已在瀏覽器開啟授權頁，完成後會自動回到這裡。"
+msgstr "已在瀏覽器開啟授權頁"
 
 msgid "oauth.failed"
 msgstr "授權失敗。"
@@ -407,9 +434,6 @@ msgstr "這條回覆完才能送出。"
 msgid "turn.engineFailed"
 msgstr "引擎準備失敗：{msg}"
 
-msgid "turn.exit"
-msgstr "引擎退出碼 {code}"
-
 msgid "AGENT_BIN_MISSING"
 msgstr "還沒下載 Codex 引擎，到連結畫面按〔連結〕"
 
@@ -419,17 +443,20 @@ msgstr "這一輪沒送出：正在下載 Codex 引擎，好了再送一次。"
 msgid "AGENT_BIN_BROKEN"
 msgstr "Codex 引擎無法啟動，到連結畫面按〔再試一次〕"
 
-msgid "turn.error"
-msgstr "出錯了：{msg}"
-
 msgid "fault.authInvalid"
 msgstr "這台電腦的 Blave 登入已失效，這一輪沒有跑。"
+
+msgid "fault.authInvalidPart"
+msgstr "這台電腦的 Blave 登入已失效，這一輪沒有跑完。"
 
 msgid "fault.authBtn"
 msgstr "重新登入 Blave"
 
 msgid "fault.noCredit"
 msgstr "Blave 餘額用完了，這一輪沒有跑。"
+
+msgid "fault.noCreditPart"
+msgstr "Blave 餘額用完了，這一輪沒有跑完。"
 
 msgid "fault.noCreditBtn"
 msgstr "前往儲值"
@@ -881,6 +908,10 @@ msgstr "語言"
 msgid "up.installFailed"
 msgstr "{nv} 下載好了但沒裝成功。確認 Blave 在「應用程式」資料夾、不是從磁碟映像直接開，再檢查一次"
 
+# 在唯讀位置(磁碟映像、隔離執行)暫存失敗,這一輪不再查(updater stuck;MOVE_NEEDED)。關於列的連結換成 tm.move.go
+msgid "up.moveNeeded"
+msgstr "新版 {nv} 在這個位置裝不上"
+
 # Windows 沒有「應用程式」資料夾與磁碟映像那一關;裝不上多半是安裝檔被擋或被佔用
 msgid "up.installFailed.win"
 msgstr "{nv} 下載好了，但沒有裝成功。再檢查一次，還是不行就到 blave.org 重新下載安裝檔來裝"
@@ -1010,8 +1041,20 @@ msgstr "{name} 登入沒有完成。"
 msgid "fault.localAuth"
 msgstr "{name} 目前沒有登入，這一輪沒有跑。"
 
+msgid "fault.localAuthPart"
+msgstr "{name} 目前沒有登入，這一輪沒有跑完。"
+
 msgid "fault.localAuthBtn"
 msgstr "登入 {name}"
+
+msgid "fault.local403"
+msgstr "{name} 拒絕了這次請求，這一輪沒有跑。"
+
+msgid "fault.local403Part"
+msgstr "{name} 拒絕了這次請求，這一輪沒有跑完。"
+
+msgid "fault.local403Btn"
+msgstr "重新登入 {name}"
 
 msgid "chat.imageZoom"
 msgstr "放大檢視"
@@ -1088,6 +1131,49 @@ msgstr "再送一次"
 msgid "fault.resendDone"
 msgstr "已重新送出"
 
+# 回合失敗卡(spec desktop-turn-failed-2026-11-29):.cloud = 這個畫面對著雲端主機送出的那一輪,逐字同 web workspace_fault_*;kf.msgCheck* 是送給 agent 的固定句
+msgid "kf.up"
+msgstr "模型服務沒有回應，你剛才那句沒有被執行。電腦上什麼都沒動。"
+
+msgid "kf.up.cloud"
+msgstr "模型服務沒有回應，你剛才那句沒有被執行。主機上什麼都沒動。"
+
+msgid "kf.ns"
+msgstr "這一輪沒有跑起來，你剛才那句沒有被執行。電腦上什麼都沒動。"
+
+msgid "kf.ns.cloud"
+msgstr "這一輪沒有跑起來，你剛才那句沒有被執行。主機上什麼都沒動。"
+
+msgid "kf.part"
+msgstr "這一輪中途斷了，你剛才的要求可能只做完一部分。上面是斷掉前已經執行的步驟。"
+
+msgid "kf.partBare"
+msgstr "這一輪中途斷了，你剛才的要求可能只做完一部分。"
+
+msgid "kf.max"
+msgstr "這一輪步驟超過上限，停在半路。上面已經執行的步驟都生效了，把要求拆小一點再問一次。"
+
+msgid "kf.net"
+msgstr "連不到模型服務，這一輪沒有跑。檢查網路後再送一次。"
+
+msgid "kf.check"
+msgstr "確認做到哪"
+
+msgid "kf.narrow"
+msgstr "縮小範圍再問"
+
+msgid "kf.checkDone"
+msgstr "已送出，等回覆"
+
+msgid "kf.msgCheck"
+msgstr "看一下電腦現在的實際狀態，只講你能確認完成的。"
+
+msgid "kf.msgCheck.cloud"
+msgstr "看一下主機現在的實際狀態，只講你能確認完成的。"
+
+msgid "kf.cloudGated"
+msgstr "雲端主機現在不能接指令，這句沒有送出。"
+
 msgid "fault.authOk"
 msgstr "Blave 已重新登入。"
 
@@ -1144,6 +1230,9 @@ msgstr "額度到了，可以再送了。"
 msgid "fault.needCard"
 msgstr "用 Blave AI 要先綁卡或儲值，這一輪沒有跑。"
 
+msgid "fault.needCardPart"
+msgstr "用 Blave AI 要先綁卡或儲值，這一輪沒有跑完。"
+
 # 綁卡前的 AI 額度用完、還沒綁卡(account_status free_ai_credit_used_up):預檢卡與 402 卡換這組字,鈕照舊「前往綁卡」;不帶數字(那筆額度事先沒預告)
 msgid "acct.freeUpNoNum"
 msgstr "AI 額度用完了。"
@@ -1160,9 +1249,6 @@ msgstr "帳號與方案"
 msgid "plan.st.running"
 msgstr "已啟動 · 主機運行中"
 
-msgid "plan.st.stopped"
-msgstr "已停機 · 餘額低於 {m} TWD"
-
 msgid "plan.st.stoppedNoAmt"
 msgstr "已停機 · 餘額不足"
 
@@ -1171,9 +1257,6 @@ msgstr "Blave 餘額"
 
 msgid "plan.balNa"
 msgstr "現在讀不到餘額"
-
-msgid "plan.month"
-msgstr "{p} TWD／月"
 
 msgid "plan.trialFree"
 msgstr "{d}前免主機費，之後照上面的價格。"
@@ -1201,30 +1284,6 @@ msgstr "前往網頁停用"
 
 msgid "plan.manageStopped"
 msgstr "前往網頁管理"
-
-msgid "cf.title"
-msgstr "啟動 Blave Agent 雲端方案？"
-
-msgid "cf.body1"
-msgstr "會替這個帳號開一台雲端主機，通常 1 分鐘左右。Blave 的資料一啟動就能用。"
-
-msgid "cf.body2"
-msgstr "開好後每個整點從餘額扣 {h} TWD（每月 {p} TWD，以 30 天計）。"
-
-msgid "cf.body2Trial"
-msgstr "{d}前免主機費。之後每個整點從餘額扣 {h} TWD。"
-
-msgid "cf.body3"
-msgstr "沒在用、停機都照扣。要停止收費，需到網頁刪除主機。"
-
-msgid "cf.ok"
-msgstr "啟動"
-
-msgid "plan.err.credit"
-msgstr "餘額不足，沒有啟動。"
-
-msgid "plan.err.nocard"
-msgstr "這個帳號還沒綁卡，沒有啟動。"
 
 msgid "plan.err.relogin"
 msgstr "啟動方案前要重新登入一次。聊天與策略不受影響。"
@@ -1274,12 +1333,6 @@ msgstr "已停機"
 
 msgid "data.ready"
 msgstr "Blave 的資料可以用了。"
-
-msgid "data.readyBilled"
-msgstr "餘額夠了。再送一次的話，有用到資料的那個小時會收一次主機與資料費 {r} TWD。"
-
-msgid "data.readyBilledNoNum"
-msgstr "餘額夠了。再送一次的話，有用到資料的那個小時會收一次主機與資料費。"
 
 msgid "data.noBalance"
 msgstr "這小時用 Blave 的資料要收主機與資料費 {r} TWD，餘額不夠付。"
@@ -1339,14 +1392,8 @@ msgstr "另有 AI 額度。想讓策略全天候自動執行，這 {t} 天開雲
 msgid "pv.d.noTrial"
 msgstr "這個帳號沒有首次綁卡的試用。綁卡並儲值後就拿得到資料，按有用到的整點小時計費，不必開主機。"
 
-msgid "pv.d.noTrial.old"
-msgstr "Blave Agent 雲端方案：{p} TWD／月。這個帳號沒有首次綁卡的試用，綁卡後要回來啟動方案才有資料。"
-
 msgid "pv.d.trial"
 msgstr "到 {d}為止，資料免費。之後按有用到的整點小時計費，同一小時只收一次，不必啟動方案。"
-
-msgid "pv.d.trial.old"
-msgstr "到 {d}為止，不用啟動方案。之後，資料在 Blave Agent 雲端方案裡：{p} TWD／月。"
 
 msgid "pv.d.plan"
 msgstr "Blave Agent 雲端方案：{p} TWD／月。策略在這台主機上照排程執行、自動下單。電腦版不啟動也能用，只是沒有 Blave 的資料。"
@@ -1387,26 +1434,14 @@ msgstr "停機期間仍每小時扣 {h} TWD。餘額歸零時主機會刪除，�
 msgid "pv.d.noPrice"
 msgstr "AI 照用你現在的設定。試用結束後，資料按有用到的整點小時計費。"
 
-msgid "pv.d.noPrice.old"
-msgstr "AI 照用你現在的設定。試用結束後要資料，再啟動 Blave Agent 雲端方案。"
-
 msgid "pv.d.unknown"
 msgstr "可能是網路問題。重新查看不會花錢。"
 
 msgid "pv.f.out"
 msgstr "{t} 天後，資料按有用到的整點小時計費，同一小時只收一次。"
 
-msgid "pv.f.out.old"
-msgstr "{t} 天後要資料，再啟動雲端方案（{p} TWD／月）。"
-
 msgid "pv.f.offer"
 msgstr "綁卡時收 {v} TWD 驗證金，全額進你的餘額，並開啟自動儲值。{t} 天後，資料按有用到的整點小時計費，同一小時只收一次。"
-
-msgid "pv.f.offer.old"
-msgstr "綁卡時收 {v} TWD 驗證金，全額進你的餘額，並開啟自動儲值。{t} 天後要資料，再啟動雲端方案（{p} TWD／月）。"
-
-msgid "pv.f.noTrial"
-msgstr "綁卡時最少儲值 {b} TWD，全額進你的餘額，並開啟自動儲值。"
 
 msgid "pv.f.trial"
 msgstr "想讓策略全天候自動執行，現在就能啟動：{d}前免主機費，之後主機存在就扣，刪除才停。"
@@ -1429,9 +1464,6 @@ msgstr "登入不花錢。"
 
 msgid "pv.w.noTrial"
 msgstr "綁好卡就能用，不必回來啟動方案。"
-
-msgid "pv.w.noTrial.old"
-msgstr "下一步：回來啟動方案。"
 
 msgid "pv.w.waiting"
 msgstr "瀏覽器已開啟，請在那邊按「允許」。"
@@ -1471,9 +1503,6 @@ msgstr "這台還拿不到 Blave 的資料：它在 Blave Agent 雲端方案裡�
 
 msgid "pv.e.sub"
 msgstr "之後資料按有用到的整點小時計費。"
-
-msgid "pv.e.sub.old"
-msgstr "之後資料在每月 {p} TWD 的 Blave Agent 雲端方案裡。"
 
 msgid "pv.e.unknown"
 msgstr "這台還拿不到 Blave 的資料。現在查不到帳號狀態，到「帳號與方案」重新查看。"
@@ -1545,6 +1574,10 @@ msgstr "已登出。這台不再拿得到 Blave 的資料。"
 
 msgid "cx.lead"
 msgstr "只存在這台電腦的工作區（~/Blave/workspace/.env），Blave 不會上傳。agent 和你的策略程式讀得到，才能替你下單、讀帳戶。"
+
+# 雲端主機的 lib 還沒開閘(Bitget／Bitunix,api config_supports_<id> 不是 true):連接框選了那家就講這句＋〔更新雲端主機〕(同網頁 workspace_cx_bitget_update)
+msgid "cx.venueUpdate"
+msgstr "先更新主機程式，才能用 {venue}。"
 
 # 連接框選 StockCoin 時說明區多一句(其他家不出;同網頁 workspace_cx_note_stockcoin)
 msgid "cx.note.stockcoin"
@@ -1805,6 +1838,9 @@ msgstr "{sym} 沒有成交：Gate.io 盤口偏離標記價太遠，擋下市價�
 
 msgid "tr.err.margin"
 msgstr "{sym} 沒有下單：帳戶的可用保證金或餘額不夠。調低金額、補入資金，或到交易所調高這個合約的槓桿。"
+
+msgid "tr.err.marginLev"
+msgstr "{sym} 沒有下單：保證金不夠。調低金額、補入資金，或到 {venue} 調高這個合約的槓桿（有上限）。"
 
 msgid "tr.err.paperCash"
 msgstr "{sym} 沒有下單：模擬帳戶的現金不夠買這一檔。調低策略金額。"
@@ -2250,6 +2286,10 @@ msgstr "期貨"
 
 msgid "tr.mkt.noAuto"
 msgstr "不能自動下單"
+
+# 外匯策略(runtime 市場 forex)的狀態詞:配置表那一列與策略頁頭同一個詞,tooltip 是 sp.fxWhy(spec agent-fx-cnstock-daily §7)
+msgid "tr.mkt.btOnly"
+msgstr "只能回測"
 
 msgid "tr.amountAria"
 msgstr "金額（{ccy}）"
@@ -3126,6 +3166,34 @@ msgstr "應用程式資料夾已經有 Blave，請改開那一份。"
 msgid "tm.move.authApps"
 msgstr "請把 Blave 拖進應用程式資料夾，才收得到更新。"
 
+# 同上那種只有「知道了」的提示框(main.js askMoveToApps;updater.js movePlan)。pauseFirst(＋pauseFirstBody)= 按了「移到應用程式」時這台電腦在下單;waitEngine = 引擎還在裝
+msgid "tm.move.pauseFirst"
+msgstr "新版在這個位置裝不上"
+
+msgid "tm.move.pauseFirstBody"
+msgstr "先暫停這台電腦的下單，再到「設定 → 一般」按「移到應用程式」。"
+
+msgid "tm.move.closingBody"
+msgstr "這台電腦正在平倉，平完再到「設定 → 一般」按「移到應用程式」。"
+
+# 回測、成交測試、更新績效、組合最佳化、版本還原重跑共用
+msgid "tm.move.jobBody"
+msgstr "這台電腦正在跑回測或成交測試。跑完再到「設定 → 一般」按「移到應用程式」。"
+
+msgid "tm.move.fail"
+msgstr "沒有移成功。請自己把 Blave 拖進「應用程式」資料夾。"
+
+# 說在平倉但常駐程式沒心跳(main.js moveClosing unsure)
+msgid "tm.move.closingUnsureBody"
+msgstr "這台電腦可能還在平倉，先到「自動下單」確認部位。過幾分鐘再試，一直這樣就重開 Blave。"
+
+# 自動那一問按了「移」、剛好有回合開始
+msgid "tm.move.turn"
+msgstr "有對話正在回覆，這次先不移。下次打開 Blave 會再問。"
+
+msgid "tm.move.waitEngine"
+msgstr "這台電腦還在準備。準備好再移到「應用程式」資料夾。"
+
 msgid "tm.evOrderErrNote"
 msgstr "交易所拒絕了這筆單，打開 Blave 看原因"
 
@@ -3191,9 +3259,6 @@ msgstr "含 Blave 行情與籌碼資料。"
 msgid "env.open.more"
 msgstr "其他方案與價格"
 
-msgid "env.open.price"
-msgstr "{p} TWD／{n} 天"
-
 msgid "env.open.tagTrial"
 msgstr "試用到 {d}"
 
@@ -3228,10 +3293,16 @@ msgid "env.open.failH"
 msgstr "扣款失敗"
 
 msgid "env.open.repay"
-msgstr "Blave 資料已暫停。每天重試，{gu}方案結束。"
+msgstr "Blave 資料已暫停。卡只在失敗後第 1、3、6 天重刷，{gu}方案結束。"
 
 msgid "env.open.repayNoNum"
-msgstr "Blave 資料已暫停。每天重試扣款。"
+msgstr "Blave 資料已暫停。卡只在失敗後第 1、3、6 天重刷。"
+
+msgid "env.open.repayNoCard"
+msgstr "Blave 資料已暫停。錢包每天檢查一次，夠一期就扣，{gu}方案結束。"
+
+msgid "env.open.repayNoCardNoNum"
+msgstr "Blave 資料已暫停。錢包每天檢查一次，夠一期就扣。"
 
 msgid "env.empty.unknown"
 msgstr "查不到這個帳號的狀態。"
@@ -3537,6 +3608,10 @@ msgstr "完成連結，記哪一種 AI"
 msgid "priv.c.step.4"
 msgstr "第一次回測、啟動下單（模擬或真錢）、上雲端運行"
 
+# 首開 A/B 的分組(ab_first_reply);實驗收掉時跟事件一起拿
+msgid "priv.c.step.5"
+msgstr "首次開啟時，記開始流程分到哪一版"
+
 msgid "priv.c.strat.h"
 msgstr "每支策略"
 
@@ -3614,6 +3689,12 @@ msgstr "app 當掉或沒正常結束時，記是哪一類"
 
 msgid "priv.c.stuck.9"
 msgstr "只記類別，不含內容"
+
+msgid "priv.c.stuck.10"
+msgstr "回合失敗的提示上按了什麼、之後那一輪有沒有成功"
+
+msgid "priv.c.stuck.11"
+msgstr "更新失敗時，記 app 位置與錯誤的類別，不含路徑與原文"
 
 msgid "priv.c.auth.h"
 msgstr "登入與金鑰"
@@ -4957,6 +5038,13 @@ msgstr "重新啟動中…"
 msgid "up.pill"
 msgstr "重新啟動更新"
 
+# 裝不上的位置(MOVE_NEEDED)時更新圓鈕的提示與可及名稱;下單中程式另接「…」
+msgid "up.pillMove"
+msgstr "移到「應用程式」才能更新"
+
+msgid "up.pillMoveV"
+msgstr "移到「應用程式」才能更新：{v}"
+
 msgid "up.pillV"
 msgstr "重新啟動更新：{v}"
 
@@ -5983,8 +6071,12 @@ msgstr "1"
 msgid "lib.currency"
 msgstr "TWD"
 
-msgid "lib.fxNote"
-msgstr "金額以 TWD 計價。"
+# 外語面幣別(canon pricing §2.2):刷卡那一筆的換算。p3.s.fx 是合計列底下那一行,p3.fxParen 接在句中金額後面;zh 不顯示
+msgid "p3.s.fx"
+msgstr "約 {x}"
+
+msgid "p3.fxParen"
+msgstr "（約 {x}）"
 
 msgid "lib.note.billed"
 msgstr "回測若用到 Blave 資料，按有用到的整點小時計資料費。"
@@ -7549,6 +7641,30 @@ msgstr "請選兩個不同的版本。"
 msgid "ver.cmpSyncing"
 msgstr "{v} 還在同步，稍後再看。"
 
+msgid "ver.gHead"
+msgstr "v{n} 改了 {k} 件事"
+
+msgid "ver.gHeadChain"
+msgstr "v{a} 到 v{b} 改了 {k} 件事"
+
+msgid "ver.gTip"
+msgstr "agent 存這一版時寫的說明，以程式碼為準。"
+
+msgid "ver.gCode"
+msgstr "程式碼"
+
+msgid "ver.gAll"
+msgstr "看全部程式碼"
+
+msgid "ver.gBack"
+msgstr "回到導讀"
+
+msgid "ver.gRest"
+msgstr "另有 {k} 處差異沒有說明"
+
+msgid "ver.gLine"
+msgstr "第 {n} 行"
+
 msgid "ver.rsTitle"
 msgstr "還原成 {v}"
 
@@ -8785,9 +8901,6 @@ msgstr "首次綁卡免費試用一段時間"
 msgid "pv.f.out.m"
 msgstr "試用結束後自動開始計費，每 {pd} 天 {p} TWD。"
 
-msgid "pv.f.offer.m"
-msgstr "綁卡時收 {v} TWD 驗證金，全額進你的餘額，並開啟自動儲值。試用 {t} 天，到期自動扣第一期（每 {pd} 天 {p} TWD）。錢包夠就扣錢包，不夠就整筆刷這張卡。試用期間取消就不扣。"
-
 msgid "pv.e.sub.m"
 msgstr "試用結束自動扣第一期，每 {pd} 天 {p} TWD。試用期間取消就不扣。"
 
@@ -8825,7 +8938,10 @@ msgid "pv.h.payFail"
 msgstr "方案扣款沒成功，Blave 資料先暫停"
 
 msgid "pv.d.payFail"
-msgstr "每天會自動重試一次。到網站換卡或重新付款，扣款成功資料就恢復。"
+msgstr "卡只在失敗後第 1、3、6 天重刷。到網站換卡或重新付款，扣款成功資料就恢復。"
+
+msgid "pv.d.payFailNoCard"
+msgstr "錢包每天檢查一次，夠一期就扣。到網站儲值或重新付款，扣款成功資料就恢復。"
 
 msgid "plan.repay"
 msgstr "重新付款"
@@ -8834,10 +8950,10 @@ msgid "pv.f.running.m"
 msgstr "{c} {x} TWD · 下次扣款 {u}"
 
 msgid "pv.f.running.cancel"
-msgstr "已取消，用到 {u}，之後主機會刪除"
+msgstr "已取消，用到 {u}，之後主機會終止"
 
 msgid "pv.f.running.fail"
-msgstr "扣款失敗，主機即將停機，{gu}刪除"
+msgstr "扣款失敗，主機即將停機，{gu}終止"
 
 msgid "plan.st.stoppedPlan"
 msgstr "已停機 · 方案沒付款"
@@ -8846,64 +8962,25 @@ msgid "pv.h.stopped.m"
 msgstr "重新付款，主機就開回來"
 
 msgid "pv.d.stopped.m"
-msgstr "每天會重試一次。到 {gu} 還沒付款，主機會刪除，上面的策略與資料一併清除。"
+msgstr "每天會重試一次。到 {gu} 還沒付款，主機會終止，上面的策略與資料一併清除。"
 
 msgid "pv.d.stopped.mNoNum"
-msgstr "每天會重試一次。一直沒付款，主機會刪除，上面的策略與資料一併清除。"
+msgstr "每天會重試一次。一直沒付款，主機會終止，上面的策略與資料一併清除。"
 
 msgid "tr.cloud.stoppedPlan"
 msgstr "方案沒付款，主機已停機。下單已停，部位留在交易所、沒人在管。"
 
 msgid "tr.cloud.stoppedPlan2"
-msgstr "到 {gu} 還沒付款會刪除主機，策略、資料與金鑰一併清除。"
+msgstr "到 {gu} 還沒付款會終止主機，策略、資料與金鑰一併清除。"
 
 msgid "tr.cloud.stoppedPlanNoNum"
 msgstr "方案沒付款，主機已停機。下單已停，部位留在交易所、沒人在管。"
 
 msgid "tr.cloud.stoppedPlan2NoNum"
-msgstr "一直沒付款會刪除主機，策略、資料與金鑰一併清除。"
-
-msgid "cf.m.body1"
-msgstr "方案（Linux 基本）含 Blave 資料，電腦版馬上就能用。不會開雲端主機，之後到網站開一台 Linux 基本主機不另收費。"
-
-msgid "cf.m.body2"
-msgstr "第一期現在付。錢包夠就扣錢包，不夠就整筆刷卡。"
-
-msgid "cf.m.body2Trial"
-msgstr "{d}前不收費。之後照你選的週期付第一期。錢包夠就扣錢包，不夠就整筆刷卡。在那之前到網站取消就不會扣。"
-
-msgid "cf.m.body3"
-msgstr "每期自動續約。扣款失敗時 Blave 資料暫停、每天重試，{g} 天沒付款方案就結束。取消後用到這一期結束，不退款。"
-
-msgid "cf.m.body3NoNum"
-msgstr "每期自動續約。扣款失敗時 Blave 資料暫停、每天重試，一直沒付款方案就結束。取消後用到這一期結束，不退款。"
+msgstr "一直沒付款會終止主機，策略、資料與金鑰一併清除。"
 
 msgid "cf.m.pick"
 msgstr "計費週期"
-
-msgid "cf.m.mo.d"
-msgstr "每 {pd} 天 {p} TWD"
-
-msgid "cf.m.yr.d"
-msgstr "每 {yd} 天 {y} TWD，付 {k} 個月"
-
-msgid "cf.m.yr.dNoNum"
-msgstr "每年 {y} TWD"
-
-msgid "cf.m.ok"
-msgstr "付 {x} TWD 開通"
-
-msgid "cf.m.repriced"
-msgstr "金額已更新，請再確認一次。"
-
-msgid "plan.err.charge"
-msgstr "沒開成：刷卡沒成功。"
-
-msgid "plan.err.nocard.m"
-msgstr "沒開成：錢包不夠付這一期，帳號也沒有綁卡。"
-
-msgid "plan.err.busy"
-msgstr "付款還在確認，稍後再試。不會重複扣款。"
 
 msgid "data.noPlan"
 msgstr "這個帳號沒有含資料的方案，拿不到 Blave 資料。開通 Blave Agent 方案（不必開雲端主機）就能用。"
@@ -8951,19 +9028,16 @@ msgid "pv.h.stopped.mOk"
 msgstr "主機已停機，方案照常"
 
 msgid "pv.d.stopped.mOk"
-msgstr "停機不影響方案：這一期已付，到期照常續約。要開回來或取消，在網頁操作。"
+msgstr "停機不影響方案：這一期已付，到期照常續約。取消在網站操作。"
 
 msgid "tr.cloud.stoppedPlanOk"
-msgstr "主機已停機，部位留在交易所、沒人在管。方案照常續約，要開回來到網頁操作。"
-
-msgid "plan.onWeb"
-msgstr "到網站操作"
-
-msgid "plan.changeCard"
-msgstr "到網站換卡"
+msgstr "主機已停機，部位留在交易所、沒人在管。方案照常續約。"
 
 msgid "plan.resumeWeb"
 msgstr "到網站恢復方案"
+
+msgid "plan.resumeHostWeb"
+msgstr "到網站繼續主機"
 
 msgid "plan.st.ended"
 msgstr "已停機 · 方案已結束"
@@ -8972,28 +9046,22 @@ msgid "pv.h.ended"
 msgstr "到網站恢復會當場付一期"
 
 msgid "pv.d.ended"
-msgstr "方案已取消、不會續約。{gu}主機會刪除，上面的策略、資料與金鑰一併清除。"
+msgstr "方案已取消、不會續約。{gu}主機會終止，上面的策略、資料與金鑰一併清除。"
 
 msgid "pv.d.endedNoNum"
-msgstr "方案已取消、不會續約。主機即將刪除，上面的策略、資料與金鑰一併清除。"
+msgstr "方案已取消、不會續約。主機即將終止，上面的策略、資料與金鑰一併清除。"
 
 msgid "tr.cloud.stoppedEnded"
 msgstr "方案已結束，主機已停機。下單已停，部位留在交易所、沒人在管。"
 
 msgid "tr.cloud.stoppedEnded2"
-msgstr "{gu}主機會刪除，策略、資料與金鑰一併清除。"
+msgstr "{gu}主機會終止，策略、資料與金鑰一併清除。"
 
 msgid "tr.cloud.stoppedEndedNoNum"
 msgstr "方案已結束，主機已停機。下單已停，部位留在交易所、沒人在管。"
 
 msgid "tr.cloud.stoppedEnded2NoNum"
-msgstr "主機即將刪除，策略、資料與金鑰一併清除。"
-
-msgid "plan.err.web"
-msgstr "這一步要到網站做：你的方案是別的階，或主機要在網站重開。"
-
-msgid "cf.m.okTrial"
-msgstr "開通，{d}起扣 {x} TWD"
+msgstr "主機即將終止，策略、資料與金鑰一併清除。"
 
 # 帳號選單「帳號與方案」列尾:試用已取消的短字(spec sidebar-row-0160 §2.1);完整那句 pv.st.trialCancelled 進 title
 msgid "am.st.ends"
@@ -9029,8 +9097,6 @@ msgstr "到網站開雲端主機"
 msgid "plan.startM"
 msgstr "開通方案"
 
-msgid "cf.m.title"
-msgstr "開通 Blave Agent 方案？"
 msgid "pv.d.trial.mNoNum"
 msgstr "到 {d}為止資料免費。試用結束扣第一期 {p} TWD，之後每期自動續扣。錢包夠就扣錢包，不夠就整筆刷卡。"
 
@@ -9044,13 +9110,7 @@ msgid "pv.f.running.noPayNoServer"
 msgstr "下次扣款 {u}：錢包不夠、也沒有綁卡，到時扣不到 Blave 資料會暫停"
 
 msgid "pv.f.running.failNoServer"
-msgstr "扣款失敗，每天重試，{gu}方案結束"
-
-msgid "cf.m.mo.dNoNum"
-msgstr "每期 {p} TWD"
-
-msgid "plan.startingM"
-msgstr "開通中…"
+msgstr "扣款失敗，卡只在失敗後第 1、3、6 天重刷，{gu}方案結束"
 
 msgid "perf.btn"
 msgstr "更新績效"
@@ -9122,10 +9182,10 @@ msgid "pv.f.running.trial"
 msgstr "試用到 {u}，當天自動扣第一期：{c} {x} TWD。到期前取消就不扣。"
 
 msgid "pv.f.running.trialCancel"
-msgstr "已取消試用，用到 {u}，到期不扣款，主機 {gu}刪除"
+msgstr "已取消試用，用到 {u}，到期不扣款，主機 {gu}終止"
 
 msgid "pv.f.running.trialCancelNoNum"
-msgstr "已取消試用，用到 {u}，到期不扣款，之後主機會刪除"
+msgstr "已取消試用，用到 {u}，到期不扣款，之後主機會終止"
 
 msgid "pv.f.running.trialFree"
 msgstr "試用到 {u}，這個帳號不收方案費"
@@ -9143,13 +9203,13 @@ msgid "pv.h.stopped.mOkTrial"
 msgstr "主機已停機，試用照常"
 
 msgid "pv.d.stopped.mOkTrial"
-msgstr "停機不影響試用。要開回來，在網頁操作。"
+msgstr "停機不影響試用。"
 
 msgid "pv.f.running.trialNoAuto"
 msgstr "試用到 {u}。自動扣款沒有開，到期不會扣第一期，主機當天停機。要繼續，到期後到網站開通"
 
 msgid "pv.f.running.await"
-msgstr "第一期沒有自動扣。到網站開通才會繼續，沒開通的話主機 {gu}刪除"
+msgstr "第一期沒有自動扣。到網站開通才會繼續，沒開通的話主機 {gu}終止"
 
 msgid "plan.topupShort"
 msgstr "低於 {a} TWD 時從卡自動儲值 {b} TWD。"
@@ -9219,7 +9279,7 @@ msgid "po.notTradedTip"
 msgstr "{venue} 不交易這個商品"
 
 msgid "po.fogPick"
-msgstr "選好策略就能設金額。"
+msgstr "每個商品該持有多少部位，跟著策略訊號更新。"
 
 msgid "po.fogStrat"
 msgstr "策略 {x}"
@@ -9513,6 +9573,18 @@ msgstr "下單失敗：{err}"
 
 msgid "po.orderFailedLast"
 msgstr "上次下單失敗：{err}"
+
+msgid "po.marginShort"
+msgstr "沒有下單：保證金不夠"
+
+msgid "po.marginShortLast"
+msgstr "上次沒有下單：保證金不夠"
+
+msgid "tr.lev.fact"
+msgstr "金額合計是淨值 {x} 倍，{venue} 槓桿太低就開不滿。"
+
+msgid "tr.lev.fix"
+msgstr "調低金額、補入資金，或調高各合約的槓桿（有上限）。"
 
 msgid "ct.waitReport"
 msgstr "換合約要等主機回報剛存的設定後再存"
@@ -9835,8 +9907,16 @@ msgstr "「{name}」{more}是{market}策略，加密貨幣交易所下不了。�
 msgid "tr.usSymbol.rejected"
 msgstr "「{name}」{more}用美股訊號，現在還不能自動下單。到「選擇策略」取消勾選後再儲存。"
 
+# 外匯策略的存檔拒絕(runtime _fx_refusal,FX_NO_LIVE):用到外匯日線的策略不論金額、交易所、模擬交易都拒,外匯當濾網的也算
+msgid "tr.fxNoLive.rejected"
+msgstr "「{name}」{more}用到外匯日線，只能回測。到「選擇策略」取消勾選後再儲存。"
+
 msgid "tr.usVenue.rejected"
 msgstr "「{name}」{more}的下單標的在這家交易所沒有對應的股票永續。改綁有這檔股票永續的交易所，或到「選擇策略」取消勾選後再儲存。"
+
+# runtime _stale_backtest_refusal(STALE_BACKTEST):策略檔對不上最後一次成功回測出的版本(一次只點名一支,不帶 {more});同網頁 workspace_pf_rej_stale_backtest
+msgid "tr.staleBacktest.rejected"
+msgstr "「{name}」回測後改過程式碼，要回測成功才能自動下單。請 agent 重跑回測，或到「選擇策略」取消勾選後再儲存。"
 
 # runtime _venue_symbol_refusal(VENUE_SYMBOL):綁的加密交易所沒有這支的下單標的,合約／現貨照原句分兩句。{venue} 是交易所品牌名(runtime 原句的那個),{symbol} 用 wf.listSep 接好(同網頁 workspace_pf_rej_venue_symbol／_spot)
 msgid "tr.venueSymbol.rejected"
@@ -10734,6 +10814,54 @@ msgstr "睡了 {d}"
 msgid "tr.ov.evWokeNoteHeld"
 msgstr "睡了 {d}，新倉與加碼最多等 3 分鐘"
 
+msgid "tr.ov.evProtectNotResized"
+msgstr "停損停利單沒跟上部位數量"
+
+msgid "tr.ov.evProtectRestored"
+msgstr "停損停利已補掛上"
+
+msgid "tr.ov.evProtectRejected"
+msgstr "停損停利單觸發後被拒絕"
+
+msgid "tr.ov.evProtectRejectedNote"
+msgstr "部位可能已經沒有停損，能掛時 Blave 會自動補。價格越過觸發價就不掛，要平倉請到交易所平。"
+
+msgid "tr.ov.evProtectRejectedPastNote"
+msgstr "價格已越過觸發價，Blave 現在不會補掛。要平倉請到交易所平，要留著請 agent 換價位重掛。"
+
+msgid "tr.ov.evProtectRejectedReplacedNote"
+msgstr "部位還在，已照可平的數量補掛。補掛的單可能再被拒，要確認請 agent 查。"
+
+msgid "tr.ov.evProtectLockedFull"
+msgstr "部位全被鎖住，停損停利可能無效"
+
+msgid "tr.ov.evProtectLockedFullNote"
+msgstr "觸發時可能被拒絕，要當成沒有停損。平倉單撤掉後恢復，要馬上處理請 agent 看那張平倉單。"
+
+msgid "tr.ov.evProtectLocked"
+msgstr "停損停利單沒蓋到整個部位"
+
+msgid "tr.ov.evProtectLockedNote"
+msgstr "有一部分被平倉單鎖住，鎖住的部分蓋不到。平倉單成交或撤掉後，Blave 會自動補齊。"
+
+msgid "tr.ov.evProtectGaveUp"
+msgstr "停損停利單多次被拒，已停止補掛"
+
+msgid "tr.ov.evProtectGaveUpNote"
+msgstr "部位可能沒有停損，Blave 不會再補掛。要平倉請到交易所平，要留著請 agent 查。"
+
+msgid "tr.ov.evProtectPartial"
+msgstr "這張停損停利單本來就只蓋部分部位，Blave 不改它。要改，請 agent 調整。"
+
+msgid "tr.ov.evProtectFailedRetry"
+msgstr "Blave 每輪會自動重試。"
+
+msgid "tr.ov.evProtectFailedDown"
+msgstr "停損單數量比部位多，觸發時可能被交易所拒絕。Blave 每輪會自動重試。"
+
+msgid "tr.ov.evProtectFailedUp"
+msgstr "多出來的部分沒有交易所停損。Blave 每輪會自動重試。"
+
 msgid "tr.ov.durMin"
 msgstr "{m} 分鐘"
 
@@ -10754,6 +10882,72 @@ msgstr "電腦睡了 {d}，這段期間沒有下單。現在照最新訊號下�
 
 msgid "tm.evWokeNoteHeld"
 msgstr "電腦睡了 {d}，這段期間沒有下單。現在照最新訊號下單。新倉與加碼等策略重算完再送，最多 3 分鐘。"
+
+msgid "tm.sideLong"
+msgstr "多單"
+
+msgid "tm.sideShort"
+msgstr "空單"
+
+msgid "tm.evProtectLead"
+msgstr "{venue} 上 {symbol} {side}部位大小變了，停損停利單還是舊數量。"
+
+msgid "tm.evProtectGapUp"
+msgstr "多出來的部分沒有交易所停損。"
+
+msgid "tm.evProtectGapDown"
+msgstr "停損單數量比部位多，觸發時可能被交易所拒絕。"
+
+msgid "tm.evProtectRetry"
+msgstr "Blave 每輪會自動重試，下單照常。要馬上處理，請 agent 查原因。"
+
+msgid "tm.evProtectPartial"
+msgstr "{venue} 上 {symbol} {side}部位大小變了。有一張停損停利單本來就只蓋部分部位，Blave 不改它的數量。"
+
+msgid "tm.evProtectPartialFix"
+msgstr "要它跟著新部位，請 agent 調整。"
+
+msgid "tm.evProtectRestored"
+msgstr "{venue} 上 {symbol} {side}的停損停利已補掛上。"
+
+msgid "tm.evProtectRejected"
+msgstr "{venue} 上 {symbol} {side}的停損停利單觸發了，但交易所拒絕執行。"
+
+msgid "tm.evProtectRejectedRetry"
+msgstr "部位還在，可能已經沒有停損。Blave 還沒補掛，能掛時會自動補，價格越過觸發價就不掛。"
+
+msgid "tm.evProtectRejectedPast"
+msgstr "部位還在，可能已經沒有停損。價格已越過觸發價，Blave 現在不會補掛。"
+
+msgid "tm.evProtectRejectedFix"
+msgstr "要平倉請直接到 {venue} 平，要留著請 agent 換價位重掛。"
+
+msgid "tm.evProtectRejectedReplaced"
+msgstr "部位還在，Blave 已照目前可平的數量補掛。原因還不確定，補掛的單可能再被拒。要確認請 agent 查。"
+
+msgid "tm.evProtectLockedFull"
+msgstr "{venue} 上 {symbol} {side}整個部位都被掛著的平倉單鎖住。停損停利觸發時可能被交易所拒絕，要當成沒有停損。"
+
+msgid "tm.evProtectLockedFullFix"
+msgstr "平倉單撤掉後，停損停利就恢復。要馬上處理，請 agent 看那張平倉單。"
+
+msgid "tm.evProtectLocked"
+msgstr "{venue} 上 {symbol} {side}有一部分被掛著的平倉單鎖住。鎖住的部分，Blave 的停損停利蓋不到。"
+
+msgid "tm.evProtectLockedFix"
+msgstr "平倉單成交或撤掉後，Blave 會自動補齊。"
+
+msgid "tm.evProtectGaveUp"
+msgstr "{venue} 上 {symbol} {side}的停損停利單多次觸發，都被交易所拒絕。"
+
+msgid "tm.evProtectGaveUpStop"
+msgstr "Blave 不再自動補掛，部位可能沒有停損。"
+
+msgid "tm.evProtectGaveUpFix"
+msgstr "要平倉請直接到 {venue} 平，要留著請 agent 查。"
+
+msgid "tm.evProtectUnaligned"
+msgstr "{venue} 上 {symbol} {side}的停損停利單數量沒能對齊，觸發時可能被交易所拒絕。"
 
 msgid "tm.evHaltUnconfirmedNote"
 msgstr "有一筆單結果不明、可能已成交，什麼單都不送。不要手動補單，告訴 agent 成交多少再按「啟動下單」。"
@@ -11576,17 +11770,20 @@ msgstr "TWD／{d} 天"
 msgid "p3.a.unitNoNum"
 msgstr "TWD"
 
+msgid "p3.a.unitY"
+msgstr "TWD／年"
+
 msgid "p3.tick.data"
 msgstr "電腦版的 Blave 資料"
 
 msgid "p3.tick.ai"
 msgstr "AI 額度"
 
-msgid "p3.tick.aiPeriod"
-msgstr "每期都有"
+msgid "p3.tick.aiEvery"
+msgstr "每 {d} 天都有"
 
-msgid "p3.tick.aiTrial"
-msgstr "試用期就有，之後每期都有"
+msgid "p3.tick.aiTrialEvery"
+msgstr "試用期就有，之後每 {d} 天都有"
 
 msgid "p3.tick.pro"
 msgstr "資料工作室 Pro"
@@ -11712,6 +11909,10 @@ msgstr "Blave Agent 方案"
 msgid "p3.s.host"
 msgstr "{tier}主機"
 
+# 加購框年繳拆兩行時的主機那一行:加購不打折,照 {k} 個月收(pricing TL;DR #6)
+msgid "p3.s.hostY"
+msgstr "{tier}主機（照 {k} 個月收）"
+
 msgid "p3.s.hostPlan"
 msgstr "{tier}主機與方案"
 
@@ -11749,7 +11950,7 @@ msgid "p3.h.next"
 msgstr "{at} 起每 {d} 天 {p} TWD。"
 
 msgid "p3.h.nextY"
-msgstr "{at} 起每年 {p} TWD。"
+msgstr "{aty} 起每年 {p} TWD。"
 
 msgid "p3.h.trialEnd"
 msgstr "試用就此結束，今天開始第一期。"
@@ -11953,6 +12154,14 @@ msgstr "天免費試用"
 msgid "p3.a.trialSub"
 msgstr "{at} 起每 {d} 天 {p} TWD，之前取消不扣。"
 
+# 方案框選年繳時的扣款句(spec desktop-trial-annual §3.3);「付 {m} 個月」只寫在切換鈕上
+msgid "p3.a.trialSubY"
+msgstr "{at} 起每年 {p} TWD，之前取消不扣。"
+
+# 方案框與加購框月繳｜年繳切換的年繳格小字:一年 12 期月繳對一次年繳便宜幾 %(四捨五入到整數,同網頁定價頁 save_pct);算不出或不到 5% 不畫
+msgid "p3.a.cycSave"
+msgstr "便宜 {pct}%"
+
 msgid "p3.a.verifyLine"
 msgstr "今天刷 {v} TWD 驗證，存進錢包。"
 
@@ -11964,6 +12173,10 @@ msgstr "今天刷末四碼 {l}。"
 
 msgid "p3.a.todayWallet"
 msgstr "今天從錢包扣。"
+
+# 外語面才出(zh 的大字就是 TWD):綁卡並付那個框,鈕上方寫實刷的那一筆;zh 不顯示
+msgid "p3.a.bindPayLine"
+msgstr "綁卡今天刷 {p} TWD。"
 
 msgid "p3.a.todayCardAny"
 msgstr "今天刷綁定的卡。"
@@ -12011,7 +12224,7 @@ msgid "pv.f.noTrial.v3NoNum"
 msgstr "綁卡就付第一期 {p} TWD，之後按期續扣。"
 
 msgid "priv.c.feat.10"
-msgstr "開方案或主機的框時，記從哪開、選了哪一階與結果類別"
+msgstr "開方案或主機的框時，記從哪開、選了哪一階、週期與結果類別"
 
 msgid "priv.c.feat.11"
 msgstr "自動調整策略時，記額度類別、為何停下與輪數，不含績效"
@@ -12023,6 +12236,10 @@ msgstr "答案鈕出現幾顆、按了第幾顆或改自己打，不含選項文
 # 0.1.59 海外(lib_mkt／lib_use_mkt／wd_mkt):只記市場代號,不記策略 id 或名稱。隱私政策附錄那句由 Wei 定稿
 msgid "priv.c.feat.13"
 msgstr "策略庫與資料清單切到哪個市場、裝的策略屬哪個市場"
+
+# 0.1.66 回測資料來源(bt_flagged):只記 no_source／nomatch,不記策略、標的與程式碼。隱私政策附錄那句由 Wei 定稿
+msgid "priv.c.feat.14"
+msgstr "回測時，記價格是不是用 Blave 的資料函式取得，不含策略與標的"
 
 msgid "p3.f.trialConvert"
 msgstr "開雲端主機會結束試用，今天付第一期：{tier}合計 {p} TWD。"
@@ -12206,6 +12423,17 @@ msgstr "永豐下單程式沒有回應。重開 Blave 試試。"
 # 同 sp.acct.down,雲端視角:重開電腦版救不了主機上的程式;卡住或 timer 沒開時不會自己好,所以不承諾自動重啟,出口是聊天請 agent 查
 msgid "sp.acct.downCloud"
 msgstr "主機上的永豐下單程式沒有回應。一直這樣就在聊天請 agent 查。"
+
+# 統一、群益讀帳失敗、lib 說快照過舊或沒有(trade.js TR_TW_DOWN_RE):取代 lib 的工程英文。{name} = 券商名;雲端那句同 sp.acct.downCloud 的理由
+msgid "tr.acct.twDown"
+msgstr "{name}下單程式沒有回應。重開 Blave 試試。"
+
+# 本機、下單程式停掉了(trPresStopped／trCaplStopped):重開救不回來,「」裡是同一列的 cap.continue
+msgid "tr.acct.twStopped"
+msgstr "{name}下單程式已停止。按「繼續」處理。"
+
+msgid "tr.acct.twDownCloud"
+msgstr "主機上的{name}下單程式沒有回應。一直這樣就在聊天請 agent 查。"
 
 msgid "sp.acct.readFail"
 msgstr "讀不到永豐帳戶，稍後會自動再讀。"
@@ -12396,6 +12624,10 @@ msgstr "樣本外驗證沒過。"
 msgid "sp.usWhy"
 msgstr "用美股訊號，現在還不能自動下單。"
 
+# 「只能回測」(tr.mkt.btOnly)的 tooltip 原因句:策略用到外匯日線。存檔時 runtime 回 FX_NO_LIVE
+msgid "sp.fxWhy"
+msgstr "用到外匯日線，沒有可以下單的管道。"
+
 # 膠捲裡沒有說明字的圖的 alt(＝按鈕名稱);{n} 是在那條膠捲裡的第幾張(spec chat-image-strip-0160 a11y)
 msgid "chat.imageN"
 msgstr "圖 {n}"
@@ -12443,9 +12675,9 @@ msgstr "推薦碼加碼"
 msgid "p3.a.trialWasSr"
 msgstr "{t} 天免費試用，原本 {s} 天，{tag}"
 
-# 方案框 AI 額度那個勾的副字,api trial.ai_credit_boost 為真時取代 p3.tick.aiTrial;不寫額度數字
-msgid "p3.tick.aiTrialBoost"
-msgstr "試用期加倍，之後每期都有"
+# 方案框 AI 額度那個勾的副字,api trial.ai_credit_boost 為真時取代 p3.tick.aiTrialEvery;不寫額度數字
+msgid "p3.tick.aiTrialBoostEvery"
+msgstr "試用期加倍，之後每 {d} 天都有"
 
 # 聊天欄額度用完那張卡的標題,account_status trial_ai_credit_boost 為真時取代 p3.c.trialHNoNum
 msgid "p3.c.trialHBoost"
@@ -12461,3 +12693,654 @@ msgstr "方案試用 {d} 天，原本 {s} 天，{tag}"
 
 msgid "lib.bb.trialRowBoostSr"
 msgstr "方案試用 {d} 天，AI 額度加倍，原本 {s} 天，{tag}"
+
+
+# 方案狀態橫幅(renderer/planbanner.js;設計 plan-notice-inapp-2026-12-01 做法 A):對話欄頂一條,兩個視角共用。字與網頁 pbn_* 逐字同(msgid 對照在註解),
+# 網頁改字這裡跟著改。{d}／{x} 時刻 MM/DD HH:mm(台北)、{p} 這一期金額(TWD)、{s} 錢包差額(en 是換算後的 USD)、{fx} 外語面刷卡那一筆的換算括號(zh 沒有)。
+# 金額與幣別之間是不斷行空格(U+00A0)。對外寫「終止主機」不寫刪除;不寫「剩 N 天」;鈕上不寫金額。pbn.t.* 標題、pbn.b.* 內文句、pbn.btn.* 鈕字
+# web pbn_t_fail_stopped
+msgid "pbn.t.failStopped"
+msgstr "扣款失敗，主機已停機"
+
+# web pbn_t_unpaid_stopped
+msgid "pbn.t.unpaidStopped"
+msgstr "方案到期未付，主機已停機"
+
+# web pbn_t_fail
+msgid "pbn.t.fail"
+msgstr "扣款失敗"
+
+# web pbn_t_fail_data
+msgid "pbn.t.failData"
+msgstr "扣款失敗，Blave 資料已暫停"
+
+# web pbn_t_unpaid_data
+msgid "pbn.t.unpaidData"
+msgstr "方案到期未付，Blave 資料已暫停"
+
+# web pbn_t_first
+msgid "pbn.t.first"
+msgstr "第一期扣款失敗"
+
+# web pbn_t_first_stopped
+msgid "pbn.t.firstStopped"
+msgstr "第一期扣款失敗，主機已停機"
+
+# web pbn_t_await
+msgid "pbn.t.await"
+msgstr "方案待開通"
+
+# web pbn_t_ended
+msgid "pbn.t.ended"
+msgstr "方案已到期"
+
+# web pbn_t_ended_stopped
+msgid "pbn.t.endedStopped"
+msgstr "方案已到期，主機已停機"
+
+# web pbn_t_await_stopped
+msgid "pbn.t.awaitStopped"
+msgstr "方案待開通，主機已停機"
+
+# web pbn_t_soon
+msgid "pbn.t.soon"
+msgstr "24 小時內終止主機"
+
+# web pbn_t_overdue
+msgid "pbn.t.overdue"
+msgstr "主機即將終止"
+
+# web pbn_t_renew
+msgid "pbn.t.renew"
+msgstr "方案 {d} 到期，錢包還差 {s} TWD"
+
+# web pbn_t_trial
+msgid "pbn.t.trial"
+msgstr "試用 {d} 到期"
+
+# web pbn_t_terminated
+msgid "pbn.t.terminated"
+msgstr "主機已於 {d} 終止"
+
+# web pbn_t_plan_ended
+msgid "pbn.t.planEnded"
+msgstr "方案已於 {d} 結束"
+
+# web pbn_b_pos
+msgid "pbn.b.pos"
+msgstr "交易所上的部位不會自動平倉。"
+
+# web pbn_b_pos_idle
+msgid "pbn.b.posIdle"
+msgstr "主機停機中，交易所上的部位不會自動平倉。"
+
+# web pbn_b_pay_restart
+msgid "pbn.b.payRestart"
+msgstr "{d} 前付清 {p} TWD 就復機，逾期終止主機、清除策略與資料。"
+
+# web pbn_b_pay_or_term
+msgid "pbn.b.payOrTerm"
+msgstr "{d} 前付清 {p} TWD，逾期終止主機、清除策略與資料。"
+
+# web pbn_b_resume_restart
+msgid "pbn.b.resumeRestart"
+msgstr "{d} 前付 {p} TWD 恢復方案，逾期終止主機、清除策略與資料。"
+
+# web pbn_b_activate_restart
+msgid "pbn.b.activateRestart"
+msgstr "{d} 前付第一期 {p} TWD 開通，逾期終止主機、清除策略與資料。"
+
+# web pbn_b_pay_keep
+msgid "pbn.b.payKeep"
+msgstr "{d} 前付清 {p} TWD，主機照跑。"
+
+# web pbn_b_activate_keep
+msgid "pbn.b.activateKeep"
+msgstr "{d} 前付第一期 {p} TWD，主機照跑。"
+
+# web pbn_b_then_delete
+msgid "pbn.b.thenDelete"
+msgstr "逾期停機，{x} 終止主機。"
+
+# web pbn_b_pay_plan
+msgid "pbn.b.payPlan"
+msgstr "{d} 前沒付清 {p} TWD，方案就結束。"
+
+# web pbn_b_erase_from
+msgid "pbn.b.eraseFrom"
+msgstr "策略與資料 {d} 永久清除。"
+
+# web pbn_b_keep_resume
+msgid "pbn.b.keepResume"
+msgstr "付 {p} TWD 恢復方案就能保留。"
+
+# web pbn_b_keep_activate
+msgid "pbn.b.keepActivate"
+msgstr "付 {p} TWD 開通方案就能保留。"
+
+# web pbn_b_keep_pay
+msgid "pbn.b.keepPay"
+msgstr "現在付清 {p} TWD 就能保留。"
+
+# web pbn_b_overdue
+msgid "pbn.b.overdue"
+msgstr "{d} 的期限已過，策略與資料隨時會清除。"
+
+# web pbn_b_renew_stop
+msgid "pbn.b.renewStop"
+msgstr "沒付下一期 {p} TWD 就停機，策略停止。"
+
+# web pbn_b_renew_data
+msgid "pbn.b.renewData"
+msgstr "沒付下一期 {p} TWD，Blave 資料就暫停。"
+
+# web pbn_b_renew_term
+msgid "pbn.b.renewTerm"
+msgstr "沒付下一期 {p} TWD，逾期會終止主機、清除策略與資料。"
+
+# web pbn_b_trial_card
+msgid "pbn.b.trialCard"
+msgstr "到期時刷卡扣第一期 {p} TWD，到期前取消不收費。"
+
+# web pbn_b_trial_wallet
+msgid "pbn.b.trialWallet"
+msgstr "到期時從錢包扣第一期 {p} TWD，到期前取消不收費。"
+
+# web pbn_b_trial_manual
+msgid "pbn.b.trialManual"
+msgstr "到期不會自動扣款，付第一期 {p} TWD 才會繼續。"
+
+# web pbn_b_trial_none
+msgid "pbn.b.trialNone"
+msgstr "沒有綁卡，錢包也不夠付第一期 {p} TWD。到期會扣款失敗。"
+
+# web pbn_b_terminated
+msgid "pbn.b.terminated"
+msgstr "策略與資料已清除，方案已結束。"
+
+# web pbn_b_plan_ended
+msgid "pbn.b.planEnded"
+msgstr "Blave 資料已暫停。"
+
+# web workspace_nb_plan_update_pay
+msgid "pbn.btn.update"
+msgstr "更新付款方式"
+
+# web pbn_btn_pay_due
+msgid "pbn.btn.payDue"
+msgstr "用 USDT 付清"
+
+# web ap_topup_usdt_btn
+msgid "pbn.btn.topupUsdt"
+msgstr "用 USDT 儲值"
+
+# web ap_plan_pay_next
+msgid "pbn.btn.payNext"
+msgstr "用 USDT 付下一期"
+
+# web bc_plan_resume
+msgid "pbn.btn.resume"
+msgstr "恢復方案"
+
+# web pbn_btn_activate_host
+msgid "pbn.btn.activateHost"
+msgstr "開通並開機"
+
+# web bc_plan_activate_btn
+msgid "pbn.btn.activate"
+msgstr "開通方案"
+
+# web pbn_btn_view_plan
+msgid "pbn.btn.view"
+msgstr "看方案"
+
+# 方案狀態橫幅的 pbn_shown／pbn_click／pbn_close:只記狀態類別、門檻、級別與鈕的種類,不帶金額與時刻。隱私政策附錄那句由 Wei 定稿
+msgid "priv.c.feat.15"
+msgstr "方案提示：有沒有出現、按下或關閉，只記狀態類別，不含金額"
+
+# 接資料批 1(spec agent-data-sources-2026-12-03;設計 data-sources-batch1-2026-12-03):左下選單「報告」下面那一列、資料頁標題、返回鈕
+msgid "ud.nav"
+msgstr "資料"
+
+# 選單「資料」列尾的灰字(有過期的資料時;做法同「帳號與方案」列尾)
+msgid "ud.staleTail"
+msgstr "{n} 筆過期"
+
+# 資料頁右上描邊鈕,也是新增框的標題(文案密度 #1:框標題同按下去的鈕)
+msgid "ud.add"
+msgstr "新增資料"
+
+# 資料頁清單三欄
+msgid "ud.col.name"
+msgstr "名稱"
+
+msgid "ud.col.latest"
+msgstr "最新一筆"
+
+msgid "ud.col.status"
+msgstr "狀態"
+
+# 清單上 Blave 那一列的「最新一筆」:Blave 有很多序列,不寫單一時間(設計補件 §1)
+msgid "ud.builtin"
+msgstr "內建"
+
+# 狀態只有兩種:正常是綠點、過期是空心墨圈加墨字,不紅
+msgid "ud.st.ok"
+msgstr "正常"
+
+msgid "ud.st.stale"
+msgstr "過期"
+
+# 清單或詳情讀不到(userdata/ 的檔壞了、權限)
+msgid "ud.loadFail"
+msgstr "讀不到這份資料。"
+
+# 詳情頁右上描邊鈕,也是補歷史框的標題
+msgid "ud.fill"
+msgstr "補歷史"
+
+# 詳情頁副標:類別＋頻率
+msgid "ud.sub.daily"
+msgstr "手動更新，每天一筆"
+
+msgid "ud.sub.weekly"
+msgstr "手動更新，每週一筆"
+
+msgid "ud.sub.none"
+msgstr "手動更新，不固定"
+
+# 過期時副標下一行:最多三個日期,{dates} 已用頓號接好
+msgid "ud.missing"
+msgstr "{dates} 還沒填。"
+
+# 超過三個日期時
+msgid "ud.missingSince"
+msgstr "{start} 起 {n} 天還沒填。"
+
+# 詳情表的欄
+msgid "ud.col.date"
+msgstr "日期"
+
+# 表頭掛 tooltip ud.knownTip(機制收進 tooltip,文案密度 #9)
+msgid "ud.col.known"
+msgstr "什麼時候知道"
+
+msgid "ud.knownTip"
+msgstr "回測從這個時間之後的 K 棒才用得到這一筆。"
+
+# 詳情表第一列輸入列右邊的鈕
+msgid "ud.addRow"
+msgstr "加一筆"
+
+# 每一列右邊的文字鈕;按了原地變輸入格
+msgid "ud.edit"
+msgstr "改"
+
+msgid "ud.save"
+msgstr "存"
+
+msgid "ud.cancel"
+msgstr "取消"
+
+# 改一列時「什麼時候知道」那格的佔位
+msgid "ud.whenSaved"
+msgstr "存的那一刻"
+
+# 「什麼時候知道」的標記,括號接在時間後面,一列最多一個(設計補件 §11)
+msgid "ud.tag.assumed"
+msgstr "補登"
+
+msgid "ud.tag.late"
+msgstr "晚填"
+
+msgid "ud.tag.chat"
+msgstr "對話寫入"
+
+msgid "ud.tag.revised"
+msgstr "改過"
+
+# 詳情表底下
+msgid "ud.more"
+msgstr "再顯示 30 筆"
+
+# 詳情頁的區段小標
+msgid "ud.sec.log"
+msgstr "修改紀錄"
+
+msgid "ud.sec.hist"
+msgstr "歷史"
+
+msgid "ud.sec.users"
+msgstr "用它的策略"
+
+msgid "ud.histSince"
+msgstr "{date} 起。"
+
+msgid "ud.histForced"
+msgstr "{start}–{end} 沒對上，你選擇照補。"
+
+# 「用它的策略」沒有時寫的值(不是空狀態)
+msgid "ud.none"
+msgstr "沒有"
+
+# 詳情頁最下面的描邊鈕、刪除框的主鈕
+msgid "ud.del"
+msgstr "刪除"
+
+# 新增框的欄位
+msgid "ud.f.name"
+msgstr "名稱"
+
+msgid "ud.f.freq"
+msgstr "多久填一次"
+
+msgid "ud.freq.daily"
+msgstr "每天"
+
+msgid "ud.freq.weekly"
+msgstr "每週"
+
+msgid "ud.freq.none"
+msgstr "不固定"
+
+# 數值欄名的預設(可以改)
+msgid "ud.f.col"
+msgstr "數值"
+
+msgid "ud.f.colAria"
+msgstr "欄名"
+
+msgid "ud.f.firstAria"
+msgstr "第一筆"
+
+# 新增框格子下面的兩顆文字鈕
+msgid "ud.paste"
+msgstr "貼上多列"
+
+msgid "ud.addCol"
+msgstr "加一欄"
+
+# 新增框的主鈕
+msgid "ud.saveAdd"
+msgstr "存起來"
+
+# 名稱沒填時主鈕停用的 title
+msgid "ud.needName"
+msgstr "先填名稱"
+
+# 格子下面的紅字
+msgid "ud.err.future"
+msgstr "不能填今天之後的日期。"
+
+msgid "ud.err.num"
+msgstr "要填數字。"
+
+msgid "ud.err.dup"
+msgstr "已經有一筆叫這個名字。"
+
+# 存不進去(引擎沒裝好、檔案被鎖)
+msgid "ud.err.save"
+msgstr "沒有存成功，再試一次。"
+
+# 發布延遲那一題(只在這次寫入有列會被套假設時出;不預選)
+msgid "ud.pub.q"
+msgstr "這些數字通常在期間結束後多久公布？"
+
+msgid "ud.pub.pick"
+msgstr "請選擇"
+
+# 每個選項取區間的上限去算(寧可晚、不可早)
+msgid "ud.pub.0"
+msgstr "當天"
+
+msgid "ud.pub.7"
+msgstr "1 週內"
+
+msgid "ud.pub.14"
+msgstr "2 週內"
+
+msgid "ud.pub.30"
+msgstr "1 個月內"
+
+msgid "ud.pub.60"
+msgstr "2 個月內"
+
+# 沒選時主鈕停用的 title
+msgid "ud.pub.why"
+msgstr "先選公布時間"
+
+# 補歷史第一步:拖放區
+msgid "ud.h.drop"
+msgstr "把檔案拖進來"
+
+msgid "ud.h.pick"
+msgstr "選擇檔案"
+
+msgid "ud.h.types"
+msgstr "CSV、txt、parquet，5 MB 以內"
+
+# 選檔那一步框內的紅字
+msgid "ud.h.excel"
+msgstr "Excel 檔先另存成 CSV 再丟。"
+
+msgid "ud.h.big"
+msgstr "檔案超過 5 MB。"
+
+# 檢查中(role=status);檢查用的那一輪開在另一條對話,不插進用戶正在用的那條
+msgid "ud.h.checking"
+msgstr "agent 檢查中…"
+
+# agent 那一輪結束了卻沒寫出欄位對應
+msgid "ud.h.noMap"
+msgstr "agent 沒有檢查完，再試一次。"
+
+# 檔名旁那一句:外殼從重算結果讀出的間距與起訖
+msgid "ud.h.per.day"
+msgstr "每天一筆"
+
+msgid "ud.h.per.week"
+msgstr "每週一筆"
+
+msgid "ud.h.per.month"
+msgstr "每月一筆"
+
+msgid "ud.h.per.quarter"
+msgstr "每季一筆"
+
+msgid "ud.h.perSpan"
+msgstr "{per}，{start}–{end}"
+
+# 摘要的列名與值(全部由外殼重算,不讀 agent 給的數字)
+msgid "ud.h.addK"
+msgstr "會補進去"
+
+msgid "ud.h.addV"
+msgstr "{start}–{end}，{n} 筆"
+
+msgid "ud.h.cmpK"
+msgstr "跟現有的比"
+
+msgid "ud.h.cmpOk"
+msgstr "重疊 {n} 筆，都對得上"
+
+msgid "ud.h.cmpNone"
+msgstr "沒有重疊"
+
+msgid "ud.h.cmpDiff"
+msgstr "重疊 {n} 筆，{m} 筆不同"
+
+msgid "ud.h.skipK"
+msgstr "不會補"
+
+msgid "ud.h.skipV"
+msgstr "{n} 筆日期在今天之後"
+
+# 稽核 P3:摘要固定寫出這些數字什麼時候才知道
+msgid "ud.h.knownK"
+msgstr "什麼時候知道"
+
+msgid "ud.h.known.next"
+msgstr "日期的隔天"
+
+msgid "ud.h.known.period"
+msgstr "期間結束後 {n} 天"
+
+msgid "ud.h.known.column"
+msgstr "檔案裡的「{col}」欄"
+
+# 差異展開鈕
+msgid "ud.h.look"
+msgstr "看"
+
+msgid "ud.h.fold"
+msgstr "收起"
+
+# 差異表的欄
+msgid "ud.h.colHave"
+msgstr "原本"
+
+msgid "ud.h.colFile"
+msgstr "檔案"
+
+# 對不上時那一句(不用紅字:沒有擋住動作)
+msgid "ud.h.forceNote"
+msgstr "照樣補的話，這幾天留原本的，檔案只補原本沒有的日期。"
+
+# 補歷史框的鈕
+msgid "ud.h.ok"
+msgstr "補進去"
+
+msgid "ud.h.force"
+msgstr "照樣補進去"
+
+msgid "ud.h.recheck"
+msgstr "改了再檢查"
+
+msgid "ud.h.again"
+msgstr "換一個檔"
+
+msgid "ud.h.cont"
+msgstr "繼續"
+
+# 拒收的三種與其他
+msgid "ud.h.rej.unread"
+msgstr "看不懂這個檔。換成 CSV 或 parquet 再試。"
+
+msgid "ud.h.rej.nodv"
+msgstr "找不到日期和數值的欄。"
+
+msgid "ud.h.rej.big"
+msgstr "這個檔超過 50 萬列或 50 欄，切小一點再丟。"
+
+msgid "ud.h.rej.other"
+msgstr "這個檔沒辦法補進去。"
+
+# 檔案裡的日期原本都有了
+msgid "ud.h.nothing"
+msgstr "檔案裡沒有原本沒有的日期。"
+
+# 補完讀屏念一次(不出 toast)
+msgid "ud.h.done"
+msgstr "補了 {n} 筆"
+
+# 檢查用的那一輪送給 agent 的固定句(references/strategy-code.md › User data 認這句);{did} 是 ud_ 開頭的代號
+msgid "ud.msgCheck"
+msgstr "檢查 tmp/inbound/{file} 能不能補進資料「{name}」（{did}）"
+
+# 那條對話的標題與泡泡(固定句只顯示一行摘要)
+msgid "ud.msgCheckLabel"
+msgstr "補歷史：{name}"
+
+msgid "ud.msgCheckTitle"
+msgstr "{name} · 補歷史"
+
+# 刪除確認框(外框照一般確認框;主鈕中性填色)
+msgid "ud.del.q"
+msgstr "刪除「{name}」？"
+
+msgid "ud.del.body"
+msgstr "這筆資料的 {n} 筆紀錄會一起刪掉，不能復原。"
+
+# 有策略用、沒在下單:句型照抄自帶金鑰頁 src.delBody2,只把「回測與執行時」改成「回測時」
+msgid "ud.del.body2"
+msgstr "用到它的策略：{names}。刪除後它們回測時會抓不到這份資料。"
+
+# 擋下的那一種:標題寫結果,不寫問句
+msgid "ud.del.blockT"
+msgstr "「{name}」現在不能刪"
+
+msgid "ud.del.blockLive"
+msgstr "{names}正在下單，用到這筆資料。金額設為 0 才能刪。"
+
+# 重用 src.delCfgUnread 的後半句
+msgid "ud.del.blockUnread"
+msgstr "讀不到下單設定，分不出用到它的策略有沒有在下單。過一會兒再試。"
+
+msgid "ud.del.toPo"
+msgstr "到策略組合"
+
+msgid "ud.del.ok"
+msgstr "知道了"
+
+# 三支以上:前兩支加「等 {n} 支」
+msgid "ud.names3"
+msgstr "{a}、{b} 等 {n} 支"
+
+# 過期警示句(策略頁首、自動下單頁首同一句;Wei 12-03 定稿)
+msgid "ud.stale"
+msgstr "{name} {n} 天沒填，策略照用 {date} 的值。"
+
+# 自動下單頁兩筆以上過期時合成一句
+msgid "ud.staleMany"
+msgstr "{name}等 {n} 筆資料沒填，策略照用舊的值。"
+
+# 警示句後面、結果卡上的鈕
+msgid "ud.go"
+msgstr "看資料"
+
+# 對話寫入的結果卡事實列
+msgid "ud.rc.write"
+msgstr "{date} 寫了 {value}，前一筆 {pdate} 是 {pvalue}。"
+
+msgid "ud.rc.writeFirst"
+msgstr "{date} 寫了 {value}。"
+
+# 對話補歷史的結果卡事實列
+msgid "ud.rc.fill"
+msgstr "補了 {start}–{end}，共 {n} 筆。"
+
+# 照樣補進去 = 重疊而不同的日期保留原本的值、檔案只補缺的日期(稽核 G2;設計稽核 M9 定稿,句首同鈕字「照樣補」)
+msgid "ud.rc.fillForced"
+msgstr "照樣補了 {start}–{end}，共 {n} 筆，不同的日期留原本的。"
+
+# 設定 › 隱私「用了哪些功能」第 16 行(接資料批 1 的 ud_* 與 ud_stale_shown;canon 登記表語意欄寫這個行號)
+msgid "priv.c.feat.16"
+msgstr "資料頁：新增、補歷史的結果與舊資料提示，不含名稱與數值"
+
+# 設定 › 隱私「用了哪些功能」第 17 行(agent 改這台電腦側欄資料夾的 sfolder_agent;canon 登記表語意欄寫這個行號)
+msgid "priv.c.feat.17"
+msgstr "側欄資料夾：AI 幫你分資料夾時，記結果類別，不含名稱"
+
+# 補歷史框第二步起標題列左側的圖示鈕(aria-label 與 title;設計補件「上一步」是全站框的新慣例,canon 提案 2)
+msgid "ud.back"
+msgstr "上一步"
+
+# 結果卡按〔看資料〕才發現那筆資料已經刪掉
+msgid "ud.gone"
+msgstr "這筆資料已經刪掉了"
+
+# 修改紀錄一列的後半;修改時間另外畫成 mono、--ink-3 的 span(設計稽核 P2)
+msgid "ud.logChange"
+msgstr "{date} 從 {from} 改成 {to}"
+
+# 加一筆存成功時讀屏念一次;焦點回到新的輸入列(設計稽核 M5)
+msgid "ud.savedSay"
+msgstr "{date} 存了"
+
+# 補歷史摘要「什麼時候知道」:有建立那天之後的日期時併進同一列(設計稽核 M9 定稿;{rule} 是三種規則句之一,{date} 是建立那天)
+msgid "ud.h.knownNow"
+msgstr "{rule}，{date} 之後的 {n} 筆算存的那一刻"
+
+# 同上,拿不到建立日時的退路
+msgid "ud.h.knownNowAny"
+msgstr "{rule}，其中 {n} 筆算存的那一刻"

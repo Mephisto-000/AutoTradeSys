@@ -184,6 +184,19 @@ tr = codex_engine.CodexTranslator(types.SimpleNamespace())
 tr.feed({"type": "error", "message": "Reconnecting... 1/5 (unexpected status 401 Unauthorized: token expired)"})
 tr.feed({"type": "error", "message": "Reconnecting... 2/5 (stream disconnected before completion)"})
 assert not tr.no_credentials, "a 401 Codex may refresh by itself does not stop the turn"
+# uid 34832 (0.166.0, refresh token revoked by the newer Codex app): REFRESH_TOKEN_UNKNOWN_MESSAGE,
+# and the models 401 that survived Codex's own recovery. Both stop the turn and read as needs_login.
+REFRESH_FAIL = "Your access token could not be refreshed. Please log out and sign in again."
+REVOKED = "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again."
+INVALID_JWT = "unexpected status 401 Unauthorized: {\"detail\":\"x\"}, url: https://chatgpt.com/backend-api/codex/models, auth error code: invalid_jwt"
+MISMATCH = "Your access token could not be refreshed because you have since logged out or signed in to another account. Please sign in again."
+for msg in (REFRESH_FAIL, REVOKED, MISMATCH, INVALID_JWT):
+    tr = codex_engine.CodexTranslator(types.SimpleNamespace())
+    tr.feed({"type": "error", "message": msg})
+    assert tr.no_credentials, msg
+    assert codex_engine._upstream_status(msg) == 401, msg
+    assert at._fault_code(codex_engine.CodexTurnFailed(msg, codex_engine._upstream_status(msg)), 0) == at.FAULT_NEEDS_LOGIN, msg
+assert codex_engine._upstream_status("Reconnecting... 2/5 (stream disconnected before completion)") == 503
 assert codex_engine.CodexTurnFailed("x", 401).needs_login and not codex_engine.CodexTurnFailed("x", 503).needs_login
 assert at._fault_code(codex_engine.CodexTurnFailed("x", 401), 0) == at.FAULT_NEEDS_LOGIN
 assert at._fault_code(codex_engine.CodexTurnFailed("x", 401), 2) == at.FAULT_PARTIAL, "tools ran: the receipt matters more"
@@ -676,6 +689,68 @@ finally:
     else:
         os.environ["TMPDIR"] = _tmpdir_was
 
+# Windows:PATH 拿掉含 pwsh.exe 的 WindowsApps 項——Codex 用 which("pwsh") 找 shell,Store 版 pwsh 的別名排在前面就被選中,
+# unelevated 沙盒的 restricted token 開不了它(CreateProcessAsUserW failed: 5,openai/codex #35871),每條指令都被拒
+WA_ENV = {"LOCALAPPDATA": r"C:\Users\Wei\AppData\Local", "ProgramFiles": r"C:\Program Files"}
+WA_KEEP = [r"C:\Users\Wei\Blave\venv\Scripts", r"C:\Windows\System32",
+           r"C:\Windows\System32\WindowsPowerShell\v1.0\\", r"C:\Program Files\Git\cmd",
+           r"C:\Program Files\PowerShell\7", r"D:\tools\Microsoft\WindowsApps",
+           r"C:\Users\Wei\AppData\Local\Microsoft\WindowsAppsX", r"C:\Program Files\WindowsAppsX\bin"]
+WA_DROP = [r"C:\Users\Wei\AppData\Local\Microsoft\WindowsApps",
+           r"c:\users\wei\appdata\local\microsoft\windowsapps\\", "C:/Users/Wei/AppData/Local/Microsoft/WindowsApps/",
+           r'"C:\Users\Wei\AppData\Local\Microsoft\WindowsApps"',
+           r"C:\Users\Wei\AppData\Local\Microsoft\WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe",  # 別名目錄的子目錄(#60397 實錄)
+           r"C:\Users\ADMINI~1\AppData\Local\Microsoft\WindowsApps",  # 8.3 短檔名:靠結尾比對
+           r"C:\Users\ADMINI~1\AppData\Local\Microsoft\WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe",
+           r"C:\Program Files\\WindowsApps",
+           r"C:\Program Files\WindowsApps", r"C:\PROGRAM FILES\WINDOWSAPPS\Microsoft.PowerShell_7.6.4.0_x64__8wekyb3d8bbwe\\"]
+_mixed = ";".join(WA_DROP[:1] + WA_KEEP[:2] + WA_DROP[1:] + WA_KEEP[2:] + [""])
+_real_has_pwsh = codex_engine._has_pwsh
+codex_engine._has_pwsh = lambda entry: True  # 目錄裡都有 pwsh.exe:只看路徑分類
+try:
+    for key in ("Path", "PATH"):
+        got = codex_engine._without_windows_apps({**WA_ENV, key: _mixed, "OTHER": _mixed})
+        assert got[key] == ";".join(WA_KEEP[:2] + WA_KEEP[2:] + [""]), (key, got[key])
+        assert got["OTHER"] == _mixed and set(got) == set(WA_ENV) | {key, "OTHER"}, "只動 PATH,其他鍵原樣"
+    _odd = {"LOCALAPPDATA": r"D:\Local", "Path": r"D:\Local\Microsoft\WindowsApps;" + WA_KEEP[1]}
+    assert codex_engine._without_windows_apps(_odd)["Path"] == WA_KEEP[1], "非標準的 LOCALAPPDATA:照它本身比對"
+    _redirected = {"LOCALAPPDATA": r"\\fs\home\wei\Local", "Path": WA_DROP[0] + ";" + WA_KEEP[1]}
+    assert codex_engine._without_windows_apps(_redirected)["Path"] == WA_KEEP[1], \
+        "LOCALAPPDATA 被重導、PATH 仍是 %USERPROFILE% 那條:靠結尾比對照拿"
+    got = codex_engine._without_windows_apps({"Path": _mixed})
+    assert r"C:\Program Files\WindowsApps" in got["Path"].split(";") and WA_DROP[0] not in got["Path"].split(";"), \
+        "什麼變數都沒設:只剩結尾比對"
+    codex_engine._has_pwsh = lambda entry: False
+    assert codex_engine._without_windows_apps({**WA_ENV, "Path": _mixed}) == {**WA_ENV, "Path": _mixed}, \
+        "沒裝 Store pwsh:PATH 一字不動(用戶的 stdio MCP server 照吃別名)"
+finally:
+    codex_engine._has_pwsh = _real_has_pwsh
+# 真的查檔:別名目錄有 pwsh.exe 才拿掉
+_wa_dir = os.path.join(_tmp, "AppData", "Local", "Microsoft", "WindowsApps")
+os.makedirs(_wa_dir)
+_path_was, _la_was = os.environ.get("PATH"), os.environ.get("LOCALAPPDATA")
+_was_windows = codex_engine._WINDOWS
+os.environ["LOCALAPPDATA"] = os.path.join(_tmp, "AppData", "Local")
+os.environ["PATH"] = _path_was + ";" + _wa_dir  # POSIX 的 ':' 片段照留,fake codex 才找得到 env / cat
+try:
+    codex_engine._WINDOWS = True
+    run_local_turn(engine="codex", codex_bin=new_codex)
+    assert spawned()[1]["PATH"] == os.environ["PATH"], "別名目錄沒有 pwsh.exe:不拿"
+    open(os.path.join(_wa_dir, "pwsh.exe"), "w").close()
+    run_local_turn(engine="codex", codex_bin=new_codex)
+    assert spawned()[1]["PATH"] == _path_was, "Windows:有 Store pwsh 時 codex 拿到的 PATH 沒有那一項"
+    assert os.environ["PATH"].endswith(_wa_dir), "只改給 codex 的那份,不動自己的環境"
+    codex_engine._WINDOWS = False
+    run_local_turn(engine="codex", codex_bin=new_codex)
+    assert spawned()[1]["PATH"] == os.environ["PATH"], "macOS / Linux 照舊"
+finally:
+    codex_engine._WINDOWS = _was_windows
+    os.environ["PATH"] = _path_was
+    if _la_was is None:
+        os.environ.pop("LOCALAPPDATA")
+    else:
+        os.environ["LOCALAPPDATA"] = _la_was
+
 chunks = run_local_turn(engine="codex", codex_bin=new_codex, mcp_config=MCP_CFG)
 assert chunks[-1]["type"] == "done", chunks
 argv, env = spawned()
@@ -804,5 +879,36 @@ if os.name != "nt":
     except codex_engine.CodexTurnFailed as e:
         assert e.needs_login and e.api_error_status == 401, e
     assert time.monotonic() - t0 < 10, "run() must not wait for the retries"
+    # Refresh failure surfaced only on turn.failed (no error event first): still needs_login.
+    with open(retry, "w") as f:
+        f.write("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo \"codex-cli 0.166.0\"; exit 0; fi\n"
+                "if [ \"$1\" = \"features\" ]; then exit 0; fi\ncat > /dev/null\n"
+                "echo '{\"type\":\"turn.started\"}'\n"
+                "echo '{\"type\":\"turn.failed\",\"error\":{\"message\":\"%s\"}}'\nexit 1\n" % REFRESH_FAIL)
+    try:
+        asyncio.run(real_run(retry, "hi", _tmp, dict(os.environ), types.SimpleNamespace()))
+        raise SystemExit("FAIL  run() should raise on a refresh failure")
+    except codex_engine.CodexTurnFailed as e:
+        assert e.needs_login and e.api_error_status == 401, e
+    # Refresh fails while a tool is still open: run() must not kill Codex (the tool's pipes would
+    # break mid-script). It waits for the tool and the turn to end, then reports needs_login.
+    with open(retry, "w") as f:
+        f.write("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo \"codex-cli 0.166.0\"; exit 0; fi\n"
+                "if [ \"$1\" = \"features\" ]; then exit 0; fi\ncat > /dev/null\n"
+                "echo '{\"type\":\"turn.started\"}'\n"
+                "echo '{\"type\":\"item.started\",\"item\":{\"id\":\"i1\",\"type\":\"command_execution\",\"command\":\"python run.py\"}}'\n"
+                "echo '{\"type\":\"error\",\"message\":\"%s\"}'\nsleep 1\n"
+                "echo '{\"type\":\"item.completed\",\"item\":{\"id\":\"i1\",\"type\":\"command_execution\",\"command\":\"python run.py\",\"exit_code\":0,\"aggregated_output\":\"done\"}}'\n"
+                "echo '{\"type\":\"turn.failed\",\"error\":{\"message\":\"%s\"}}'\nexit 1\n" % (REFRESH_FAIL, REFRESH_FAIL))
+    closed = []
+    sink = types.SimpleNamespace(on_tool=lambda *a: None, on_text=lambda *a: None,
+                                 on_tool_result=lambda r: closed.append(r.tool_use_id))
+    t0 = time.monotonic()
+    try:
+        asyncio.run(real_run(retry, "hi", _tmp, dict(os.environ), sink))
+        raise SystemExit("FAIL  run() should raise on a refresh failure")
+    except codex_engine.CodexTurnFailed as e:
+        assert e.needs_login and e.api_error_status == 401, e
+    assert closed == ["i1:0"] and time.monotonic() - t0 >= 1, ("open tool must finish before Codex is stopped", closed)
 
 print("OK check_codex_engine")

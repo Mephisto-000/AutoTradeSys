@@ -65,6 +65,8 @@ const KIND = {
 const KEY_GATE_403 = ["KEY_CHANGE_VERIFY", "KEY_CHANGE_CODE_INVALID", "KEY_CHANGE_CODE_EXPIRED"];
 const KEY_GATE_REASONS = ["cooldown", "limited", "send_failed"];
 const KEY_CHANGE_CODE_RE = /^\d{6}$/;
+// 會被改金鑰關卡擋的指令(= api agent_command.KEY_BIND_COMMANDS):永豐的金鑰封在 sinopac_pfx 裡;sinopac_pfx_key 只拿公鑰、不帶碼
+const KEY_GATE_CMDS = ["credentials", "sinopac_pfx"];
 // 關卡的明細:until 是這道關自己消失的時間(配對滿 24 小時),sent / reason 只有 KEY_CHANGE_VERIFY 帶
 function keyGate(b) {
   const until = typeof b.until === "string" && !isNaN(Date.parse(b.until)) ? b.until : null;
@@ -128,7 +130,7 @@ function createCloudCmd(opts) {
                  (api 對非 credentials 帶 secrets 是 400,而呼叫端傳錯不該讓金鑰白跑一趟網路)
        opts    — { requestId, ackWindowMs, keyChangeCode, lang }:requestId 重試時把上一趟回傳的那顆原樣傳回來(冪等);
                  ackWindowMs 給 ack 晚到的指令(manage_optimize 跑完腳本才 ack),沒給就是 ACK_WINDOW_MS;
-                 keyChangeCode / lang 只隨 credentials(改金鑰驗證碼、驗證信的語言)。帶碼重送要**換一顆** requestId:
+                 keyChangeCode / lang 只隨 KEY_GATE_CMDS(credentials、sinopac_pfx;改金鑰驗證碼、驗證信的語言)。帶碼重送要**換一顆** requestId:
                  關卡擋下時 api 沒佔那顆,但碼對了之後才是真正的那一次送出
      回 { ok:true, result, requestId, id, duplicate } 或 { ok:false, error, kind, requestId, id?, machineState? }。永遠不拋。 */
   async function send(cmd, args, secrets, sendOpts) {
@@ -145,8 +147,9 @@ function createCloudCmd(opts) {
     const body = { token, app_secret: c.appSecret, request_id: requestId, cmd,
       args: args && typeof args === "object" ? args : {} };
     if (SECRET_CMDS.indexOf(cmd) >= 0 && secrets && typeof secrets === "object") body.secrets = secrets;
-    if (cmd === "credentials" && sendOpts && KEY_CHANGE_CODE_RE.test(String(sendOpts.keyChangeCode || ""))) body.key_change_code = sendOpts.keyChangeCode;
-    if (cmd === "credentials" && sendOpts && ["zh", "en"].indexOf(sendOpts.lang) >= 0) body.lang = sendOpts.lang;
+    const gated = KEY_GATE_CMDS.indexOf(cmd) >= 0 && !!sendOpts;
+    if (gated && KEY_CHANGE_CODE_RE.test(String(sendOpts.keyChangeCode || ""))) body.key_change_code = sendOpts.keyChangeCode;
+    if (gated && ["zh", "en"].indexOf(sendOpts.lang) >= 0) body.lang = sendOpts.lang;
     // 排在前一個 POST 後面(檔頭)。排隊的時候登出 / 換人了 = 不打上線,確定沒送出
     const turn = chain.then(async () => {
       if (mine !== gen) return { skipped: true };
@@ -234,8 +237,10 @@ function cloudArgsOk(cmd, a) {
    (tests/check_bitget_surfaces.py 釘住),翻開是同一個 commit 一起改。空 = 連接框不列、connectSecrets 不收、daemon 不收;
    解除綁定的名字照給——網頁舊的 Bitget 那一列綁過的機器 .env 可能已有 BITGET_* */
 const BITGET_VERIFIED_MODES = ["classic", "uta"];
+/* Bitunix 同一套:= lib/venue_traits.py bitunix 列的 verified_modes(真帳驗過的持倉模式),四份同值由 tests/check_bitunix_surfaces.py 釘住 */
+const BITUNIX_VERIFIED_MODES = ["one_way", "hedge"];
 const CONNECT_VENUES = { binance: { env: "BINANCE" }, okx: { env: "OKX", pass: true }, bingx: { env: "BINGX" }, gateio: { env: "GATEIO" }, bybit: { env: "BYBIT" }, stockcoin: { env: "STOCKCOIN" },
-  bitget: { env: "BITGET", pass: true, modes: BITGET_VERIFIED_MODES },
+  bitget: { env: "BITGET", pass: true, modes: BITGET_VERIFIED_MODES }, bitunix: { env: "BITUNIX", modes: BITUNIX_VERIFIED_MODES },
   sinopac: { env: "SINOPAC", local: true } };   // 永豐金 現股(AutoTradeSys fork 2026-10-26):local = 只綁在這台電腦(venue-connect),cloud-connect 拒收
 // 帶 modes 的那家(真帳只驗了部分帳戶類型)= 空清單時整家關著
 const venueOpen = (v) => !!v && (!Array.isArray(v.modes) || v.modes.length > 0);
@@ -312,8 +317,8 @@ function interpretVenueBind(r, secrets) {
   const out = interpretConnect({ ok: false, kind: "rejected", error: err }, secrets);
   if (out.code === "INCOMPLETE_PAIR" || out.code === "UNKNOWN") return { ok: false, code: out.code, detail: {} };
   const shown = (out.detail && out.detail.error) || "";
-  // 外殼與 runtime 已開放 Bitget、這台 workspace 的 lib 還是關著的舊版:跟「缺讀取器」同一個解法(先更新)
-  if (/no permission check exists|Bitget 還沒通過真帳驗證/.test(shown)) return { ok: false, code: "NO_CHECK", detail: {} };
+  // 外殼與 runtime 已開放 Bitget／Bitunix、這台 workspace 的 lib 還是關著的舊版:跟「缺讀取器」同一個解法(先更新)
+  if (/no permission check exists|Bitget 還沒通過真帳驗證|Bitunix is not supported yet/.test(shown)) return { ok: false, code: "NO_CHECK", detail: {} };
   const lb = /^\s*ValueError:\s*LIB_BROKEN:\s*(.*?)(?:\s*—\s*not saved)?\s*$/.exec(shown);
   if (lb) return { ok: false, code: "LIB_BROKEN", detail: { reason: lb[1].slice(0, 200) } };
   const bm = BITGET_MODE_RE.exec(shown), bmode = bm ? bm[1] : null;
@@ -323,4 +328,4 @@ function interpretVenueBind(r, secrets) {
   return { ok: false, code: "SEND_FAILED", detail: { error: shown } };
 }
 
-module.exports = { KEY_CHANGE_CODE_RE, interpretVenueBind, createCloudCmd, interpret, interpretAck, KIND, CLOUD_ONLY_COMMANDS, cloudArgsOk, connectSecrets, CONNECT_VENUES, BITGET_VERIFIED_MODES, venueOpen, localOnly, venueEnvNames, interpretConnect, CONNECT_CODES, ENDPOINT, ACK_ENDPOINT, REQUEST_ID_RE, ACK_FIRST_MS, ACK_FACTOR, ACK_MAX_MS, ACK_WINDOW_MS };
+module.exports = { KEY_CHANGE_CODE_RE, KEY_GATE_CMDS, interpretVenueBind, createCloudCmd, interpret, interpretAck, KIND, CLOUD_ONLY_COMMANDS, cloudArgsOk, connectSecrets, CONNECT_VENUES, BITGET_VERIFIED_MODES, BITUNIX_VERIFIED_MODES, venueOpen, localOnly, venueEnvNames, interpretConnect, CONNECT_CODES, ENDPOINT, ACK_ENDPOINT, REQUEST_ID_RE, ACK_FIRST_MS, ACK_FACTOR, ACK_MAX_MS, ACK_WINDOW_MS };

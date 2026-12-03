@@ -9,6 +9,8 @@ const SHELL = path.join(__dirname, "..", "shell"), R = path.join(SHELL, "rendere
 let red = 0; const ok = (n, c, d) => { console.log((c ? "PASS  " : "FAIL  ") + n + (c || d === undefined ? "" : "  ← " + String(d).slice(0, 1500))); if (!c) red++; };
 const read = (f) => fs.readFileSync(f, "utf8");
 const src = read(path.join(R, "library.js")), mainSrc = read(path.join(SHELL, "main.js"));
+// 外語面幣別的 helper(i18n.js 檔尾那一段;真的 app 先載 i18n.js):詳情鈕那幾格要照真的換算畫
+const fxSrc = (() => { const i = read(path.join(R, "i18n.js")); return i.slice(i.indexOf("/* 外語面幣別")); })();
 const cutFn = (s, name) => { const i = s.indexOf("function " + name + "("); if (i < 0) throw new Error("no " + name); let d = 0; for (let k = s.indexOf("{", i); k < s.length; k++) { if (s[k] === "{") d++; else if (s[k] === "}" && --d === 0) return s.slice(i, k + 1); } throw new Error("unbalanced " + name); };
 const STR = (() => { const sb = {}; vm.runInNewContext(read(path.join(R, "strings.js")) + "\nthis.S = STRINGS;", sb); return sb.S; })();
 const P = {}; vm.createContext(P);
@@ -56,7 +58,7 @@ ok("① 欠費那句:plan_due_twd 是正數才出(四捨五入成整數);0、nul
     // 重開 app 後接著等的方案單(記號沒有合計):重報價、重出框 ③,按 OK 才帶 restart
     && /const requote = w\.q\.plan === true && !w\.q\.total;/.test(ask) && /requote \? \(\) => \{ LIB\.bbRestart\.add\(s\.id\); libPlanBuy\(s, libCtaMain\(\)\); \}/.test(ask)); }
 
-ok("① 自動儲值那句:數字讀 public_tiers 的 trial(同網頁)、兩個都是正數才講,讀不到就退回舊框;字面同網頁 bc_risk_note", J(P.libBbTopup({ auto_topup_min: 50, auto_topup_amount: 300 })) === '{"lo":"50","a":"300"}'
+ok("① 自動儲值那句:數字讀 public_tiers 的 trial(同網頁)、兩個都是正數才講,讀不到就退回舊框;字面同網頁 bc_risk_note", J(P.libBbTopup({ auto_topup_min: 50, auto_topup_amount: 300 })) === '{"lo":"50","a":"300","fx":""}'
   && P.libBbTopup(null) === null && P.libBbTopup({ auto_topup_min: 50 }) === null && P.libBbTopup({ auto_topup_min: 0, auto_topup_amount: 300 }) === null
   && STR.zh["lib.bb.topup"] === "綁卡後自動儲值是開著的：餘額低於 {lo} TWD 會自動儲值 {a} TWD。" && !/關閉|turn it off/.test(STR.zh["lib.bb.topup"] + STR.en["lib.bb.topup"]) && /tu = libBbTopup\(typeof pub !== "undefined" && pub \? pub\.trial : null\)/.test(cutFn(src, "libBindBuyBox"))
   && /\(q\.kind === "trial" \|\| q\.kind === "plain"\) && !tu\) \{ libBuyBox\(s, "noCard", opener, \{\}\); return;/.test(cutFn(src, "libBindBuyBox"))
@@ -88,7 +90,8 @@ ok("② 有卡購買:400 already purchased 帶 amount_twd 是 charged(不再當�
   && P.libBuyBranch(500, { error: "purchase failed", amount_twd: 1500 }) === "charged" && P.libBuyBranch(400, { error: "already purchased" }) === "ok"
   && P.libBuyBranch(402, { needs_topup: true, has_card: false }) === "noCard" && P.libBuyBranch(402, { needs_topup: true, has_card: true, amount_twd: null }) === "topup");
 { const c = P.libBbCharged({ amount_twd: 1500.0, reason: "already_purchased" });
-  ok("② charged 的句子跟綁卡即購買同一套、金額取整", keys(c) === "lib.bb.owned:1500" && keys(P.libBbCharged({ amount_twd: 1499.6, reason: "insufficient" })) === "lib.bb.wallet:1500"); }
+  ok("② charged 的句子跟綁卡即購買同一套、金額照實刷的原值(非整數售價不四捨五入,要跟錢包那筆對得上)", keys(c) === "lib.bb.owned:1500" && keys(P.libBbCharged({ amount_twd: 1499.6, reason: "insufficient" })) === "lib.bb.wallet:1499.6"
+  && keys(P.libBbCharged({ amount_twd: null, reason: "insufficient" })) === "lib.bb.walletNoAmt"); }
 
 // ── ③ CTA ──
 const S = (o) => Object.assign({ id: 7, price: 1600, purchased: false, is_owner: false, blave_data: "required" }, o);
@@ -108,7 +111,7 @@ ok("③ 付款頁開著:這支是等待態,別支不受影響", P.libCta(S(), C(
   const run = (lang, q) => { const K = { STR, E, LANG: lang, Q: q }; vm.createContext(K);
     vm.runInContext(`var Node = E, document = { createElement: (t) => new E(t), createDocumentFragment: () => new E("#frag") };
       var t = (k, v) => String(STR[LANG][k] === undefined ? "?" + k : STR[LANG][k]).replace(/\\{(\\w+)\\}/g, (m, n) => (v && v[n] != null ? v[n] : m));
-      ${cutFn(src, "libEl")}\n${/const libMono = [^\n]*/.exec(src)[0].replace(/^const/, "var")}\n${["libRich", "libTrialDays", "libKolTag", "libStruck", "libTrialRow"].map((n) => cutFn(src, n)).join("\n")}
+      ${["libEl", "libByRate", "libFxRate", "libFxPlan", "libFxUnder", "libBbFx"].map((n) => cutFn(src, n)).join("\n")}\n${/const libMono = [^\n]*/.exec(src)[0].replace(/^const/, "var")}\n${["libRich", "libTrialDays", "libKolTag", "libStruck", "libTrialRow"].map((n) => cutFn(src, n)).join("\n")}
       var out = libTrialRow(Q);`, K); return K.out; };
   const flat = (x) => (x && x.kids ? x.kids.flatMap((k) => (k && k.tag === "#frag" ? flat(k) : [k])) : []);
   const kol = run("zh", { trialDays: 30, trialWas: 14, boost: true }), [seen, tag, sr] = flat(kol);
@@ -135,7 +138,7 @@ ok("④ 結果:形狀不對整筆 null;failed 的中文句被丟、代號留著;
   && J(M.libBindResultOut({ bind_purchase: { status: "failed", strategy_id: 7, reason: "卡片被拒", reason_code: "card_declined", amount_twd: 0, order_no: "TCC_1_x_S7" } })) === '{"status":"failed","strategy_id":7,"amount_twd":null,"reason":null,"reason_code":"card_declined","trial_until":null,"trial_reason_code":null}');
 ok("④ /purchase 的回應多留 amount_twd / reason / reason_code", J(M.libPurchaseBody({ error: "already purchased", amount_twd: 1500.0, reason: "already_purchased" })).includes('"amount_twd":1500,"reason":"already_purchased","reason_code":null'));
 ok("④ IPC:綁卡即購買只收自家頁面;記號拿到這支終態才清,並作廢帳號、清單與餘額快取(付完自動安裝要扣後的餘額);框 ② 回來也作廢餘額", /\n  handle\("library-bind-buy", \(_e, id, opts\) => libraryBindBuy\(id, opts\), \{ status: 0, body: null \}\);/.test(mainSrc)
-  && /res\.strategy_id === mark\.id && res\.status !== "pending"\) \{ libBbMarkSet\(null\); lastAcct = null; libCache = null; if \(_balance\) _balance\.reset\(\); \}/.test(cutFn(mainSrc, "libraryBindResult"))
+  && /res\.strategy_id === mark\.id && res\.status !== "pending"\) \{ libBbMarkSet\(null\); lastAcct = null; libCache = null; if \(_balance\) _balance\.reset\(\); planBannerStale\(\); \}/.test(cutFn(mainSrc, "libraryBindResult"))
   && /lastAcct = null; libCache = null;[^\n]*\n\s*if \(_balance\) _balance\.reset\(\);/.test(cutFn(mainSrc, "libraryCardCheckout")));
 
 // ── ⑥ 一步開通(spec library-free-data-one-step;0.1.50)──
@@ -217,7 +220,7 @@ ok("④ IPC:綁卡即購買只收自家頁面;記號拿到這支終態才清,並
     // 設計稽核 desktop-one-step:扣款中「付款中…」;扣款還在確認「稍後再回來看」(電腦版沒有重新整理);partNoCharge 講清楚沒扣的是策略價;恢復方案用設定頁那顆
     && STR.zh["lib.bb.paying"] === "付款中…" && STR.zh["lib.bb.unsettled"] === "扣款還在確認，不會重複扣。稍後再回來看。" && !/重新整理/.test(STR.zh["lib.bb.unsettled"])
     && STR.zh["lib.bb.partNoCharge"] === "方案已開通，策略沒買成，策略價沒有扣。" && !("lib.bb.resume" in STR.zh) && !("lib.bb.resume" in STR.en)
-    && /case "planResume": row\.appendChild\(btn\("btn-fill", t\("plan\.resumeWeb"\), \(\) => planWebGo\(\)\)\);/.test(cutFn(src, "libPaintCta"))
+    && /case "planResume": row\.appendChild\(btn\("btn-fill", t\("plan\.resumeWeb"\), \(\) => planHostGo\(\)\)\);/.test(cutFn(src, "libPaintCta"))
     && /busy\.append\(sp, t\("lib\.bb\.paying"\)\)/.test(cutFn(src, "libCardGo")) && /ok: t\("lib\.bb\.paying"\), okDisabled: true/.test(cutFn(src, "libCardGo"))
     && ["srcCard", "srcCardAny", "srcWallet", "srcMixWc", "srcMixWcAny", "srcMixCw", "srcMixCwAny"].every((k) => / uses /.test(STR.en["lib.bb." + k])));
   ok("⑥ 開不了方案的原因只記到下一次進來:libOpen 與回前景(libRefresh)都清 planBlock(扣款確認完、恢復方案後主鈕回得來)",
@@ -225,9 +228,9 @@ ok("④ IPC:綁卡即購買只收自家頁面;記號拿到這支終態才清,並
   { const si = cutFn(src, "libSignIn"), fn = cutFn(src, "libCtaFocusNow"), lg = cutFn(src, "libLoginGo");
     ok("⑥ 登入續走接線:只有訪客主鈕(帶 label)才續走;清單收尾給焦點後接一次、只一次;帳號狀態沒讀到先重拉;照 libLoginNext 分流並送 lib_login_go",
       /LIB\.loginGo = go \? id : null; LIB\.loginDirect = go && direct \? direct : null;/.test(si) && /b\.addEventListener\("click", \(\) => libSignIn\(b, !!label, direct\)\);/.test(cutFn(src, "libSignInBtn"))
-      && /LIB\.ctaFocus = null; LIB\.loginGo = null; LIB\.loginDirect = null;/.test(fn) && /if \(go\) libLoginGo\(id, direct\);/.test(fn) && fn.indexOf("if (go) libLoginGo(id, direct);") > fn.indexOf("libBag().detail !== id) return;")
+      && /LIB\.ctaFocus = null; LIB\.loginGo = null; LIB\.loginDirect = null;/.test(fn) && /if \(!go\) \{ libLoginEnd\(\); return; \}\n  LIB\.loginGoing = true;[^\n]*\n  Promise\.resolve\(libLoginGo\(id, direct\)\)\.finally\(libLoginEnd\);/.test(fn) && fn.indexOf("libLoginGo(id, direct)") > fn.indexOf("libBag().detail !== id) return;")
       && /LIB\.data\.dataAccess === null \|\| LIB\.data\.why === "unknown"\) \{ try \{ await libLoad\(true\);/.test(lg) && /next = libLoginNext\(c, libPlanMo\(\)\)/.test(lg)
-      && /trackEvent\("lib_login_go", \{ next: dir \? "pay_direct" : next \}\)/.test(lg) && /if \(next === "install"\) libSend\(s\);/.test(lg) && !/libAsk\(/.test(lg));
+      && /trackEvent\("lib_login_go", \{ next: dir \? "pay_direct" : next \}\)/.test(lg) && /if \(next === "install"\) libSend\(s, from \? \{ from \} : undefined\);/.test(lg) && /const from = LIB\.loginFrom;/.test(lg) && /LIB\.loginFrom = from \|\| null;/.test(si) && !/libAsk\(/.test(lg));
     /* 稽核 T1:登入回來的自動接續絕不自動扣款(Wei 紅線)。libLoginGo 裡每一個呼叫都要在白名單上:讀狀態的、代下載免費／已擁有的 libSend、
        出框的三支(libPlanBuy / libBindBuy 先報價再出框、libBuyBox 只准 "confirm")、開網站綁卡頁的 bindGo("bind_lib")(用戶自己在那頁輸卡,規格 §2.3 允許的那條)、埋點。
        扣款的 libPurchase / libCardGo / libBindBuyGo / libraryPurchase / libraryCardCheckout / libraryBindBuy 一個都不准出現 */
@@ -260,19 +263,21 @@ ok("④ IPC:綁卡即購買只收自家頁面;記號拿到這支終態才清,並
       setAttribute(k, v) { this[k] = v; } addEventListener(e, f) { this.on[e] = f; } contains() { return false; } querySelector() { return null; } focus() {} }
     const K = { calls: [], STR, E, O: o, LANG: o.lang || "zh" };
     vm.createContext(K);
-    vm.runInContext(src.slice(src.indexOf("/* ── 純邏輯("), src.indexOf("/* ── 純邏輯到此")).replace(/^const /gm, "var ") + `
+    vm.runInContext(fxSrc + "\n" + src.slice(src.indexOf("/* ── 純邏輯("), src.indexOf("/* ── 純邏輯到此")).replace(/^const /gm, "var ") + `
       var LIB_PLAN_BLOCKS = [], LIB_GATE_STATES = ["noData"], document = { activeElement: null, createElement: (tag) => new E(tag), createDocumentFragment: () => new E("#frag") };
       var Node = E, acct = O.acct;
       var t = (k, v) => String(STR[LANG][k] === undefined ? "?" + k : STR[LANG][k]).replace(/\\{(\\w+)\\}/g, (m, n) => (v && v[n] != null ? v[n] : m));
       var box = new E("div"), $ = (id) => (id === "lib-cta" ? box : null), pub = O.pub === undefined ? { trial: { auto_topup_min: 50, auto_topup_amount: 300 } } : O.pub;
       var LIB = { dlFail: null, buyRead: O.buyRead, bbRes: new Map(O.bb ? [[7, O.bb]] : []) }, libPlanMo = () => true, planVars = () => O.pv || { t: 14, pr: 1440 };
       var libCtx = () => O.ctx, libCtaOf = (s) => libCta(s, O.ctx), libGateBtn = () => new E("button", "btn-fill", "gate");
+      var libAgainSync = () => {};
       var libSignInBtn = (k, c, label, direct) => { const b = new E("button", "btn-fill", label); b.on.click = () => calls.push("signin:" + direct); return b; };
-      var libPlanBuy = (s, b, x) => calls.push("plan:" + J(x)), libBindBuy = (s, b, x) => calls.push("bind:" + J(x)), libBuyBox = (s, st) => calls.push("buybox:" + st), libAsk = () => calls.push("ask");
+      var libPlanBuy = (s, b, x) => calls.push("plan:" + J(x)), libBindBuy = (s, b, x) => calls.push("bind:" + J(x)), libBuyBox = (s, st) => calls.push("buybox:" + st), libAsk = () => calls.push("ask"), planHostGo = () => calls.push("host");
       var J = (x) => (x === undefined ? "-" : JSON.stringify(x));
       ${/const libFx = [^\n]*/.exec(src)[0].replace(/^const/, "var")}
       ${/const libPriceText = [^\n]*/.exec(src)[0].replace(/^const/, "var")}
-      ${cutFn(src, "libEl")}
+      ${cutFn(src, "libWalletPrice")}
+      ${["libEl", "libByRate", "libFxRate", "libFxPlan", "libFxUnder", "libBbFx"].map((n) => cutFn(src, n)).join("\n")}
       ${cutFn(src, "libTwd")}
       ${cutFn(src, "libBbText")}
       ${cutFn(src, "libTrialTerms")}
@@ -301,7 +306,7 @@ ok("④ IPC:綁卡即購買只收自家頁面;記號拿到這支終態才清,並
       paidBound: paintRun({ s: { blave_data: "none", purchased: true }, ctx: has({}), bb: { kind: "ok", bound: true } }),
       paidBoundNoPub: paintRun({ s: { blave_data: "none", purchased: true }, ctx: has({}), bb: { kind: "ok", bound: true }, pub: null }),
       paidNotBound: paintRun({ s: { blave_data: "none", purchased: true }, ctx: has({}), bb: { kind: "ok" } }),
-      Dfailed: paintRun({ ctx: plan({}), bb: { kind: "failed" } }), DtrialFailed: paintRun({ ctx: trial({}), bb: { kind: "failed" } }) };
+      Dfailed: paintRun({ ctx: plan({}), bb: { kind: "failed" } }), host: paintRun({ ctx: plan({ planBlock: "HAS_SERVER" }) }), DtrialFailed: paintRun({ ctx: trial({}), bb: { kind: "failed" } }) };
     const want = {
       D: { btn: "開通並購買 2,040 TWD", lines: ["之後每 30 天 1,440 TWD，可隨時取消。"], top: [], click: 'plan:{"direct":2040}' },
       B: { btn: "開通 每 30 天 1,440 TWD", lines: ["可隨時取消。"], top: [], click: 'plan:{"direct":1440}' },
@@ -312,11 +317,13 @@ ok("④ IPC:綁卡即購買只收自家頁面;記號拿到這支終態才清,並
       Cen: { btn: "Buy & Use · 20 USD", lines: [], top: [], click: "bind:-" },
       guestC: { btn: "登入並購買 600 TWD", lines: [], top: [], click: "signin:600" },
       // 換算幣(en)訪客 C 不帶 direct:登入後照舊出框(同網頁、同已登入那條)
-      guestCen: { btn: "Sign In & Buy · 600 TWD", lines: [], top: [], click: "signin:undefined" },
+      guestCen: { btn: "Sign In & Buy · 20 USD", lines: [], top: [], click: "signin:undefined" },
       paidBound: { btn: "安裝並回測", lines: [], top: ["低於 50 TWD 時從卡自動儲值 300 TWD。"], click: "ask" },
       paidBoundNoPub: { btn: "安裝並回測", lines: [], top: [], click: "ask" }, paidNotBound: { btn: "安裝並回測", lines: [], top: [], click: "ask" },
       // 刷卡失敗:只出結果句(同網頁),續扣那一行收起來
       Dfailed: { btn: "開通並購買 2,040 TWD", lines: [], top: [], click: 'plan:{"direct":2040}', errs: 1 },
+      // 名下有主機(報價 409 HAS_SERVER):〔到網站恢復方案〕走 planHostGo(雲端主機頁),不走 planWebGo(usage 對沒卡的人是綁卡頁)
+      host: { btn: "到網站恢復方案", lines: ["你名下已有主機，不用另開方案。"], top: [], click: "host" },
       DtrialFailed: { btn: "購買並使用 600 TWD", lines: [], top: [], click: 'bind:{"direct":600,"trial":{"t":14,"p":1440}}', errs: 1 } };
     const bad = Object.keys(want).filter((k) => J({ btn: r[k].btn, lines: r[k].lines, top: r[k].top }) !== J({ btn: want[k].btn, lines: want[k].lines, top: want[k].top }) || (want[k].click && r[k].click !== want[k].click)
       || (want[k].errs !== undefined && r[k].errs !== want[k].errs));

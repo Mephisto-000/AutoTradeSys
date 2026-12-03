@@ -16,12 +16,15 @@ const crypto = require("crypto");
 // 都由 runtime/local_daemon.strategy_kinds 判好寫進狀態檔,這裡只把市場換成短碼(`C.tw_index_futures` 超過 16 字)。
 // 判不出來 = unk。這張對照表是唯一的一份;api 的 STRATEGY_KINDS 逐值逐序同 STRAT_KINDS
 const STRAT_MARKETS = { crypto: "crypto", tw_index_futures: "tw_idx_fut", tw_stock_futures: "tw_stk_fut", tw_stock: "tw_stock",
-  us_stock: "us_stock", global_futures: "global_fut", mixed: "mixed" };
-const STRAT_KINDS = ["A.crypto", "A.tw_idx_fut", "A.tw_stk_fut", "A.tw_stock", "A.us_stock", "A.global_fut", "A.mixed", "A.unk",
-  "B.crypto", "B.tw_idx_fut", "B.tw_stk_fut", "B.tw_stock", "B.us_stock", "B.global_fut", "B.mixed", "B.unk",
-  "C.crypto", "C.tw_idx_fut", "C.tw_stk_fut", "C.tw_stock", "C.us_stock", "C.global_fut", "C.mixed", "C.unk",
-  "unk.crypto", "unk.tw_idx_fut", "unk.tw_stk_fut", "unk.tw_stock", "unk.us_stock", "unk.global_fut", "unk.mixed", "unk.unk"];
+  us_stock: "us_stock", forex: "forex", global_futures: "global_fut", mixed: "mixed" };
+const STRAT_KINDS = ["A.crypto", "A.tw_idx_fut", "A.tw_stk_fut", "A.tw_stock", "A.us_stock", "A.forex", "A.global_fut", "A.mixed", "A.unk",
+  "B.crypto", "B.tw_idx_fut", "B.tw_stk_fut", "B.tw_stock", "B.us_stock", "B.forex", "B.global_fut", "B.mixed", "B.unk",
+  "C.crypto", "C.tw_idx_fut", "C.tw_stk_fut", "C.tw_stock", "C.us_stock", "C.forex", "C.global_fut", "C.mixed", "C.unk",
+  "unk.crypto", "unk.tw_idx_fut", "unk.tw_stk_fut", "unk.tw_stock", "unk.us_stock", "unk.forex", "unk.global_fut", "unk.mixed", "unk.unk"];
 
+const PBN_PROPS = { kind: ["charge_failed", "first_grace", "stop_cancel", "await_act", "delete_soon", "renew_due", "trial_ending", "terminated", "plan_ended"],
+  stage: ["ended", "grace", "final", "stopped", "7d", "3d", "1d", "d1", "d4", "d7", "d11", "other"], level: ["P1", "P2"],
+  action: ["update_card", "pay_due_usdt", "pay_next_usdt", "resume", "activate", "view_plan"] };   // 方案狀態橫幅三個事件共用(見 EVENTS 的 pbn_*)
 const EVENTS = {
   app_first_open: null,
   app_open: null,            // 每次啟動送一則;api 以「每安裝每 UTC 日」去重(留存、版本觸及率靠它)
@@ -82,10 +85,14 @@ const EVENTS = {
   acct_card_alt_click: { card: ["pre_free", "turn_free"] },
   free_low_shown: null,
   ai_credit_line: { kind: ["low_trial", "low_period", "used_up", "topped"] },
-  plan_box: { from: ["data", "free", "low", "side", "welcome", "set", "cloud", "unlaunched", "retry", "model", "lib"] },
-  plan_box_res: { step: ["trial_page", "pay_page", "paid_card", "paid_wallet", "repriced", "src_changed", "charge_fail", "busy", "net", "rate", "active"] },
-  plan_bind_res: { step: ["trial_ok", "plan_ok", "failed", "wallet", "trial_wallet", "refund", "unsettled", "dropped", "expired"] },
-  addon_res: { step: ["ok_full", "ok_prorated", "ok_free", "ok_convert", "bind_page", "repriced", "src_changed", "capped", "cap_down", "paid_no_srv", "charge_fail", "wallet_short", "net"] },
+  // plan_box 的 acct = 預檢卡／402 卡的〔綁卡〕(app.js acctAction 走 p3Route)
+  plan_box: { from: ["data", "free", "low", "side", "welcome", "set", "cloud", "unlaunched", "retry", "model", "lib", "acct", "banner"] },
+  // cycle = 這張單的週期(spec desktop-trial-annual §4;api 收在 EXTRA_PROPS、只進去重鍵);plan_cycle_toggle = 方案框或加購框切月繳／年繳,值真的變了才送,
+  // box = 哪個框(spec desktop-addon-annual-0166 §4;0.1.65 不帶 = agent);addon_res 的 cycle = 加購框送出的週期
+  plan_box_res: { step: ["trial_page", "pay_page", "paid_card", "paid_wallet", "repriced", "src_changed", "charge_fail", "busy", "net", "rate", "active"], cycle: ["monthly", "annual"] },
+  plan_bind_res: { step: ["trial_ok", "plan_ok", "failed", "wallet", "trial_wallet", "refund", "unsettled", "dropped", "expired"], cycle: ["monthly", "annual"] },
+  plan_cycle_toggle: { cycle: ["monthly", "annual"], box: ["agent", "addon"] },
+  addon_res: { step: ["ok_full", "ok_prorated", "ok_free", "ok_convert", "bind_page", "repriced", "src_changed", "capped", "cap_down", "paid_no_srv", "charge_fail", "wallet_short", "net"], cycle: ["monthly", "annual"] },
   addon_pick: { tier: ["linux_starter", "linux_premium", "linux_max", "windows_starter", "windows_premium", "windows_max"] },
   auto_resume: { r: ["sent", "skip_new", "skip_state"] },
   // 0.1.59 海外(spec overseas-english-content §4;api desktop_telemetry 同一份、要先上):lib_mkt = 策略庫切到哪個市場分頁、lib_use_mkt = 從策略庫
@@ -105,6 +112,13 @@ const EVENTS = {
   // user 按停止、fault 故障、done 照流程收場);auto_iter_rounds = 改邏輯的輪數分桶。一格 prop 放不下兩維,拆兩個事件。不送績效數字
   auto_iter_done: { r: ["basic.good", "basic.cap", "basic.time", "basic.steps", "basic.credit", "basic.user", "basic.fault", "basic.done", "full.good", "full.cap", "full.time", "full.steps", "full.credit", "full.user", "full.fault", "full.done"] },
   auto_iter_rounds: { n: ["0", "1", "2_3", "4_6", "7_10"] },
+  // 0.1.66 回測資料來源(spec agent-no-synthetic-klines §6;主行程收 runtime 的 bt_flagged chunk 後送,api 白名單同一份、要先上):
+  // no_source = 回測沒有一筆成功且非空的公開 lib fetch;nomatch = 交易價有值不在這次抓到的同商品 lib 價格裡。只記不擋,不帶策略與標的
+  bt_flagged: { why: ["no_source", "nomatch"] },
+  /* 方案狀態橫幅(renderer/planbanner.js;設計 plan-notice-inapp-2026-12-01,api desktop_telemetry 同順序接在 bt_flagged 後、要先上):畫出來、按了鈕、按了關閉。
+     同網頁 GA4 plan_banner_view／_click／_dismiss(名字放不進 16 字);kind 是 prop 那一格,三個值縮寫(first_period_grace、stopped_cancelled、
+     awaiting_activation 超過 16 字),stage／level／action 在 api 是 EXTRA_PROPS(只進去重鍵)。不帶金額、時刻、期別 */
+  pbn_shown: PBN_PROPS, pbn_click: PBN_PROPS, pbn_close: PBN_PROPS,
   // 0.1.15 偵測失敗(renderer 送,只在連結畫面偵測完時):本機那個 CLI 為什麼不能用。值由主行程 detectWhy 判,語意見 canon 登記表
   detect_fail: { why: ["claude_none", "claude_timeout", "claude_nonzero", "claude_badjson", "codex_none", "codex_shim", "codex_timeout", "codex_nonzero"] },
   // 本機策略的三步(0.1.18;主行程送,strategySteps):新建、第一次有回測、第一次配了錢(同雲端的 deployed;按下啟動下單另有 trade_started)。
@@ -139,6 +153,16 @@ const EVENTS = {
     "pkg_net", "pkg_nowheel", "pkg_resolve", "pkg_hash", "pkg_disk", "pkg_perm", "pkg_other", "pkg_timeout"] },
   // turn_fail_why = turn_failed 記 other 的那一輪另送細項(renderer/app.js turnFailWhy)。timeout／network 只在 errTail 認得出時才有
   turn_fail_why: { why: ["no_reply", "exit_nonzero", "err_chunk", "err_card", "timeout", "network"] },
+  // 回合失敗卡(renderer/app.js kfShow;spec desktop-turn-failed-2026-11-29 §7;api 先上,值逐序同 api)。
+  // fault_shown 的 k = 卡.來源:up 模型服務沒回應、ns 沒跑起來、part 中途斷了、max 步驟超限、net 連不上;chunk／text 引擎原文／exit 非 0 結束／none
+  fault_shown: { k: ["up.chunk", "up.text", "ns.chunk", "ns.text", "ns.exit", "ns.none", "part.chunk", "part.text", "part.exit", "part.none", "max.chunk", "net.text", "net.exit"] },
+  // fault_act = 按了卡上的鈕或展開「錯誤訊息」;fault_again = 這張卡所在的那一輪是從失敗卡的〔再送一次〕送出的;fault_recover = 出過卡的那條分頁下一輪正常結束
+  fault_act: { on: ["up_resend", "ns_resend", "net_resend", "check", "narrow", "details"] },
+  fault_again: { kind: ["up", "ns", "part", "max", "net"] },
+  fault_recover: { kind: ["up", "ns", "part", "max", "net"] },
+  // 首開 A/B 分到哪一組(renderer/market.js abFirstLoad;mainmarket.js abPick 對半分那段才送;api 先上)。每安裝一次,當分母;
+  // 第一個回覆、做出策略照舊看 first_reply_done／strat_created,用 install_id 接這一列分組
+  ab_first_reply: { g: ["a", "b"] },
   // 用了哪個功能:名字是白名單(canon .claude/docs/product-telemetry.md 的登記表;api 端 desktop_telemetry.EVENTS 同一份),
   // api 每安裝每 name 每 UTC 日去重——回答「誰、哪天、用過哪些功能」,不做逐點擊計數。library_* 的送出點在 renderer/library.js(libTrack),
   // reports_* 在 renderer/reports.js、strategy_new 在 renderer/newstrategy.js(都經 libTrack)。
@@ -433,19 +457,40 @@ const EVENTS = {
     "top_home",
     // 0.1.62 啟動框開框時補齊因為部位未知停用(renderer/trade.js trAskStart;spec 0162 a-start-catch §6 的 start_pos_wait why:lag|err,
     // feature_used 沒有 prop 拆兩個名字;api 白名單要先上):lag = 送單後等交易所回報部位(永豐 SnapshotLag)、err = 讀帳失敗。重畫不送
-    "start_pos_lag", "start_pos_err"] },
+    "start_pos_lag", "start_pos_err",
+    // 0.1.65 比較框的導讀(renderer/versions.js vgPaint;spec version-guide-2026-11-26 題 8,api 白名單要先上):shown = 開框或換版後畫出導讀、
+    // expand = 展開任一項的程式碼(「另有 N 處」那列預設展開,不算)、full = 按〔看全部程式碼〕(〔回到導讀〕不算)
+    "vguide_shown", "vguide_expand", "vguide_full",
+    // Mac 更新卡在唯讀位置(renderer/app.js;api 白名單要先上):按關於列〔移到應用程式…〕、按更新圓鈕、更新圓鈕因為這個當天第一次畫出。
+    // 回合在跑時兩顆都是鎖,點了講原因,不算;這一態的圓鈕不記 upd_pill_shown／upd_go_pill
+    "upd_move_link", "upd_move_pill", "upd_move_shown",
+    // 0.1.67 登入這一段(spec desktop-activation-2026-11-30 W3、W4;api 白名單要先上;接在 0.1.66 的 upd_move_shown 後):cn_shown = 連結畫面畫出來(cn_try／login_click 的分母,
+    // 本機狀態看 detect_fail 與 connect_done)、login_cn_again／login_lib_again = 連結畫面(含主要市場第二步)、策略詳情等待中重開授權頁成功
+    "cn_shown", "login_cn_again", "login_lib_again",
+    // 0.1.68 保證金不夠的槓桿提示(renderer/trade.js;spec leverage-hint-2026-12-02 §8;api 白名單要先上):部位頁合計列底下那一段、
+    // 配置頁那一句真的進到視窗,每安裝每天一次。網頁 GA4 叫 trade_lev_hint_pos_shown／trade_lev_hint_cfg_shown(這裡 name 上限 16 字)
+    "lev_pos_shown", "lev_cfg_shown",
+    // 0.1.69 接資料批 1(spec agent-data-sources-2026-12-03 §13;api 白名單要先上,順序同 api):side_menu_data = 左下選單「資料」真的開了資料頁(同 side_menu_rpt);
+    // ud_add_manual = 新增手動更新存成功、ud_fill_ok = 補歷史寫進去(含照樣補)、ud_fill_forced = 照樣補進去成功、ud_fill_reject = 重算的摘要判定拒收(這三個主行程送);
+    // ud_chat_write = 回合結束時找到這一輪寫入的列、畫出結果卡;ud_stale_go = 舊資料句旁的〔看資料〕。不帶資料名、數值或日期
+    "side_menu_data", "ud_add_manual", "ud_fill_ok", "ud_fill_forced", "ud_fill_reject", "ud_chat_write", "ud_stale_go"] },
+  // 0.1.69 舊資料句真的進到視窗(策略頁 rpt、自動下單頁 trade;renderer 送,每安裝每值每 UTC 日一則;api 先上)。曝光事件獨立,不放 feature_used
+  ud_stale_shown: { at: ["rpt", "trade"] },
+  // 0.1.69 agent 改這台電腦的側欄資料夾(spec agent-strat-folders-2026-12-03 §6;主行程 stratagent.js 送,api 白名單先上):寫成、資料夾滿了、
+  // 歸類滿了、用戶同時動了資料夾而拒收。雲端分頁不送(api 那筆 strat_groups_agent via=desktop 已涵蓋)。不帶資料夾名、策略名
+  sfolder_agent: { r: ["ok", "folders_full", "map_full", "conflict"] },
 };
 // `claude auth status` 的 authMethod 原值 → cli_auth 的 how(隨包 CLI 2.1.281 的 auth status 只會給這六個)。唯一的一份:
 // 主行程 detectAgents 算好放進 out.claude.how,畫面與主行程都讀那一欄。null／缺 = none,表外 = other
 const CLI_AUTH_HOW = { "claude.ai": "claude_ai", api_key: "api_key", api_key_helper: "api_key_helper", oauth_token: "oauth_token", third_party: "third_party", none: "none" };
 const cliAuthHow = (m) => (m == null ? "none" : typeof m === "string" && Object.prototype.hasOwnProperty.call(CLI_AUTH_HOW, m) ? CLI_AUTH_HOW[m] : "other");
-const ONCE = ["app_first_open", "first_backtest_done", "first_reply_done"];   // 每個安裝只送一次:自己記,不靠 api 去重
+const ONCE = ["app_first_open", "first_backtest_done", "first_reply_done", "ab_first_reply"];   // 每個安裝只送一次:自己記,不靠 api 去重
 // 每安裝每屬性值每 UTC 日只送一次(契約 §「外殼端同日同 name 也不重送」):送過的記在狀態檔、換日整組清掉。
 // 放主行程而不是畫面:被攻破的 renderer 對 track-feature 灌合法名字也只會出門 20 次,搶不到 api 那顆全域熔斷
 const DAILY = ["feature_used", "acct_card_shown", "acct_card_click", "acct_card_back", "turn_failed", "connect_failed",
   "plan_start_res", "update_failed", "lib_blocked", "heartbeat", "engine_setup", "engine_opt_fail", "lib_pick", "idea_sent", "detect_fail",
   "device_type", "reply_notif", "auth_fail", "cli_auth", "key_verify", "lib_sort", "lib_bindbuy", "lib_bindplan", "lib_cardplan", "lib_login_go",
-  "data_card_shown", "app_quit", "app_crash", "engine_fail", "turn_fail_why", "lib_buy_result", "mkt_q", "mkt_set", "acct_card_alt", "acct_card_alt_click", "free_low_shown", "ai_credit_line", "plan_box", "plan_box_res", "plan_bind_res", "addon_res", "addon_pick", "auto_resume", "auto_iter_done", "auto_iter_rounds", "answer_shown", "answer_sent", "answer_missed", "answer_undo", "lib_mkt", "lib_use_mkt", "wd_mkt"];
+  "data_card_shown", "app_quit", "app_crash", "engine_fail", "turn_fail_why", "lib_buy_result", "mkt_q", "mkt_set", "acct_card_alt", "acct_card_alt_click", "free_low_shown", "ai_credit_line", "plan_box", "plan_box_res", "plan_bind_res", "addon_res", "addon_pick", "auto_resume", "auto_iter_done", "auto_iter_rounds", "bt_flagged", "answer_shown", "answer_sent", "answer_missed", "answer_undo", "lib_mkt", "lib_use_mkt", "wd_mkt", "plan_cycle_toggle", "fault_shown", "fault_act", "fault_again", "fault_recover", "pbn_shown", "pbn_click", "pbn_close", "ud_stale_shown", "sfolder_agent"];
 // 每日一則、不分屬性值:心跳一天只要一列(live 記當天第一次送出那一刻的),下單中途開關不多送
 const DAILY_ONE = ["heartbeat"];
 const HEARTBEAT_MS = 10 * 60 * 1000;   // 啟動後 10 分鐘起每 10 分鐘看一次;當天送過就不出門(啟動當天另有 app_open)
@@ -460,10 +505,13 @@ const STRAT_RETRY_MAX = 5, STRAT_RETRY_BASE_MS = 60 * 1000;
 const STRAT_BATCH_MAX = 10;
 // sid:同一支策略三步共用、只代表「這台安裝上的同一支」。api 的 SID_ON／_SID_RE 同一份(tests 比對)
 const SID_ON = ["strat_created", "strat_backtested", "strat_deployed"];
+/* update_failed 的 loc／err(Mac 更新卡在唯讀位置的根因;值的意思在 updater.js appLocation／updateErrKind)。api 收在 EXTRA_PROPS,值同一份(tests 比對)。
+   選填:整組都對才帶,一個不對整組不帶、事件照送。不進每日去重鍵:一天同一個 stage 仍只送第一則,列數口徑跟以前一樣 */
+const EXTRA = { update_failed: { loc: ["apps", "volume", "translocated", "other_writable", "other_ro", "na"], err: ["readonly", "signature", "permission", "other", "none"] } };
 const SID_RE = /^[0-9a-f]{16}$/;
 const SID_KEY_RE = /^[0-9a-f]{64}$/;
 // 畫面(track-event)只准送這幾個;里程碑(app_first_open、login_done…)與主行程自己判的(plan_start_res、update_failed)不收
-const FROM_RENDERER = ["acct_card_shown", "acct_card_click", "acct_card_back", "turn_failed", "connect_failed", "first_reply_done", "lib_blocked", "lib_pick", "idea_sent", "detect_fail", "auth_fail", "cli_auth", "key_verify", "lib_sort", "lib_bindbuy", "lib_bindplan", "lib_cardplan", "lib_login_go", "data_card_shown", "turn_fail_why", "lib_buy_result", "mkt_q", "mkt_set", "acct_card_alt", "acct_card_alt_click", "free_low_shown", "ai_credit_line", "plan_box", "plan_box_res", "plan_bind_res", "addon_res", "addon_pick", "auto_resume", "answer_shown", "answer_sent", "answer_missed", "answer_undo", "lib_mkt", "lib_use_mkt", "wd_mkt"];
+const FROM_RENDERER = ["acct_card_shown", "acct_card_click", "acct_card_back", "turn_failed", "connect_failed", "first_reply_done", "lib_blocked", "lib_pick", "idea_sent", "detect_fail", "auth_fail", "cli_auth", "key_verify", "lib_sort", "lib_bindbuy", "lib_bindplan", "lib_cardplan", "lib_login_go", "data_card_shown", "turn_fail_why", "lib_buy_result", "mkt_q", "mkt_set", "acct_card_alt", "acct_card_alt_click", "free_low_shown", "ai_credit_line", "plan_box", "plan_box_res", "plan_bind_res", "addon_res", "addon_pick", "auto_resume", "answer_shown", "answer_sent", "answer_missed", "answer_undo", "lib_mkt", "lib_use_mkt", "wd_mkt", "plan_cycle_toggle", "fault_shown", "fault_act", "fault_again", "fault_recover", "ab_first_reply", "pbn_shown", "pbn_click", "pbn_close", "ud_stale_shown"];
 const DAY_RE = /^[0-9]{8}$/;
 const DEFAULT_ON = true;   // Wei 2026-09-21:預設開、照實告知、可關
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -549,6 +597,8 @@ function createTelemetry(opts) {
       if (once || daily) inflight.add(key);
       // sid 在每日 key 組好之後才加:哪天 strat_* 又進 DAILY,key 也不會變成每支一個。typeof 不能省(RegExp.test 會把陣列轉成字串)
       if (SID_ON.indexOf(event) >= 0 && props && typeof props.sid === "string" && SID_RE.test(props.sid)) b.props.sid = props.sid;
+      const ex = EXTRA[event];
+      if (ex && props && Object.keys(ex).every((k) => typeof props[k] === "string" && ex[k].indexOf(props[k]) >= 0)) for (const k of Object.keys(ex)) b.props[k] = props[k];
       // 出門前再看一次開關:排進去之後、真的送出之前被關掉的,也不送(「關掉就立刻停止傳送」是寫給用戶看的承諾)
       let resp = null;
       Promise.resolve().then(() => (s.enabled ? opts.post(opts.endpoint, b) : null)).then((r) => {
@@ -711,5 +761,5 @@ function sessionOpen(file) {
 }
 const sessionClose = (file) => sessionMark(file, true);
 
-module.exports = { createTelemetry, EVENTS, FROM_RENDERER, STRAT_KINDS, STRAT_MARKETS, statusHeaders, anyBacktest, cliAuthHow,
+module.exports = { createTelemetry, EVENTS, EXTRA, FROM_RENDERER, STRAT_KINDS, STRAT_MARKETS, statusHeaders, anyBacktest, cliAuthHow,
   rendGoneKind, createCrashWatch, sessionOpen, sessionClose };

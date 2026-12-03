@@ -85,6 +85,9 @@ EXEMPT_CATEGORIES = {
 }
 # (file, function, the open's path argument, category, why) — one row per read point
 EXEMPT = [
+    ('lib/userdata.py', '_read_text', 'p', 'helper', "the open read_retry wraps (userdata/<id>/rows.jsonl)"),
+    ('lib/userdata.py', '_read_bytes', 'full', 'failclosed',
+     "an app-written file or the agent's map under tmp/inbound/, read once into memory (hashed and parsed from the same bytes); a failed read refuses the check and it is run again"),
     ('runtime/ws_update.py', '_read_json', 'path', 'helper',
      "the `python -I` update child's plain read (atomic_file is not on its path); the listener side goes through atomic_file.load_json"),
     ('runtime/ws_update.py', 'read_version', 'os.path.join(workspace, "VERSION")', 'code', 'workspace VERSION, written last by the update itself'),
@@ -100,6 +103,10 @@ EXEMPT = [
      'helper', "the retry helper's own open, or the half-updated-workspace fallback"),
     ('lib/allocator.py', 'uses_window', 'path', 'code', 'allocator module source'),
     ('lib/tw_clock.py', 'load_json', 'path',
+     'helper', "the half-updated-workspace fallback (lib/winreplace.py without load_json)"),
+    ('lib/order_stockcoin.py', 'load_json', 'path',
+     'helper', "the half-updated-workspace fallback (lib/winreplace.py without load_json)"),
+    ('lib/order_bitunix.py', 'load_json', 'path',
      'helper', "the half-updated-workspace fallback (lib/winreplace.py without load_json)"),
     ('lib/capital_vault.py', '_read_text', 'path',
      'helper', "the retry helper's own open, or the half-updated-workspace fallback"),
@@ -390,6 +397,8 @@ EXEMPT = [
      'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/command_listener.py', '_restart_reconciler', 'os.path.join(WORKSPACE, ".env")',
      'env', '.env read by its only replacer, or a loud failure'),
+    ('runtime/command_listener.py', '_stale_backtest_refusal', 'os.path.join(WORKSPACE, "strategies", name, "strategy.py")',
+     'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/command_listener.py', '_strategy_cadence', 'os.path.join(WORKSPACE, "strategies", name, "strategy.py")',
      'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/command_listener.py', '_strategy_market_of', 'path', 'code', 'strategy source'),
@@ -525,6 +534,7 @@ EXEMPT = [
     ('runtime/skill_sync.py', 'main', 'os.path.join(SKILL_DIR, "SKILL.md")',
      'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/strategy_reporter.py', '_extract', 'path', 'code', 'strategy source'),
+    ('lib/strat_folders.py', '_extract', 'path', 'code', 'strategy source (copy of the runtime scan above)'),
     ('runtime/strategy_reporter.py', '_preferences', 'PREFERENCES_PATH',
      'setting', 'preferences.md text, a miss = none this push'),
     ('runtime/strategy_reporter.py', '_read_source_id', 'path',

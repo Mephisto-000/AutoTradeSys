@@ -1,0 +1,95 @@
+/* 資料頁(接資料批 1;renderer/userdata.js)。設計 output/designer/data-sources-batch1-2026-12-03/design-additions.md、
+   mockup touchance-desktop-2026-12-03/mockup-batch1.html。版型照報告頁:h5＋右側描邊鈕＋只有表頭一條線的清單,列高 44;
+   分組只靠 .pf-sec 小標加 32 的間距,不畫分隔線。顏色與動效一律用 token。 */
+.ud { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.ud[hidden] { display: none; }
+.ud > * { flex-shrink: 0; }   /* 捲動的是 .ud 本身:子層不准被壓扁(壓扁了內容被裁掉、整頁捲不動) */
+.ud-head { padding: var(--space-24) var(--space-24) var(--space-16); max-width: 808px; }   /* 格線與動作槽照 trade.css .main-head */
+.ud-dhead { padding-top: 0; }
+.ud-head .sub { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); margin-top: var(--space-4); font-size: 12px; color: var(--ink-2); }
+.ud-head .note { grid-column: 1 / -1; margin: var(--space-4) 0 0; font-size: 12px; line-height: 1.6; color: var(--ink); }
+.ud-rhead { flex: none; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-16) var(--space-24) var(--space-12); max-width: 808px; }
+.ud-rhead .r { margin-left: auto; display: flex; gap: var(--space-8); }
+.ud-body { padding: 0 var(--space-24) var(--space-24); max-width: 808px; }
+.ud-body > p { margin: 0; font-size: 13px; color: var(--ink-2); }
+.ud-say { margin: var(--space-8) 0 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); display: flex; align-items: center; gap: var(--space-8); }
+.ud-say.ink { color: var(--ink); }
+.ud-wrap { overflow-x: auto; padding: 0 var(--space-12); margin: 0 calc(-1 * var(--space-12)); }   /* 留出文字鈕 44 的點擊區,不然最窄中欄會多出幾 px 的橫捲 */
+
+/* 清單:只有表頭一條線、列高 44、可點的列 hover 填 --surface-muted */
+.ud-tbl td { height: 44px; padding-top: 0; padding-bottom: 0; border-bottom: none; }
+.ud-tbl th { border-bottom-color: var(--border-hairline); }
+.ud-tbl td:first-child { color: var(--ink); font-weight: 500; white-space: normal; }
+.ud-tbl td.mono { font-size: 12px; }
+.ud-tbl td.u { color: var(--ink-3); }
+.ud-tbl td.end { text-align: right; }
+.ud-dtbl td:nth-last-child(2) { white-space: normal; }   /* 「什麼時候知道」的標記可以換行:最窄中欄時「改」不被擠出捲動區 */
+.ud-dtbl .nw { white-space: nowrap; }
+.ud-tip { cursor: help; text-decoration: underline dotted var(--color-greyLightMedium); text-underline-offset: 3px; }   /* 同 .rp-status.has-tip */
+[data-theme="dark"] .ud-tip { text-decoration-color: var(--ink-3); }
+/* 清單列:名稱格的按鈕用 ::after 撐滿整列(同報告清單的按鈕列;稽核 M6) */
+.ud-tbl tr.ud-row { position: relative; }
+.ud-go { padding: 0; font: inherit; font-weight: 500; color: inherit; text-align: left; cursor: pointer; }
+.ud-go::after { content: ""; position: absolute; inset: 0; }
+.ud-go:focus-visible { outline: none; }
+.ud-go:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-xs); }
+.ud-tbl tr.ud-row:hover td { background: var(--surface-muted); }
+.ud-tbl .ud-builtin td:first-child { font-weight: 500; }
+.ud-tbl input.f-input { height: 32px; width: 100%; min-width: 0; }
+/* 詳情表固定欄寬(稽核 M1;欄寬寫在 colgroup):數值輸入格 84,欄距 12 */
+.ud-dtbl { table-layout: fixed; }
+.ud-dtbl td, .ud-dtbl th { overflow: hidden; }
+.ud-dtbl td.end { overflow: visible; padding-left: var(--space-4); }   /* 「改」／「加一筆」跟前一欄之間留 4(設計複審 N2;欄寬不加) */
+.ud-dtbl input[inputmode].f-input { width: 84px; }
+.ud-dtbl input[type="date"].f-input { font-size: 12px; padding: 0 var(--space-6); }   /* 同表格裡的 12px mono:「2026/12/02」加日曆圖示放進 136 的欄 */
+.ud-dtbl input[inputmode].f-input { font-size: 12px; }   /* 數值格跟表格裡的數字同字級(設計複審 P2-a) */
+.ud-tbl tr.ud-pubrow[hidden] { display: none; }
+.ud-editacts { display: inline-flex; align-items: center; gap: var(--space-16); }
+
+/* 狀態:正常 = 綠點;過期 = 空心墨圈＋墨字,不紅 */
+.ud-st { display: inline-flex; align-items: center; gap: var(--space-6); font-size: 12px; color: var(--ink-2); }
+.ud-st i { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--color-green); }
+.ud-st.old { color: var(--ink); }
+.ud-st.old i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+.ud-more { margin-top: var(--space-8); }
+.ud-body > .acts { margin-top: var(--space-24); }   /* 刪除鈕跟上面「用它的策略」那一行拉開 */
+.ud-log { margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
+.ud-log { font-size: 12px; }
+.ud-log li { padding: var(--space-2) 0; }
+.ud-log .at { color: var(--ink-3); margin-right: var(--space-12); }   /* 修改時間拆開,跟後面那句不黏在一起 */
+.ud-err { margin: var(--space-4) 0 0; font-size: 12px; color: var(--color-redText); }
+.ud-err:empty { display: none; }
+
+/* 過期警示句(策略頁首、自動下單頁首):.tr-ro-note 的字級,字色升到 --ink(同退路句升一階),不紅、不加圖示 */
+.tr-ro-note.ud-stale { color: var(--ink); }
+.tr-ro-note.ud-stale .btn-quiet { margin-left: var(--space-8); }
+.rp-head .ud-stale { margin-top: var(--space-6); }
+
+/* 框:480 寬;上一步是標題列左側的圖示鈕;沒有主鈕的步驟不畫腳 */
+.ud-modal { width: min(480px, 92vw); }
+.ud-modal .modal-head.has-back { justify-content: flex-start; }
+.ud-modal .ud-back { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-left: calc(-1 * var(--space-8)); border-radius: var(--radius-xs); color: var(--ink-2); }
+.ud-modal .ud-back:hover { background: var(--surface-muted); color: var(--ink); }
+.ud-mbody { overflow-y: auto; }
+.ud-f2 { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: var(--space-12); }
+.ud-grid { display: grid; gap: var(--space-8); margin-top: var(--space-16); align-items: center; }
+.ud-grid .h { font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.ud-grid .h input { width: 100%; height: 26px; border: 1px dashed var(--border-frame); border-radius: var(--radius-micro); background: transparent; padding: 0 var(--space-6); font: inherit; color: inherit; }   /* 欄名是可以改的小格子(mockup) */
+.ud-grid .h input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.ud-modal .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin-top: var(--space-12); }
+.ud-pubwrap[hidden] { display: none; }
+.ud-pub { margin-top: var(--space-16); }
+.ud-drop { display: flex; flex-direction: column; align-items: center; gap: var(--space-8); padding: var(--space-32) var(--space-16); border: 1px dashed var(--ink-3); border-radius: var(--radius-md); color: var(--ink-2); text-align: center; }
+.ud-drop.over { background: var(--surface-muted); }
+.ud-drop small { font-size: 12px; color: var(--ink-3); }
+.ud-file { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-12); font-size: 13px; color: var(--ink-2); }
+.ud-file .f { color: var(--ink); word-break: break-all; }
+.ud-kv { margin: var(--space-12) 0 0; display: flex; flex-direction: column; gap: var(--space-6); font-size: 13px; }
+.ud-kv > div { display: flex; gap: var(--space-12); }
+.ud-kv dt { flex: 0 0 96px; color: var(--ink-3); }
+.ud-kv dd { margin: 0; flex: 1; min-width: 0; color: var(--ink); }
+.ud-diff { margin-top: var(--space-8); }
+.ud-diff td { height: 32px; }
+.ud-modal .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }   /* 框在 .app 外面,吃不到 .app .mono */
+.ud-modal .btn-fill[aria-disabled="true"] { background: var(--surface-muted); color: var(--ink-3); border: 1px solid var(--color-greyMedium); cursor: not-allowed; }   /* 同 .btn-fill:disabled;用 aria-disabled 讓焦點停得上去、title 唸得到原因 */

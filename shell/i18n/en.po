@@ -74,6 +74,30 @@ msgstr "You can change this in Settings."
 msgid "cn.mkt.skip"
 msgstr "Skip"
 
+# 首開 A/B 的 B2(renderer/market.js AB_COPY;設計 abtest-desktop-first-reply-2026-11-30):第二步換這三句
+msgid "abfr.q"
+msgstr "Which Market Do You Want to Start With?"
+
+# 尾註:講按下去會發生什麼(選了就替用戶送出一句、用到他的 AI 額度或訂閱)
+msgid "abfr.foot"
+msgstr "Pick one and the agent will suggest three places to start, using your connected AI."
+
+msgid "abfr.type"
+msgstr "Type My Own Idea"
+
+# B2 選了市場、進工作頁時替用戶送出的第一句(讀者是模型;同 intro.msg 只多了市場)
+msgid "abfr.msg.crypto"
+msgstr "I want to trade crypto and don't have a strategy idea yet. Where should I start? Keep it short and end with three next steps I can pick."
+
+msgid "abfr.msg.twstock"
+msgstr "I want to trade Taiwan stocks and don't have a strategy idea yet. Where should I start? Keep it short and end with three next steps I can pick."
+
+msgid "abfr.msg.txf"
+msgstr "I want to trade TAIEX futures and don't have a strategy idea yet. Where should I start? Keep it short and end with three next steps I can pick."
+
+msgid "abfr.msg.usstock"
+msgstr "I want to trade US stocks and don't have a strategy idea yet. Where should I start? Keep it short and end with three next steps I can pick."
+
 msgid "st.signedIn"
 msgstr "Signed in"
 
@@ -86,8 +110,11 @@ msgstr "Waiting for the browser…"
 msgid "oauth.cancel"
 msgstr "Cancel"
 
+msgid "oauth.again"
+msgstr "Reopen Authorization Page"
+
 msgid "oauth.opened"
-msgstr "The authorization page is open in your browser. You'll come back here automatically."
+msgstr "Authorization page opened in your browser"
 
 msgid "oauth.failed"
 msgstr "Authorization failed."
@@ -393,9 +420,6 @@ msgstr "Wait for this reply to finish before sending."
 msgid "turn.engineFailed"
 msgstr "Engine setup failed: {msg}"
 
-msgid "turn.exit"
-msgstr "Engine exited with code {code}"
-
 msgid "AGENT_BIN_MISSING"
 msgstr "The Codex engine isn’t downloaded yet. Open Connect and press Connect"
 
@@ -405,17 +429,20 @@ msgstr "Not sent: the Codex engine is still downloading. Send again when it’s 
 msgid "AGENT_BIN_BROKEN"
 msgstr "The Codex engine won’t start. Open Connect and press Try Again"
 
-msgid "turn.error"
-msgstr "Something went wrong: {msg}"
-
 msgid "fault.authInvalid"
 msgstr "This computer’s Blave sign-in is no longer valid, so this turn didn’t run."
+
+msgid "fault.authInvalidPart"
+msgstr "This computer’s Blave sign-in is no longer valid, so this turn didn’t finish."
 
 msgid "fault.authBtn"
 msgstr "Sign In to Blave Again"
 
 msgid "fault.noCredit"
 msgstr "Your Blave balance is empty, so this turn didn’t run."
+
+msgid "fault.noCreditPart"
+msgstr "Your Blave balance is empty, so this turn didn’t finish."
 
 msgid "fault.noCreditBtn"
 msgstr "Add Credit"
@@ -553,7 +580,7 @@ msgid "mp.bill"
 msgstr "Pay per use, charged to your Blave balance"
 
 msgid "mp.billBal"
-msgstr "Balance {n} TWD"
+msgstr "Balance {n} USD"
 
 msgid "lv.low"
 msgstr "Low"
@@ -866,6 +893,10 @@ msgstr "Language"
 msgid "up.installFailed"
 msgstr "{nv} downloaded but didn’t install. Make sure Blave is in Applications, not opened from the disk image, then check again"
 
+# 在唯讀位置(磁碟映像、隔離執行)暫存失敗,這一輪不再查(updater stuck;MOVE_NEEDED)。關於列的連結換成 tm.move.go
+msgid "up.moveNeeded"
+msgstr "Version {nv} can’t be installed from this location"
+
 # Windows 沒有「應用程式」資料夾與磁碟映像那一關;裝不上多半是安裝檔被擋或被佔用
 msgid "up.installFailed.win"
 msgstr "{nv} was downloaded but couldn’t be installed. Check again; if it still fails, download the installer from blave.org and run it"
@@ -995,8 +1026,20 @@ msgstr "{name} sign-in didn’t finish."
 msgid "fault.localAuth"
 msgstr "{name} isn’t signed in, so this turn didn’t run."
 
+msgid "fault.localAuthPart"
+msgstr "{name} isn’t signed in, so this turn didn’t finish."
+
 msgid "fault.localAuthBtn"
 msgstr "Sign In to {name}"
+
+msgid "fault.local403"
+msgstr "{name} rejected the request, so this turn didn’t run."
+
+msgid "fault.local403Part"
+msgstr "{name} rejected the request, so this turn didn’t finish."
+
+msgid "fault.local403Btn"
+msgstr "Sign In to {name} Again"
 
 msgid "chat.imageZoom"
 msgstr "View larger"
@@ -1074,6 +1117,49 @@ msgstr "Send Again"
 msgid "fault.resendDone"
 msgstr "Sent Again"
 
+# 回合失敗卡(spec desktop-turn-failed-2026-11-29):.cloud = 這個畫面對著雲端主機送出的那一輪,逐字同 web workspace_fault_*;kf.msgCheck* 是送給 agent 的固定句
+msgid "kf.up"
+msgstr "The model service did not answer, so your last message never ran. Nothing on the computer changed."
+
+msgid "kf.up.cloud"
+msgstr "The model service did not answer, so your last message never ran. Nothing on the server changed."
+
+msgid "kf.ns"
+msgstr "This turn never started, so your last message did not run. Nothing on the computer changed."
+
+msgid "kf.ns.cloud"
+msgstr "This turn never started, so your last message did not run. Nothing on the server changed."
+
+msgid "kf.part"
+msgstr "This turn broke off midway, so your request may be only partly done. The steps above ran before it stopped."
+
+msgid "kf.partBare"
+msgstr "This turn broke off midway, so your request may be only partly done."
+
+msgid "kf.max"
+msgstr "This turn hit the step limit and stopped partway. The steps above took effect — ask again in a smaller step."
+
+msgid "kf.net"
+msgstr "Couldn't reach the model service, so this turn didn't run. Check your connection, then send again."
+
+msgid "kf.check"
+msgstr "Check what ran"
+
+msgid "kf.narrow"
+msgstr "Narrow it down"
+
+msgid "kf.checkDone"
+msgstr "Sent, waiting"
+
+msgid "kf.msgCheck"
+msgstr "Check the computer's current state and report only what you can confirm."
+
+msgid "kf.msgCheck.cloud"
+msgstr "Check the server's current state and report only what you can confirm."
+
+msgid "kf.cloudGated"
+msgstr "The cloud machine can't take messages right now, so this wasn't sent."
+
 msgid "fault.authOk"
 msgstr "Blave is signed in again."
 
@@ -1130,6 +1216,9 @@ msgstr "Credit is in. You can send again."
 msgid "fault.needCard"
 msgstr "Blave AI needs a card on file or a top-up, so this turn didn’t run."
 
+msgid "fault.needCardPart"
+msgstr "Blave AI needs a card on file or a top-up, so this turn didn’t finish."
+
 msgid "acct.freeUpNoNum"
 msgstr "Your AI credit is used up."
 
@@ -1145,9 +1234,6 @@ msgstr "Account & plan"
 msgid "plan.st.running"
 msgstr "Active · machine running"
 
-msgid "plan.st.stopped"
-msgstr "Stopped · balance under {m} TWD"
-
 msgid "plan.st.stoppedNoAmt"
 msgstr "Stopped · balance too low"
 
@@ -1156,9 +1242,6 @@ msgstr "Blave balance"
 
 msgid "plan.balNa"
 msgstr "Balance unavailable right now"
-
-msgid "plan.month"
-msgstr "{p} TWD / month"
 
 msgid "plan.trialFree"
 msgstr "No machine fee until {d}. After that, the price above applies."
@@ -1186,30 +1269,6 @@ msgstr "Turn off on the web"
 
 msgid "plan.manageStopped"
 msgstr "Manage on the Web"
-
-msgid "cf.title"
-msgstr "Start the Blave Agent Cloud Plan?"
-
-msgid "cf.body1"
-msgstr "This opens a cloud machine for this account, usually in about a minute. Blave data is available as soon as you start."
-
-msgid "cf.body2"
-msgstr "Once it’s up, {h} TWD comes out of your balance every hour ({p} TWD a month, 30 days)."
-
-msgid "cf.body2Trial"
-msgstr "No machine fee until {d}. After that, {h} TWD comes out of your balance every hour."
-
-msgid "cf.body3"
-msgstr "It bills even when idle or stopped. To stop the charges, delete the machine on the web."
-
-msgid "cf.ok"
-msgstr "Start"
-
-msgid "plan.err.credit"
-msgstr "Not started: the balance is too low."
-
-msgid "plan.err.nocard"
-msgstr "Not started: this account has no card on file."
 
 msgid "plan.err.relogin"
 msgstr "Sign in again before starting the plan. Your chats and strategies aren’t affected."
@@ -1259,12 +1318,6 @@ msgstr "Stopped"
 
 msgid "data.ready"
 msgstr "Blave data is now available."
-
-msgid "data.readyBilled"
-msgstr "Your balance covers it now. If you send again, the hour that uses data costs one server & data fee of {r} TWD."
-
-msgid "data.readyBilledNoNum"
-msgstr "Your balance covers it now. If you send again, the hour that uses data costs one server & data fee."
 
 msgid "data.noBalance"
 msgstr "Using Blave data this hour costs a server & data fee of {r} TWD, and your balance can’t cover it."
@@ -1324,14 +1377,8 @@ msgstr "Plus AI credit. When a strategy has to run around the clock, the cloud m
 msgid "pv.d.noTrial"
 msgstr "This account has no first-card trial. Add a card and top up to get data, billed per clock hour of use, with no machine needed."
 
-msgid "pv.d.noTrial.old"
-msgstr "The Blave Agent Cloud Plan, {p} TWD a month. This account has no first-card trial: add a card, then start the plan here to get data."
-
 msgid "pv.d.trial"
 msgstr "Until {d}, data is free. After that it’s billed per clock hour of use, once per hour, with no plan to start."
-
-msgid "pv.d.trial.old"
-msgstr "Until {d}, there’s no need to start the plan. After that, data comes with the Blave Agent Cloud Plan: {p} TWD a month."
 
 msgid "pv.d.plan"
 msgstr "The Blave Agent Cloud Plan, {p} TWD a month. Strategies run on schedule and place orders on this machine. The desktop app works without it, just without Blave data."
@@ -1372,26 +1419,14 @@ msgstr "A stopped machine still bills {h} TWD an hour. At a balance of 0 the mac
 msgid "pv.d.noPrice"
 msgstr "Your AI setup stays as it is. After the trial, data is billed per clock hour of use."
 
-msgid "pv.d.noPrice.old"
-msgstr "Your AI setup stays as it is. After the trial, data comes with the Blave Agent Cloud Plan, if you start it."
-
 msgid "pv.d.unknown"
 msgstr "This may be a network problem. Checking again costs nothing."
 
 msgid "pv.f.out"
 msgstr "After {t} days, data is billed per clock hour of use, once per hour."
 
-msgid "pv.f.out.old"
-msgstr "After {t} days, data comes with the cloud plan ({p} TWD a month), if you start it."
-
 msgid "pv.f.offer"
 msgstr "A {v} TWD card check goes to your balance, and auto top-up turns on. After {t} days, data is billed per clock hour of use, once per hour."
-
-msgid "pv.f.offer.old"
-msgstr "A {v} TWD card check goes to your balance, and auto top-up turns on. After {t} days, data comes with the cloud plan ({p} TWD a month), if you start it."
-
-msgid "pv.f.noTrial"
-msgstr "Adding the card tops up at least {b} TWD, all of it added to your balance, and turns on auto top-up."
 
 msgid "pv.f.trial"
 msgstr "When a strategy has to run around the clock, you can start now: no machine fee until {d}, then billed while the machine exists. Only deleting it ends the charges."
@@ -1414,9 +1449,6 @@ msgstr "Signing in costs nothing."
 
 msgid "pv.w.noTrial"
 msgstr "Once the card is added, data works. No plan to start."
-
-msgid "pv.w.noTrial.old"
-msgstr "Next: come back and start the plan."
 
 msgid "pv.w.waiting"
 msgstr "Your browser is open. Press Allow there."
@@ -1456,9 +1488,6 @@ msgstr "This computer can’t reach Blave data yet. It comes with the Blave Agen
 
 msgid "pv.e.sub"
 msgstr "After that, data is billed per clock hour of use."
-
-msgid "pv.e.sub.old"
-msgstr "After that, data comes with the Blave Agent Cloud Plan at {p} TWD a month."
 
 msgid "pv.e.unknown"
 msgstr "This computer can’t reach Blave data yet. The account status couldn’t be checked. Check again under Settings › Account & plan."
@@ -1530,6 +1559,10 @@ msgstr "Signed out. This computer no longer gets Blave data."
 
 msgid "cx.lead"
 msgstr "Only in this computer’s workspace (~/Blave/workspace/.env). Blave does not upload them. The agent and your strategy code can read them; that is how they place orders and read your account for you."
+
+# 雲端主機的 lib 還沒開閘(Bitget／Bitunix,api config_supports_<id> 不是 true):連接框選了那家就講這句＋〔更新雲端主機〕(同網頁 workspace_cx_bitget_update)
+msgid "cx.venueUpdate"
+msgstr "Update your server first to use {venue}."
 
 # 連接框選 StockCoin 時說明區多一句(其他家不出;同網頁 workspace_cx_note_stockcoin)
 msgid "cx.note.stockcoin"
@@ -1789,6 +1822,9 @@ msgstr "{sym} didn’t fill: Gate.io’s book was too far from the mark price, s
 
 msgid "tr.err.margin"
 msgstr "{sym} order not placed: not enough available margin or balance on the account. Lower the amount, add funds, or raise this contract's leverage on the exchange."
+
+msgid "tr.err.marginLev"
+msgstr "{sym} order not placed: not enough margin. Lower the amount, add funds, or raise this contract's leverage on {venue}. Each contract has a cap."
 
 msgid "tr.err.paperCash"
 msgstr "{sym} order not placed: the paper account doesn't have enough cash to buy it. Lower the strategy amount."
@@ -2232,6 +2268,9 @@ msgstr "Futures"
 
 msgid "tr.mkt.noAuto"
 msgstr "No auto-trading"
+
+msgid "tr.mkt.btOnly"
+msgstr "Backtest only"
 
 msgid "tr.amountAria"
 msgstr "Amount ({ccy})"
@@ -3107,6 +3146,34 @@ msgstr "Blave is already in your Applications folder. Please open that copy inst
 msgid "tm.move.authApps"
 msgstr "Drag Blave into your Applications folder to receive updates."
 
+# 同上那種只有「知道了」的提示框(main.js askMoveToApps;updater.js movePlan)。pauseFirst(＋pauseFirstBody)= 按了「移到應用程式」時這台電腦在下單;waitEngine = 引擎還在裝
+msgid "tm.move.pauseFirst"
+msgstr "The new version can’t be installed from this location"
+
+msgid "tm.move.pauseFirstBody"
+msgstr "First pause trading on this computer, then choose Move to Applications in Settings → General."
+
+msgid "tm.move.closingBody"
+msgstr "This computer is closing positions. When it finishes, choose Move to Applications in Settings → General."
+
+# 回測、成交測試、更新績效、組合最佳化、版本還原重跑共用
+msgid "tm.move.jobBody"
+msgstr "A backtest or fill test is running on this computer. When it finishes, choose Move to Applications in Settings → General."
+
+msgid "tm.move.fail"
+msgstr "Blave couldn’t be moved. Drag it into your Applications folder yourself."
+
+# 說在平倉但常駐程式沒心跳(main.js moveClosing unsure)
+msgid "tm.move.closingUnsureBody"
+msgstr "This computer may still be closing positions, so check Auto Trading first. Try again in a few minutes, and reopen Blave if this keeps showing."
+
+# 自動那一問按了「移」、剛好有回合開始
+msgid "tm.move.turn"
+msgstr "A conversation is still replying, so Blave wasn’t moved. It will ask again next time you open it."
+
+msgid "tm.move.waitEngine"
+msgstr "This computer is still being set up. Move Blave once setup finishes."
+
 msgid "tm.evOrderErrNote"
 msgstr "The exchange rejected an order. Open Blave to see why."
 
@@ -3171,9 +3238,6 @@ msgstr "Blave market and positioning data included."
 msgid "env.open.more"
 msgstr "Other Plans and Prices"
 
-msgid "env.open.price"
-msgstr "{p} TWD / {n} days"
-
 msgid "env.open.tagTrial"
 msgstr "Trial until {d}"
 
@@ -3196,7 +3260,7 @@ msgid "env.open.included"
 msgstr "Your API plan includes data, not a machine."
 
 msgid "env.open.trial"
-msgstr "{p} TWD is charged automatically when the trial ends, unless you cancel."
+msgstr "{p} TWD{fx} is charged automatically when the trial ends, unless you cancel."
 
 msgid "env.open.trialOff"
 msgstr "Starting a machine costs nothing extra."
@@ -3208,10 +3272,16 @@ msgid "env.open.failH"
 msgstr "Payment failed"
 
 msgid "env.open.repay"
-msgstr "Blave data is paused. Retried daily; the plan ends on {gu}."
+msgstr "Blave data is paused. We retry the card only on days 1, 3 and 6 after the failure. The plan ends on {gu}."
 
 msgid "env.open.repayNoNum"
-msgstr "Blave data is paused. Payment is retried daily."
+msgstr "Blave data is paused. We retry the card only on days 1, 3 and 6 after the failure."
+
+msgid "env.open.repayNoCard"
+msgstr "Blave data is paused. We check your balance once a day and charge it when it covers a period. The plan ends on {gu}."
+
+msgid "env.open.repayNoCardNoNum"
+msgstr "Blave data is paused. We check your balance once a day and charge it when it covers a period."
 
 msgid "env.empty.unknown"
 msgstr "Couldn’t check this account."
@@ -3517,6 +3587,10 @@ msgstr "Connecting an AI, and which kind"
 msgid "priv.c.step.4"
 msgstr "First backtest, trading started (paper or real), running in the cloud"
 
+# 首開 A/B 的分組(ab_first_reply);實驗收掉時跟事件一起拿
+msgid "priv.c.step.5"
+msgstr "On first open, which version of the start flow you got"
+
 msgid "priv.c.strat.h"
 msgstr "Each strategy"
 
@@ -3594,6 +3668,12 @@ msgstr "When the app crashes or doesn’t close normally, which kind it was"
 
 msgid "priv.c.stuck.9"
 msgstr "Categories only, never the content"
+
+msgid "priv.c.stuck.10"
+msgstr "What you pressed on a failed-turn notice, and whether the next turn worked"
+
+msgid "priv.c.stuck.11"
+msgstr "When an update fails: the kind of app location and error, never the path or message"
 
 msgid "priv.c.auth.h"
 msgstr "Sign-in and keys"
@@ -4936,6 +5016,13 @@ msgstr "Restarting…"
 msgid "up.pill"
 msgstr "Restart to update"
 
+# 裝不上的位置(MOVE_NEEDED)時更新圓鈕的提示與可及名稱;下單中程式另接「…」
+msgid "up.pillMove"
+msgstr "Move to Applications to update"
+
+msgid "up.pillMoveV"
+msgstr "Move to Applications to update: {v}"
+
 msgid "up.pillV"
 msgstr "Restart to update: {v}"
 
@@ -5729,7 +5816,7 @@ msgid "lib.buyWait"
 msgstr "You can buy after the strategy being installed is done."
 
 msgid "lib.buy.topup"
-msgstr "Balance {balance} — not enough. Your card will be charged {price} before purchase."
+msgstr "Balance {balance} is short. Your card is charged {p}{fx} first."
 
 msgid "lib.buy.charge"
 msgstr "Charge & Purchase"
@@ -5756,19 +5843,19 @@ msgid "lib.bb.trialNote"
 msgstr "This one needs a plan to run. Cancel during the trial and you pay nothing."
 
 msgid "lib.bb.plain"
-msgstr "Your card is charged {p} today for this strategy."
+msgstr "Your card is charged {p}{fx} today for this strategy."
 
 msgid "lib.bb.needPlan"
-msgstr "This one needs a plan to run. The plan is {p} every 30 days."
+msgstr "This one needs a plan to run. The plan is {p}{fx} every 30 days."
 
 msgid "lib.bb.due"
-msgstr "Your plan is {p} overdue. Binding the card charges that too."
+msgstr "Your plan is {p}{fx} overdue. Binding the card charges that too."
 
 msgid "lib.bb.renew"
 msgstr "When your plan renews, this card is charged if your balance is short."
 
 msgid "lib.bb.topup"
-msgstr "Auto top-up is on once you add a card: a balance below {lo} TWD triggers a {a} TWD top-up."
+msgstr "Auto top-up turns on when you add a card. Below {lo} USD, your card adds {a} TWD{fx}."
 
 msgid "lib.bb.waiting"
 msgstr "Waiting for Payment…"
@@ -5780,13 +5867,13 @@ msgid "lib.bb.reopen"
 msgstr "Reopen Payment Page"
 
 msgid "lib.bb.gone"
-msgstr "It was delisted, so it wasn't bought. {p} went to your balance."
+msgstr "It was delisted, so it wasn't bought. {p}{fx} went to your balance."
 
 msgid "lib.bb.owned"
-msgstr "You already own it. {p} went to your balance."
+msgstr "You already own it. {p}{fx} went to your balance."
 
 msgid "lib.bb.wallet"
-msgstr "Charged {p}. It went to your balance, but the strategy wasn't bought."
+msgstr "Charged {p}{fx}. It went to your balance, but the strategy wasn't bought."
 
 msgid "lib.bb.walletNoAmt"
 msgstr "The strategy wasn't bought. The money went to your balance."
@@ -5820,19 +5907,19 @@ msgid "lib.bb.planOk"
 msgstr "Add Card & Pay {p}"
 
 msgid "lib.bb.planPart"
-msgstr "Plan started, but the strategy wasn't bought. {p} is in your balance."
+msgstr "Plan started, but the strategy wasn't bought. {p}{fx} is in your balance."
 
 msgid "lib.bb.planPartNoAmt"
 msgstr "Plan started, but the strategy wasn't bought. The money is in your balance."
 
 msgid "lib.bb.planFail"
-msgstr "The plan didn't start. {p} is in your balance."
+msgstr "The plan didn't start. {p}{fx} is in your balance."
 
 msgid "lib.bb.planFailNoAmt"
 msgstr "The plan didn't start. The money is in your balance."
 
 msgid "lib.bb.planActive"
-msgstr "Your plan was already on. {p} is in your balance."
+msgstr "Your plan was already on. {p}{fx} is in your balance."
 
 msgid "lib.bb.hasServer"
 msgstr "You already have a cloud machine, so you don't need a new plan."
@@ -5853,10 +5940,10 @@ msgid "lib.bb.loginInstall"
 msgstr "Sign In & Install"
 
 msgid "lib.bb.renewNote"
-msgstr "Then {p} every 30 days. Cancel anytime."
+msgstr "Then {p}{fx} every 30 days. Cancel anytime."
 
 msgid "lib.bb.trialRenewNote"
-msgstr "{t}-day plan trial, then {p} every 30 days. Cancel anytime."
+msgstr "{t}-day plan trial, then {p}{fx} every 30 days. Cancel anytime."
 
 msgid "lib.bb.cancelNote"
 msgstr "Cancel anytime."
@@ -5938,7 +6025,7 @@ msgstr "Card on file"
 
 # 框裡唯一一行說明;en 併「in TWD」交代幣別(en 詳情主鈕是換算的 USD)
 msgid "lib.pb.once"
-msgstr "One-time payment in TWD. No renewals."
+msgstr "One-time payment. No renewals."
 
 # 送出時 api 回 PRICE_CONFIRM_REQUIRED／SOURCE_CHANGED(沒扣):同一個框用新的金額／來源重畫,這句放框底訊息槽(同失敗、處理中那一格)
 msgid "lib.pb.changed"
@@ -5953,7 +6040,7 @@ msgid "lib.pb.doneWallet"
 msgstr "Paid {p} from your balance."
 
 msgid "lib.pb.doneCard"
-msgstr "Charged {p} to your card."
+msgstr "Charged {p}{fx} to your card."
 
 msgid "lib.fxRate"
 msgstr "30"
@@ -5961,8 +6048,12 @@ msgstr "30"
 msgid "lib.currency"
 msgstr "USD"
 
-msgid "lib.fxNote"
-msgstr "Amounts shown in USD; billed in TWD."
+# 外語面幣別(canon pricing §2.2):刷卡那一筆的換算。p3.s.fx 是合計列底下那一行,p3.fxParen 接在句中金額後面;zh 不顯示
+msgid "p3.s.fx"
+msgstr "about {x}"
+
+msgid "p3.fxParen"
+msgstr " (about {x})"
 
 msgid "lib.note.billed"
 msgstr "If the backtest uses Blave data, the data fee is charged per clock hour of use."
@@ -7525,6 +7616,30 @@ msgstr "Pick two different versions."
 msgid "ver.cmpSyncing"
 msgstr "{v} is still syncing — check back shortly."
 
+msgid "ver.gHead"
+msgstr "Changes in v{n} ({k})"
+
+msgid "ver.gHeadChain"
+msgstr "Changes from v{a} to v{b} ({k})"
+
+msgid "ver.gTip"
+msgstr "Written by the agent when it saved this version. The code is what counts."
+
+msgid "ver.gCode"
+msgstr "Code"
+
+msgid "ver.gAll"
+msgstr "Show all code"
+
+msgid "ver.gBack"
+msgstr "Back to the guide"
+
+msgid "ver.gRest"
+msgstr "Undescribed changes ({k})"
+
+msgid "ver.gLine"
+msgstr "Line {n}"
+
 msgid "ver.rsTitle"
 msgstr "Restore {v}"
 
@@ -8740,10 +8855,10 @@ msgstr "Change the trading password"
 
 # ── 方案制(.m = api 切換之後的版本;app.js pvK 依 planMo() 挑)──
 msgid "pv.d.noTrial.m"
-msgstr "This account has no first-card trial. Blave data comes with a Blave Agent plan (from {p} TWD every {pd} days)."
+msgstr "This account has no first-card trial. Blave data comes with a Blave Agent plan (from {ph} {ccy} every {pd} days)."
 
 msgid "pv.d.trial.m"
-msgstr "Data is free until {d}. When the trial ends, the first period {p} TWD is charged, then it renews every {pd} days. From your balance if it covers it all, otherwise all on your card."
+msgstr "Data is free until {d}. When the trial ends, the first period {p} TWD{fx} is charged, then it renews every {pd} days. From your balance if it covers it all, otherwise all on your card."
 
 msgid "pv.d.noPrice.m"
 msgstr "Your AI setup stays as it is. When the trial ends, the first plan period is charged automatically; cancel during the trial and nothing is charged."
@@ -8757,13 +8872,10 @@ msgstr "Your first card starts a free trial"
 
 # 「自動」不能拿掉,否則會被讀成可選訂閱;扣第一期／取消就不扣留給綁卡那一步的 pv.f.offer.m
 msgid "pv.f.out.m"
-msgstr "After the trial, billing starts automatically at {p} TWD every {pd} days."
-
-msgid "pv.f.offer.m"
-msgstr "A {v} TWD card check goes to your balance, and auto top-up turns on. The trial runs {t} days, then the first period ({p} TWD every {pd} days) is charged automatically, from your balance if it covers it all, otherwise all on this card. Cancel during the trial and nothing is charged."
+msgstr "After the trial, billing starts automatically at {p} TWD{fx} every {pd} days."
 
 msgid "pv.e.sub.m"
-msgstr "When the trial ends, the first period is charged automatically: {p} TWD every {pd} days. Cancel during the trial and nothing is charged."
+msgstr "When the trial ends, the first period is charged automatically: {p} TWD{fx} every {pd} days. Cancel during the trial and nothing is charged."
 
 msgid "pv.e.noTrial.m"
 msgstr "This computer can’t reach Blave data yet. It comes with a Blave Agent plan."
@@ -8784,7 +8896,7 @@ msgid "pv.st.noPlan"
 msgstr "No plan"
 
 msgid "pv.d.plan.m"
-msgstr "Blave data comes with a Blave Agent plan (from {p} TWD every {pd} days). Without one, this app runs on public data only."
+msgstr "Blave data comes with a Blave Agent plan (from {ph} {ccy} every {pd} days). Without one, this app runs on public data only."
 
 msgid "pv.f.plan.m"
 msgstr "Starting pays the first period now, from your balance if it covers it all, otherwise all on your card."
@@ -8799,19 +8911,22 @@ msgid "pv.h.payFail"
 msgstr "The plan payment didn’t go through, so Blave data is paused"
 
 msgid "pv.d.payFail"
-msgstr "It’s retried once a day. Update your card or pay again on the website, and data is back once it goes through."
+msgstr "We retry the card only on days 1, 3 and 6 after the failure. Update your card or pay again on the website, and data is back once it goes through."
+
+msgid "pv.d.payFailNoCard"
+msgstr "We check your balance once a day and charge it when it covers a period. Top up or pay again on the website, and data is back once it goes through."
 
 msgid "plan.repay"
 msgstr "Pay Again"
 
 msgid "pv.f.running.m"
-msgstr "{c} {x} TWD · next payment {u}"
+msgstr "{c} {x} TWD{fxx} · next payment {u}"
 
 msgid "pv.f.running.cancel"
-msgstr "Cancelled · runs until {u}, then the machine is deleted"
+msgstr "Cancelled · runs until {u}, then the machine is terminated"
 
 msgid "pv.f.running.fail"
-msgstr "Payment failed · the machine stops soon and is deleted on {gu}"
+msgstr "Payment failed · the machine stops soon and is terminated on {gu}"
 
 msgid "plan.st.stoppedPlan"
 msgstr "Stopped · plan unpaid"
@@ -8820,64 +8935,25 @@ msgid "pv.h.stopped.m"
 msgstr "Pay again and the machine comes back"
 
 msgid "pv.d.stopped.m"
-msgstr "It’s retried once a day. If it’s still unpaid by {gu}, the machine is deleted, along with the strategies and data on it."
+msgstr "It’s retried once a day. If it’s still unpaid by {gu}, the machine is terminated, along with the strategies and data on it."
 
 msgid "pv.d.stopped.mNoNum"
-msgstr "It’s retried once a day. Left unpaid, the machine is deleted, along with the strategies and data on it."
+msgstr "It’s retried once a day. Left unpaid, the machine is terminated, along with the strategies and data on it."
 
 msgid "tr.cloud.stoppedPlan"
 msgstr "The plan is unpaid; the machine stopped. Trading halted; positions sit at the exchange, unmanaged."
 
 msgid "tr.cloud.stoppedPlan2"
-msgstr "Unpaid by {gu}, the machine is deleted, with its strategies, data and keys."
+msgstr "Unpaid by {gu}, the machine is terminated, with its strategies, data and keys."
 
 msgid "tr.cloud.stoppedPlanNoNum"
 msgstr "The plan is unpaid; the machine stopped. Trading halted; positions sit at the exchange, unmanaged."
 
 msgid "tr.cloud.stoppedPlan2NoNum"
-msgstr "Left unpaid, the machine is deleted, with its strategies, data and keys."
-
-msgid "cf.m.body1"
-msgstr "The plan (Linux Basic) includes Blave data, in this app right away. It doesn’t start a cloud machine; starting a Linux Basic machine on the website later costs nothing extra."
-
-msgid "cf.m.body2"
-msgstr "The first period is paid now, from your balance if it covers it all, otherwise all on your card."
-
-msgid "cf.m.body2Trial"
-msgstr "Nothing is charged until {d}. Then the first period of the cycle you pick is paid, from your balance if it covers it all, otherwise all on your card. Cancel on the website before then and nothing is charged."
-
-msgid "cf.m.body3"
-msgstr "It renews each period. If a payment fails, Blave data pauses and it’s retried daily; after {g} days unpaid the plan ends. Cancelling keeps it to the end of the period, with no refund."
-
-msgid "cf.m.body3NoNum"
-msgstr "It renews each period. If a payment fails, Blave data pauses and it’s retried daily; left unpaid, the plan ends. Cancelling keeps it to the end of the period, with no refund."
+msgstr "Left unpaid, the machine is terminated, with its strategies, data and keys."
 
 msgid "cf.m.pick"
 msgstr "Billing cycle"
-
-msgid "cf.m.mo.d"
-msgstr "{p} TWD every {pd} days"
-
-msgid "cf.m.yr.d"
-msgstr "{y} TWD every {yd} days, you pay for {k} months"
-
-msgid "cf.m.yr.dNoNum"
-msgstr "{y} TWD a year"
-
-msgid "cf.m.ok"
-msgstr "Pay {x} TWD to Start Plan"
-
-msgid "cf.m.repriced"
-msgstr "The amount was updated. Please confirm again."
-
-msgid "plan.err.charge"
-msgstr "Not started: the card payment didn’t go through."
-
-msgid "plan.err.nocard.m"
-msgstr "Not started: the wallet can’t cover this period and there’s no card on file."
-
-msgid "plan.err.busy"
-msgstr "A payment is still being confirmed. Try again later; you won’t be charged twice."
 
 msgid "data.noPlan"
 msgstr "This account has no plan that includes Blave data. Start a Blave Agent plan (no cloud machine needed)."
@@ -8925,19 +9001,16 @@ msgid "pv.h.stopped.mOk"
 msgstr "The machine is stopped; the plan continues"
 
 msgid "pv.d.stopped.mOk"
-msgstr "Stopping doesn’t change the plan: this period is paid and it renews as usual. Starting it again or cancelling is on the web."
+msgstr "Stopping doesn’t change the plan: this period is paid and it renews as usual. Cancel on the website."
 
 msgid "tr.cloud.stoppedPlanOk"
-msgstr "The machine is stopped; positions sit at the exchange, unmanaged. The plan renews as usual; restart it on the web."
-
-msgid "plan.onWeb"
-msgstr "Open on the Web"
-
-msgid "plan.changeCard"
-msgstr "Change Card on the Web"
+msgstr "The machine is stopped; positions sit at the exchange, unmanaged. The plan renews as usual."
 
 msgid "plan.resumeWeb"
 msgstr "Resume on the Web"
+
+msgid "plan.resumeHostWeb"
+msgstr "Resume Server on the Web"
 
 msgid "plan.st.ended"
 msgstr "Stopped · plan ended"
@@ -8946,28 +9019,22 @@ msgid "pv.h.ended"
 msgstr "Resuming on the website pays a new period at once"
 
 msgid "pv.d.ended"
-msgstr "It was cancelled and won’t renew. On {gu} the machine is deleted, along with the strategies, data and keys on it."
+msgstr "It was cancelled and won’t renew. On {gu} the machine is terminated, along with the strategies, data and keys on it."
 
 msgid "pv.d.endedNoNum"
-msgstr "It was cancelled and won’t renew. Soon the machine is deleted, along with the strategies, data and keys on it."
+msgstr "It was cancelled and won’t renew. Soon the machine is terminated, along with the strategies, data and keys on it."
 
 msgid "tr.cloud.stoppedEnded"
 msgstr "The plan ended; the machine stopped. Trading halted; positions sit at the exchange, unmanaged."
 
 msgid "tr.cloud.stoppedEnded2"
-msgstr "On {gu} the machine is deleted, with its strategies, data and keys."
+msgstr "On {gu} the machine is terminated, with its strategies, data and keys."
 
 msgid "tr.cloud.stoppedEndedNoNum"
 msgstr "The plan ended; the machine stopped. Trading halted; positions sit at the exchange, unmanaged."
 
 msgid "tr.cloud.stoppedEnded2NoNum"
-msgstr "The machine will be deleted soon, with its strategies, data and keys."
-
-msgid "plan.err.web"
-msgstr "This one is done on the website: your plan is a different tier, or the machine has to be started again there."
-
-msgid "cf.m.okTrial"
-msgstr "Start Now, Pay {x} TWD on {d}"
+msgstr "The machine will be terminated soon, and its strategies, data and keys erased."
 
 # 帳號選單「帳號與方案」列尾:試用已取消的短字(spec sidebar-row-0160 §2.1);完整那句 pv.st.trialCancelled 進 title
 msgid "am.st.ends"
@@ -9003,10 +9070,8 @@ msgstr "Start a Cloud Machine on the Web"
 msgid "plan.startM"
 msgstr "Start Plan"
 
-msgid "cf.m.title"
-msgstr "Start the Blave Agent Plan?"
 msgid "pv.d.trial.mNoNum"
-msgstr "Data is free until {d}. When the trial ends, the first period {p} TWD is charged, then it renews each period. From your balance if it covers it all, otherwise all on your card."
+msgstr "Data is free until {d}. When the trial ends, the first period {p} TWD{fx} is charged, then it renews each period. From your balance if it covers it all, otherwise all on your card."
 
 msgid "pv.h.plan.m"
 msgstr "Blave data, as soon as the plan starts"
@@ -9018,13 +9083,7 @@ msgid "pv.f.running.noPayNoServer"
 msgstr "Next payment {u}: the wallet can’t cover it and there’s no card on file, so Blave data would pause"
 
 msgid "pv.f.running.failNoServer"
-msgstr "Payment failed · retried daily; the plan ends on {gu}"
-
-msgid "cf.m.mo.dNoNum"
-msgstr "{p} TWD each period"
-
-msgid "plan.startingM"
-msgstr "Starting Plan…"
+msgstr "Payment failed · card retried only on days 1, 3 and 6 after the failure, and the plan ends on {gu}"
 
 msgid "perf.btn"
 msgstr "Update Performance"
@@ -9093,13 +9152,13 @@ msgid "plan.st.stoppedTrial"
 msgstr "Stopped · trial, {n} days left"
 
 msgid "pv.f.running.trial"
-msgstr "Trial runs until {u}. The first period is charged that day: {c} {x} TWD. Cancel before then and nothing is charged."
+msgstr "Trial runs until {u}. The first period is charged that day: {c} {x} TWD{fxx}. Cancel before then and nothing is charged."
 
 msgid "pv.f.running.trialCancel"
-msgstr "Trial cancelled · runs until {u} with no charge; the machine is deleted on {gu}"
+msgstr "Trial cancelled · runs until {u} with no charge; the machine is terminated on {gu}"
 
 msgid "pv.f.running.trialCancelNoNum"
-msgstr "Trial cancelled · runs until {u} with no charge; the machine is deleted after that"
+msgstr "Trial cancelled · runs until {u} with no charge; the machine is terminated after that"
 
 msgid "pv.f.running.trialFree"
 msgstr "Trial runs until {u} · no plan fee on this account"
@@ -9108,25 +9167,25 @@ msgid "pv.f.running.free"
 msgstr "No plan fee on this account"
 
 msgid "pv.f.running.trialDue"
-msgstr "The trial has ended. The first period ({c} {x} TWD) is being charged"
+msgstr "The trial has ended. The first period, {c} {x} TWD{fxx}, is being charged."
 
 msgid "pv.f.running.due"
-msgstr "{c} {x} TWD · payment in progress"
+msgstr "{c} {x} TWD{fxx} · payment in progress"
 
 msgid "pv.h.stopped.mOkTrial"
 msgstr "The machine is stopped; your trial continues"
 
 msgid "pv.d.stopped.mOkTrial"
-msgstr "Stopping the machine doesn’t affect the trial. Start it again on the web."
+msgstr "Stopping the machine doesn’t affect the trial."
 
 msgid "pv.f.running.trialNoAuto"
 msgstr "Trial runs until {u}. Automatic payment is off, so the first period won’t be charged and the machine stops that day. To continue, start the plan on the website after that"
 
 msgid "pv.f.running.await"
-msgstr "The first period wasn’t charged automatically. Start the plan on the website to continue; otherwise the machine is deleted on {gu}"
+msgstr "The first period wasn’t charged automatically. Start the plan on the website to continue; otherwise the machine is terminated on {gu}"
 
 msgid "plan.topupShort"
-msgstr "Under {a} TWD, your card tops up {b} TWD."
+msgstr "Under {a} USD, your card tops up {b} TWD{fx}."
 
 msgid "po.nav"
 msgstr "Portfolio"
@@ -9193,7 +9252,7 @@ msgid "po.notTradedTip"
 msgstr "{venue} doesn’t trade this instrument"
 
 msgid "po.fogPick"
-msgstr "Pick strategies to set their sizes."
+msgstr "See what each instrument should hold, updated as signals change."
 
 msgid "po.fogStrat"
 msgstr "Strategy {x}"
@@ -9485,6 +9544,18 @@ msgstr "Order failed: {err}"
 
 msgid "po.orderFailedLast"
 msgstr "Last order failed: {err}"
+
+msgid "po.marginShort"
+msgstr "Not placed: not enough margin"
+
+msgid "po.marginShortLast"
+msgstr "Last attempt not placed: not enough margin"
+
+msgid "tr.lev.fact"
+msgstr "Amounts total {x}× equity. If leverage on {venue} is too low, not every order can open."
+
+msgid "tr.lev.fix"
+msgstr "Lower the amounts, add funds, or raise each contract's leverage. Each has a cap."
 
 msgid "ct.waitReport"
 msgstr "Wait for the machine to report the last save before switching contracts"
@@ -9806,8 +9877,15 @@ msgstr "“{name}”{more} is a {market} strategy, which a crypto exchange can�
 msgid "tr.usSymbol.rejected"
 msgstr "“{name}”{more} uses a US-stock signal and can’t auto-trade yet. Uncheck it in Pick Strategies, then save."
 
+msgid "tr.fxNoLive.rejected"
+msgstr "“{name}”{more} uses forex daily bars, which are backtest-only. Uncheck it in Pick Strategies, then save."
+
 msgid "tr.usVenue.rejected"
 msgstr "“{name}”{more}: this exchange doesn’t list its symbol as a stock perpetual. Connect an exchange that lists that stock perpetual, or uncheck it in Pick Strategies, then save."
+
+# runtime _stale_backtest_refusal(STALE_BACKTEST):策略檔對不上最後一次成功回測出的版本(一次只點名一支,不帶 {more});同網頁 workspace_pf_rej_stale_backtest
+msgid "tr.staleBacktest.rejected"
+msgstr "“{name}” changed after its last backtest and needs a successful rerun to auto-trade. Ask the agent to rerun it, or uncheck it in Pick Strategies, then save."
 
 # runtime _venue_symbol_refusal(VENUE_SYMBOL):綁的加密交易所沒有這支的下單標的,合約／現貨照原句分兩句。{venue} 是交易所品牌名(runtime 原句的那個),{symbol} 用 wf.listSep 接好(同網頁 workspace_pf_rej_venue_symbol／_spot)
 msgid "tr.venueSymbol.rejected"
@@ -10692,6 +10770,54 @@ msgstr "slept {d}"
 msgid "tr.ov.evWokeNoteHeld"
 msgstr "slept {d}; entries and adds wait up to 3 min"
 
+msgid "tr.ov.evProtectNotResized"
+msgstr "Stop-loss / take-profit not resized"
+
+msgid "tr.ov.evProtectRestored"
+msgstr "Stop-loss / take-profit back in place"
+
+msgid "tr.ov.evProtectRejected"
+msgstr "Triggered stop-loss / take-profit refused"
+
+msgid "tr.ov.evProtectRejectedNote"
+msgstr "The position may have no stop. Blave places it again when it can, but not past the trigger price. To close, use the exchange."
+
+msgid "tr.ov.evProtectRejectedPastNote"
+msgstr "The price is past the trigger, so Blave is not placing it again now. Close on the exchange, or ask your agent to set a new stop price."
+
+msgid "tr.ov.evProtectRejectedReplacedNote"
+msgstr "The position is still open and it was placed again for what can be closed. It may be refused again, so ask your agent to check."
+
+msgid "tr.ov.evProtectLockedFull"
+msgstr "Position fully locked, stop-loss / take-profit may not work"
+
+msgid "tr.ov.evProtectLockedFullNote"
+msgstr "It may be refused when triggered, so treat it as unprotected. It works again once the close order is cancelled. To act now, ask your agent to check that order."
+
+msgid "tr.ov.evProtectLocked"
+msgstr "Stop-loss / take-profit not covering the whole position"
+
+msgid "tr.ov.evProtectLockedNote"
+msgstr "Part of it is locked by a close order and not covered. Blave restores it once that order fills or is cancelled."
+
+msgid "tr.ov.evProtectGaveUp"
+msgstr "Stop-loss / take-profit refused repeatedly, no longer placed"
+
+msgid "tr.ov.evProtectGaveUpNote"
+msgstr "The position may have no stop, and Blave will not place it again. To close, use the exchange, or ask your agent to check why."
+
+msgid "tr.ov.evProtectPartial"
+msgstr "This one covers only part of the position by design, so Blave leaves it. To change it, ask your agent."
+
+msgid "tr.ov.evProtectFailedRetry"
+msgstr "Blave retries every round."
+
+msgid "tr.ov.evProtectFailedDown"
+msgstr "The stop is now larger than the position, so the exchange may reject it. Blave retries every round."
+
+msgid "tr.ov.evProtectFailedUp"
+msgstr "The added part has no exchange stop. Blave retries every round."
+
 msgid "tr.ov.durMin"
 msgstr "{m} min"
 
@@ -10712,6 +10838,72 @@ msgstr "Your computer slept for {d} and placed no orders meanwhile. Trading now 
 
 msgid "tm.evWokeNoteHeld"
 msgstr "Your computer slept for {d} and placed no orders meanwhile. Trading now follows the latest signals. New entries and adds wait for strategies to recompute, up to 3 minutes."
+
+msgid "tm.sideLong"
+msgstr "long"
+
+msgid "tm.sideShort"
+msgstr "short"
+
+msgid "tm.evProtectLead"
+msgstr "Your {symbol} {side} on {venue} changed size, but its stop-loss / take-profit still has the old size."
+
+msgid "tm.evProtectGapUp"
+msgstr "The added part has no exchange stop."
+
+msgid "tm.evProtectGapDown"
+msgstr "The stop is now larger than the position, so the exchange may reject it when it triggers."
+
+msgid "tm.evProtectRetry"
+msgstr "Blave retries every round and trading continues. To act now, ask your agent to check why."
+
+msgid "tm.evProtectPartial"
+msgstr "Your {symbol} {side} on {venue} changed size. One stop-loss / take-profit covers only part of it by design, so Blave leaves it."
+
+msgid "tm.evProtectPartialFix"
+msgstr "To have it follow the new size, ask your agent."
+
+msgid "tm.evProtectRestored"
+msgstr "Your {symbol} {side} on {venue} has its stop-loss / take-profit back."
+
+msgid "tm.evProtectRejected"
+msgstr "A stop-loss / take-profit on your {symbol} {side} on {venue} triggered, but the exchange refused it."
+
+msgid "tm.evProtectRejectedRetry"
+msgstr "The position may have no stop. Blave will place it again when it can, but not once the price is past the trigger."
+
+msgid "tm.evProtectRejectedPast"
+msgstr "The position may have no stop. The price is past the trigger, so Blave is not placing it again now."
+
+msgid "tm.evProtectRejectedFix"
+msgstr "To close, use {venue}, or ask your agent to set a new stop price."
+
+msgid "tm.evProtectRejectedReplaced"
+msgstr "The position is still open, and Blave placed it again for what can be closed now. The cause is unknown, so it may be refused again. Ask your agent to check."
+
+msgid "tm.evProtectLockedFull"
+msgstr "Your whole {symbol} {side} on {venue} is locked by a resting close order. Its stop-loss / take-profit may be refused when triggered, so treat it as unprotected."
+
+msgid "tm.evProtectLockedFullFix"
+msgstr "It works again once that order is cancelled. To act now, ask your agent to check that order."
+
+msgid "tm.evProtectLocked"
+msgstr "Part of your {symbol} {side} on {venue} is locked by a resting close order. Blave's stop-loss / take-profit does not cover that part."
+
+msgid "tm.evProtectLockedFix"
+msgstr "Blave restores it once that order fills or is cancelled."
+
+msgid "tm.evProtectGaveUp"
+msgstr "The stop-loss / take-profit on your {symbol} {side} on {venue} triggered several times and was refused each time."
+
+msgid "tm.evProtectGaveUpStop"
+msgstr "Blave will not place it again, so the position may have no stop."
+
+msgid "tm.evProtectGaveUpFix"
+msgstr "To close, use {venue}, or ask your agent to check why."
+
+msgid "tm.evProtectUnaligned"
+msgstr "The stop-loss / take-profit size on your {symbol} {side} on {venue} could not be aligned, so the exchange may reject it when it triggers."
 
 msgid "tm.evHaltUnconfirmedNote"
 msgstr "An order may have filled, so nothing goes out. Don't place it again yourself: tell your agent how much filled, then press Start Trading."
@@ -11526,10 +11718,13 @@ msgid "p3.a.title"
 msgstr "Blave Agent Plan"
 
 msgid "p3.a.unit"
-msgstr "TWD / {d} days"
+msgstr "{ccy} / {d} days"
 
 msgid "p3.a.unitNoNum"
-msgstr "TWD"
+msgstr "{ccy}"
+
+msgid "p3.a.unitY"
+msgstr "{ccy} / year"
 
 msgid "p3.tick.data"
 msgstr "Blave data in the desktop app"
@@ -11537,11 +11732,11 @@ msgstr "Blave data in the desktop app"
 msgid "p3.tick.ai"
 msgstr "AI credit"
 
-msgid "p3.tick.aiPeriod"
-msgstr "Included every period"
+msgid "p3.tick.aiEvery"
+msgstr "Included every {d} days"
 
-msgid "p3.tick.aiTrial"
-msgstr "Included in the trial and every period"
+msgid "p3.tick.aiTrialEvery"
+msgstr "Included in the trial and every {d} days after"
 
 msgid "p3.tick.pro"
 msgstr "Data Studio Pro"
@@ -11556,7 +11751,7 @@ msgid "p3.topup"
 msgstr "Auto top-up covers AI use beyond your credit."
 
 msgid "p3.topupTip"
-msgstr "When your balance drops below {lo} TWD, this card adds {a} TWD."
+msgstr "Below {lo} USD, this card adds {a} TWD{fx}."
 
 
 
@@ -11667,6 +11862,10 @@ msgstr "Blave Agent plan"
 msgid "p3.s.host"
 msgstr "{tier} machine"
 
+# 加購框年繳拆兩行時的主機那一行:加購不打折,照 {k} 個月收(pricing TL;DR #6)
+msgid "p3.s.hostY"
+msgstr "{tier} machine (billed for {k} months)"
+
 msgid "p3.s.hostPlan"
 msgstr "{tier} machine and plan"
 
@@ -11701,10 +11900,10 @@ msgstr "No charge today"
 
 
 msgid "p3.h.next"
-msgstr "From {at}, {p} TWD every {d} days."
+msgstr "From {at}, {p} TWD{fx} every {d} days."
 
 msgid "p3.h.nextY"
-msgstr "From {at}, {p} TWD a year."
+msgstr "From {aty}, {p} TWD{fx} a year."
 
 msgid "p3.h.trialEnd"
 msgstr "This ends your trial and starts your first period today."
@@ -11753,7 +11952,7 @@ msgid "p3.w.okPlan"
 msgstr "Your Blave Agent plan is active."
 
 msgid "p3.w.wallet"
-msgstr "{p} TWD was charged but the plan didn't start. The money is in your balance."
+msgstr "{p} TWD{fx} was charged but the plan didn't start. The money is in your balance."
 
 msgid "p3.w.refund"
 msgstr "We'll contact you about a refund."
@@ -11780,7 +11979,7 @@ msgid "p3.err.capDown"
 msgstr "Can't start a cloud machine right now. Nothing was charged. Try again shortly."
 
 msgid "p3.err.paidNoServer"
-msgstr "{p} TWD was charged but the machine didn't start. Starting it again this period is free."
+msgstr "{p} TWD{fx} was charged but the machine didn't start. Starting it again this period is free."
 
 msgid "p3.err.hasServer"
 msgstr "You already have a cloud machine."
@@ -11816,7 +12015,7 @@ msgid "p3.low"
 msgstr "AI credit is running low."
 
 msgid "p3.low.then"
-msgstr "Once it runs out, your balance pays, topped up with {a} TWD below {lo} TWD."
+msgstr "Once it runs out, your balance pays, and below {lo} USD your card adds {a} TWD{fx}."
 
 msgid "p3.low.thenNoCard"
 msgstr "Once it runs out, your balance pays."
@@ -11828,16 +12027,16 @@ msgid "p3.up.next"
 msgstr "Resets {at}."
 
 msgid "p3.topped"
-msgstr "Auto top-up added {a} TWD (card ending {l})."
+msgstr "Auto top-up added {a} TWD{fx} (card ending {l})."
 
 msgid "p3.toppedNoCard"
-msgstr "Auto top-up added {a} TWD."
+msgstr "Auto top-up added {a} TWD{fx}."
 
 msgid "p3.set.ai"
 msgstr "AI credit"
 
 msgid "p3.set.over"
-msgstr "{o} TWD over this period, paid from your balance."
+msgstr "{o} USD over this period, paid from your balance."
 
 msgid "p3.f.trial"
 msgstr "Cancel on the website during the trial and nothing is charged. Starting a cloud machine ends the trial and starts the first period that day."
@@ -11879,7 +12078,7 @@ msgid "p3.srcS.none"
 msgstr "Paid today."
 
 msgid "p3.h.nextNoNum"
-msgstr "From {at}, {p} TWD each period."
+msgstr "From {at}, {p} TWD{fx} each period."
 
 msgid "p3.s.hostRest"
 msgstr "{tier} machine, for the rest of this period"
@@ -11897,43 +12096,55 @@ msgid "pv.d.included.v3"
 msgstr "You only need a cloud machine when a strategy has to run around the clock."
 
 msgid "pv.f.offer.v3"
-msgstr "Adding a card charges {v} TWD to verify it, added to your balance. The trial lasts {t} days. Then the first period is {p} TWD, renewing every {pd} days. Cancel during the trial and nothing is charged."
+msgstr "Adding a card charges {v} TWD{fxv} to verify it, added to your balance. The trial lasts {t} days. Then the first period is {p} TWD{fx}, renewing every {pd} days. Cancel during the trial and nothing is charged."
 
 msgid "pv.f.offer.v3NoNum"
-msgstr "Adding a card charges {v} TWD to verify it, added to your balance. The trial lasts {t} days. Then the first period is {p} TWD, renewing each period. Cancel during the trial and nothing is charged."
+msgstr "Adding a card charges {v} TWD{fxv} to verify it, added to your balance. The trial lasts {t} days. Then the first period is {p} TWD{fx}, renewing each period. Cancel during the trial and nothing is charged."
 
 msgid "p3.a.trialUnit"
 msgstr "days free"
 
 msgid "p3.a.trialSub"
-msgstr "{p} TWD every {d} days from {at}. Cancel before then to pay nothing."
+msgstr "{p} TWD{fx} every {d} days from {at}. Cancel before then to pay nothing."
+
+# 方案框選年繳時的扣款句(spec desktop-trial-annual §3.3);「付 {m} 個月」只寫在切換鈕上
+msgid "p3.a.trialSubY"
+msgstr "{p} TWD{fx} a year from {at}. Cancel before then to pay nothing."
+
+# 方案框與加購框月繳｜年繳切換的年繳格小字:一年 12 期月繳對一次年繳便宜幾 %(四捨五入到整數,同網頁定價頁 save_pct);算不出或不到 5% 不畫
+msgid "p3.a.cycSave"
+msgstr "Save {pct}%"
 
 msgid "p3.a.verifyLine"
-msgstr "Today: a {v} TWD card check, added to your balance."
+msgstr "Today: a {v} TWD{fx} card check, added to your balance."
 
 msgid "p3.a.renewShort"
 msgstr "Renews automatically. Cancel anytime. No refunds."
 
 msgid "p3.a.todayCard"
-msgstr "Charged today to the card ending {l}."
+msgstr "{p} TWD{fx} is charged today to the card ending {l}."
 
 msgid "p3.a.todayWallet"
-msgstr "Paid from your balance today."
+msgstr "{p} TWD{fx} is paid from your balance today."
+
+# 外語面才出(zh 的大字就是 TWD):綁卡並付那個框,鈕上方寫實刷的那一筆
+msgid "p3.a.bindPayLine"
+msgstr "Adding your card charges {p} TWD{fx} today."
 
 msgid "p3.a.todayCardAny"
-msgstr "Charged today to your card on file."
+msgstr "{p} TWD{fx} is charged today to your card on file."
 
 msgid "p3.w.walletNoNum"
 msgstr "Your card was charged but the plan didn't start. The money is in your balance."
 
 msgid "p3.w.trialCardUsed"
-msgstr "This card was already used for a trial, so no trial started. {v} TWD is in your balance."
+msgstr "This card was already used for a trial, so no trial started. {v} TWD{fx} is in your balance."
 
 msgid "p3.w.trialCardUsedNoNum"
 msgstr "This card was already used for a trial, so no trial started. The card check is in your balance."
 
 msgid "p3.w.trialNoElig"
-msgstr "This account isn't eligible for a trial. {v} TWD is in your balance."
+msgstr "This account isn't eligible for a trial. {v} TWD{fx} is in your balance."
 
 msgid "p3.w.trialNoEligNoNum"
 msgstr "This account isn't eligible for a trial. The card check is in your balance."
@@ -11960,13 +12171,13 @@ msgid "p3.a.oncePerCard"
 msgstr "One trial per account and per card."
 
 msgid "pv.f.noTrial.v3"
-msgstr "Adding a card pays the first period, {p} TWD, then renews every {pd} days."
+msgstr "Adding a card pays the first period, {p} TWD{fx}, then renews every {pd} days."
 
 msgid "pv.f.noTrial.v3NoNum"
-msgstr "Adding a card pays the first period, {p} TWD, then renews each period."
+msgstr "Adding a card pays the first period, {p} TWD{fx}, then renews each period."
 
 msgid "priv.c.feat.10"
-msgstr "Opening the plan or machine box: where from, which size you picked and the result type"
+msgstr "Opening the plan or machine box: where from, which size or billing cycle you picked and the result type"
 
 msgid "priv.c.feat.11"
 msgstr "Auto-tuning a strategy: the credit tier, why it stopped and how many rounds, never the results"
@@ -11979,8 +12190,12 @@ msgstr "Answer buttons: how many appeared, which one you pressed or that you typ
 msgid "priv.c.feat.13"
 msgstr "Library and data list: which market tab you picked and the market of strategies you install"
 
+# 0.1.66 回測資料來源(bt_flagged):只記 no_source／nomatch,不記策略、標的與程式碼。隱私政策附錄那句由 Wei 定稿
+msgid "priv.c.feat.14"
+msgstr "Backtests: whether prices came through Blave's data functions, never the strategy or symbol"
+
 msgid "p3.f.trialConvert"
-msgstr "Starting a cloud machine ends the trial and pays the first period today: {p} TWD with {tier}."
+msgstr "Starting a cloud machine ends the trial and pays the first period today: {p} TWD{fx} with {tier}."
 
 msgid "p3.f.trialConvertNoNum"
 msgstr "Starting a cloud machine ends the trial and pays the first period that day."
@@ -12156,11 +12371,22 @@ msgstr "Your details didn’t reach your cloud machine. Press Connect Account ag
 
 # 設定 › 帳戶 永豐那一列讀帳失敗(不是登入停了、不是重試中)的那一行,取代 lib 的工程英文。下單程式沒寫快照(lib [sinopac_worker_down])用 down,其他用 readFail
 msgid "sp.acct.down"
-msgstr "SinoPac’s order engine isn’t responding. Try reopening Blave."
+msgstr "SinoPac’s order program isn’t responding. Try restarting Blave."
 
 # 同 sp.acct.down,雲端視角:重開電腦版救不了主機上的程式;卡住或 timer 沒開時不會自己好,所以不承諾自動重啟,出口是聊天請 agent 查
 msgid "sp.acct.downCloud"
-msgstr "SinoPac’s order engine on the host isn’t responding. If it stays this way, ask the agent in chat."
+msgstr "SinoPac’s order program on the cloud machine isn’t responding. If it stays this way, ask the agent in chat."
+
+# 統一、群益讀帳失敗、lib 說快照過舊或沒有(trade.js TR_TW_DOWN_RE):取代 lib 的工程英文。{name} = 券商名;雲端那句同 sp.acct.downCloud 的理由
+msgid "tr.acct.twDown"
+msgstr "The {name} order program isn’t responding. Try restarting Blave."
+
+# 本機、下單程式停掉了(trPresStopped／trCaplStopped):重開救不回來,Continue 是同一列的 cap.continue
+msgid "tr.acct.twStopped"
+msgstr "The {name} order program has stopped. Press Continue to fix it."
+
+msgid "tr.acct.twDownCloud"
+msgstr "The {name} order program on the cloud machine isn’t responding. If it stays this way, ask the agent in chat."
 
 msgid "sp.acct.readFail"
 msgstr "Couldn’t read the SinoPac account. Retrying shortly."
@@ -12308,13 +12534,13 @@ msgid "p3.set.firstL"
 msgstr "First period after trial"
 
 msgid "p3.set.firstV"
-msgstr "{d} · {p} TWD"
+msgstr "{d} · {p} TWD{fx}"
 
 msgid "p3.set.balTip"
 msgstr "Your balance pays for Blave AI and for your plan."
 
 msgid "p3.set.topupTip"
-msgstr "When your balance drops below {lo} TWD, your card on file adds {a} TWD."
+msgstr "Below {lo} USD, your card on file adds {a} TWD{fx}."
 
 msgid "p3.f.trialEnds"
 msgstr "Starting a cloud machine ends the trial."
@@ -12336,6 +12562,9 @@ msgstr "Failed out-of-sample validation."
 
 msgid "sp.usWhy"
 msgstr "Uses a US-stock signal, so it can’t auto-trade yet."
+
+msgid "sp.fxWhy"
+msgstr "Uses forex daily bars. No venue trades forex."
 
 msgid "chat.imageN"
 msgstr "Image {n}"
@@ -12376,8 +12605,8 @@ msgstr "Referral Bonus"
 msgid "p3.a.trialWasSr"
 msgstr "{t} days free, was {s} days, {tag}"
 
-msgid "p3.tick.aiTrialBoost"
-msgstr "Doubled in the trial, standard each period after"
+msgid "p3.tick.aiTrialBoostEvery"
+msgstr "Doubled in the trial, standard every {d} days after"
 
 msgid "p3.c.trialHBoost"
 msgstr "Double AI credit, plus Blave data"
@@ -12390,3 +12619,654 @@ msgstr "Plan trial, {d} days, was {s} days, {tag}"
 
 msgid "lib.bb.trialRowBoostSr"
 msgstr "Plan trial, {d} days, double AI credit, was {s} days, {tag}"
+
+
+# 方案狀態橫幅(renderer/planbanner.js;設計 plan-notice-inapp-2026-12-01 做法 A):對話欄頂一條,兩個視角共用。字與網頁 pbn_* 逐字同(msgid 對照在註解),
+# 網頁改字這裡跟著改。{d}／{x} 時刻 MM/DD HH:mm(台北)、{p} 這一期金額(TWD)、{s} 錢包差額(en 是換算後的 USD)、{fx} 外語面刷卡那一筆的換算括號(zh 沒有)。
+# 金額與幣別之間是不斷行空格(U+00A0)。對外寫「終止主機」不寫刪除;不寫「剩 N 天」;鈕上不寫金額。pbn.t.* 標題、pbn.b.* 內文句、pbn.btn.* 鈕字
+# web pbn_t_fail_stopped
+msgid "pbn.t.failStopped"
+msgstr "Payment Failed, Machine Stopped"
+
+# web pbn_t_unpaid_stopped
+msgid "pbn.t.unpaidStopped"
+msgstr "Plan Unpaid, Machine Stopped"
+
+# web pbn_t_fail
+msgid "pbn.t.fail"
+msgstr "Payment Failed"
+
+# web pbn_t_fail_data
+msgid "pbn.t.failData"
+msgstr "Payment Failed, Blave Data Paused"
+
+# web pbn_t_unpaid_data
+msgid "pbn.t.unpaidData"
+msgstr "Plan Unpaid, Blave Data Paused"
+
+# web pbn_t_first
+msgid "pbn.t.first"
+msgstr "First Payment Failed"
+
+# web pbn_t_first_stopped
+msgid "pbn.t.firstStopped"
+msgstr "First Payment Failed, Machine Stopped"
+
+# web pbn_t_await
+msgid "pbn.t.await"
+msgstr "Plan Not Started"
+
+# web pbn_t_ended
+msgid "pbn.t.ended"
+msgstr "Plan Expired"
+
+# web pbn_t_ended_stopped
+msgid "pbn.t.endedStopped"
+msgstr "Plan Expired, Machine Stopped"
+
+# web pbn_t_await_stopped
+msgid "pbn.t.awaitStopped"
+msgstr "Plan Not Started, Machine Stopped"
+
+# web pbn_t_soon
+msgid "pbn.t.soon"
+msgstr "Machine Terminates Within 24 Hours"
+
+# web pbn_t_overdue
+msgid "pbn.t.overdue"
+msgstr "Machine About to Be Terminated"
+
+# web pbn_t_renew
+msgid "pbn.t.renew"
+msgstr "Plan Due {d}, Balance Short by {s} USD"
+
+# web pbn_t_trial
+msgid "pbn.t.trial"
+msgstr "Trial Ends {d}"
+
+# web pbn_t_terminated
+msgid "pbn.t.terminated"
+msgstr "Machine Terminated {d}"
+
+# web pbn_t_plan_ended
+msgid "pbn.t.planEnded"
+msgstr "Plan Ended {d}"
+
+# web pbn_b_pos
+msgid "pbn.b.pos"
+msgstr "Positions on the exchange stay open."
+
+# web pbn_b_pos_idle
+msgid "pbn.b.posIdle"
+msgstr "The machine is stopped, and positions on the exchange stay open."
+
+# web pbn_b_pay_restart
+msgid "pbn.b.payRestart"
+msgstr "Pay {p} TWD{fx} by {d} to restart the machine, or it's terminated, erasing strategies and data."
+
+# web pbn_b_pay_or_term
+msgid "pbn.b.payOrTerm"
+msgstr "Pay {p} TWD{fx} by {d}, or the machine is terminated, erasing strategies and data."
+
+# web pbn_b_resume_restart
+msgid "pbn.b.resumeRestart"
+msgstr "Resume the plan for {p} TWD{fx} by {d}, or the machine is terminated, erasing strategies and data."
+
+# web pbn_b_activate_restart
+msgid "pbn.b.activateRestart"
+msgstr "Start the plan for {p} TWD{fx} by {d}, or the machine is terminated, erasing strategies and data."
+
+# web pbn_b_pay_keep
+msgid "pbn.b.payKeep"
+msgstr "Pay {p} TWD{fx} by {d} to keep the machine running."
+
+# web pbn_b_activate_keep
+msgid "pbn.b.activateKeep"
+msgstr "Pay the first {p} TWD{fx} by {d} to keep the machine running."
+
+# web pbn_b_then_delete
+msgid "pbn.b.thenDelete"
+msgstr "After that it stops and is terminated {x}."
+
+# web pbn_b_pay_plan
+msgid "pbn.b.payPlan"
+msgstr "Pay {p} TWD{fx} by {d}, or the plan ends."
+
+# web pbn_b_erase_from
+msgid "pbn.b.eraseFrom"
+msgstr "Strategies and data are permanently erased {d}."
+
+# web pbn_b_keep_resume
+msgid "pbn.b.keepResume"
+msgstr "Resume the plan for {p} TWD{fx} to keep them."
+
+# web pbn_b_keep_activate
+msgid "pbn.b.keepActivate"
+msgstr "Start the plan for {p} TWD{fx} to keep them."
+
+# web pbn_b_keep_pay
+msgid "pbn.b.keepPay"
+msgstr "Pay {p} TWD{fx} now to keep them."
+
+# web pbn_b_overdue
+msgid "pbn.b.overdue"
+msgstr "The {d} deadline has passed, and strategies and data can be erased at any time."
+
+# web pbn_b_renew_stop
+msgid "pbn.b.renewStop"
+msgstr "Without the next {p} TWD{fx}, the machine stops and strategies halt."
+
+# web pbn_b_renew_data
+msgid "pbn.b.renewData"
+msgstr "Without the next {p} TWD{fx}, Blave data pauses."
+
+# web pbn_b_renew_term
+msgid "pbn.b.renewTerm"
+msgstr "Unless the next {p} TWD{fx} is paid, the machine is terminated, erasing strategies and data."
+
+# web pbn_b_trial_card
+msgid "pbn.b.trialCard"
+msgstr "The card is charged {p} TWD{fx} then. Cancel earlier and nothing is charged."
+
+# web pbn_b_trial_wallet
+msgid "pbn.b.trialWallet"
+msgstr "{p} TWD{fx} comes out of the balance then. Cancel earlier and nothing is charged."
+
+# web pbn_b_trial_manual
+msgid "pbn.b.trialManual"
+msgstr "Nothing is charged automatically. Pay the first {p} TWD{fx} to continue."
+
+# web pbn_b_trial_none
+msgid "pbn.b.trialNone"
+msgstr "No card on file, and the balance can't cover the first {p} TWD{fx}. The charge will fail."
+
+# web pbn_b_terminated
+msgid "pbn.b.terminated"
+msgstr "Strategies and data were erased, and the plan has ended."
+
+# web pbn_b_plan_ended
+msgid "pbn.b.planEnded"
+msgstr "Blave data is paused."
+
+# web workspace_nb_plan_update_pay
+msgid "pbn.btn.update"
+msgstr "Update Payment Method"
+
+# web pbn_btn_pay_due
+msgid "pbn.btn.payDue"
+msgstr "Pay in USDT"
+
+# web ap_topup_usdt_btn
+msgid "pbn.btn.topupUsdt"
+msgstr "Top Up with USDT"
+
+# web ap_plan_pay_next
+msgid "pbn.btn.payNext"
+msgstr "Pay Next Period in USDT"
+
+# web bc_plan_resume
+msgid "pbn.btn.resume"
+msgstr "Resume Plan"
+
+# web pbn_btn_activate_host
+msgid "pbn.btn.activateHost"
+msgstr "Start Plan and Machine"
+
+# web bc_plan_activate_btn
+msgid "pbn.btn.activate"
+msgstr "Start Plan"
+
+# web pbn_btn_view_plan
+msgid "pbn.btn.view"
+msgstr "View Plan"
+
+# 方案狀態橫幅的 pbn_shown／pbn_click／pbn_close:只記狀態類別、門檻、級別與鈕的種類,不帶金額與時刻。隱私政策附錄那句由 Wei 定稿
+msgid "priv.c.feat.15"
+msgstr "Plan notices: whether shown, clicked or dismissed, and the status category, never amounts"
+
+# 接資料批 1(spec agent-data-sources-2026-12-03;設計 data-sources-batch1-2026-12-03):左下選單「報告」下面那一列、資料頁標題、返回鈕
+msgid "ud.nav"
+msgstr "Data"
+
+# 選單「資料」列尾的灰字(有過期的資料時;做法同「帳號與方案」列尾)
+msgid "ud.staleTail"
+msgstr "{n} stale"
+
+# 資料頁右上描邊鈕,也是新增框的標題(文案密度 #1:框標題同按下去的鈕)
+msgid "ud.add"
+msgstr "Add Data"
+
+# 資料頁清單三欄
+msgid "ud.col.name"
+msgstr "Name"
+
+msgid "ud.col.latest"
+msgstr "Latest"
+
+msgid "ud.col.status"
+msgstr "Status"
+
+# 清單上 Blave 那一列的「最新一筆」:Blave 有很多序列,不寫單一時間(設計補件 §1)
+msgid "ud.builtin"
+msgstr "Built-in"
+
+# 狀態只有兩種:正常是綠點、過期是空心墨圈加墨字,不紅
+msgid "ud.st.ok"
+msgstr "OK"
+
+msgid "ud.st.stale"
+msgstr "Stale"
+
+# 清單或詳情讀不到(userdata/ 的檔壞了、權限)
+msgid "ud.loadFail"
+msgstr "Couldn't read this data."
+
+# 詳情頁右上描邊鈕,也是補歷史框的標題
+msgid "ud.fill"
+msgstr "Fill History"
+
+# 詳情頁副標:類別＋頻率
+msgid "ud.sub.daily"
+msgstr "Manual, daily"
+
+msgid "ud.sub.weekly"
+msgstr "Manual, weekly"
+
+msgid "ud.sub.none"
+msgstr "Manual, irregular"
+
+# 過期時副標下一行:最多三個日期,{dates} 已用頓號接好
+msgid "ud.missing"
+msgstr "{dates} not filled yet."
+
+# 超過三個日期時
+msgid "ud.missingSince"
+msgstr "{n} days not filled since {start}."
+
+# 詳情表的欄
+msgid "ud.col.date"
+msgstr "Date"
+
+# 表頭掛 tooltip ud.knownTip(機制收進 tooltip,文案密度 #9)
+msgid "ud.col.known"
+msgstr "Known From"
+
+msgid "ud.knownTip"
+msgstr "Backtests use this row only on bars after this time."
+
+# 詳情表第一列輸入列右邊的鈕
+msgid "ud.addRow"
+msgstr "Add"
+
+# 每一列右邊的文字鈕;按了原地變輸入格
+msgid "ud.edit"
+msgstr "Edit"
+
+msgid "ud.save"
+msgstr "Save"
+
+msgid "ud.cancel"
+msgstr "Cancel"
+
+# 改一列時「什麼時候知道」那格的佔位
+msgid "ud.whenSaved"
+msgstr "When saved"
+
+# 「什麼時候知道」的標記,括號接在時間後面,一列最多一個(設計補件 §11)
+msgid "ud.tag.assumed"
+msgstr "backfilled"
+
+msgid "ud.tag.late"
+msgstr "filled late"
+
+msgid "ud.tag.chat"
+msgstr "from chat"
+
+msgid "ud.tag.revised"
+msgstr "changed"
+
+# 詳情表底下
+msgid "ud.more"
+msgstr "Show 30 More"
+
+# 詳情頁的區段小標
+msgid "ud.sec.log"
+msgstr "Changes"
+
+msgid "ud.sec.hist"
+msgstr "History"
+
+msgid "ud.sec.users"
+msgstr "Strategies Using It"
+
+msgid "ud.histSince"
+msgstr "Since {date}."
+
+msgid "ud.histForced"
+msgstr "{start}–{end} didn't match; you chose to fill it in anyway."
+
+# 「用它的策略」沒有時寫的值(不是空狀態)
+msgid "ud.none"
+msgstr "None"
+
+# 詳情頁最下面的描邊鈕、刪除框的主鈕
+msgid "ud.del"
+msgstr "Delete"
+
+# 新增框的欄位
+msgid "ud.f.name"
+msgstr "Name"
+
+msgid "ud.f.freq"
+msgstr "How Often"
+
+msgid "ud.freq.daily"
+msgstr "Daily"
+
+msgid "ud.freq.weekly"
+msgstr "Weekly"
+
+msgid "ud.freq.none"
+msgstr "Irregular"
+
+# 數值欄名的預設(可以改)
+msgid "ud.f.col"
+msgstr "Value"
+
+msgid "ud.f.colAria"
+msgstr "Column name"
+
+msgid "ud.f.firstAria"
+msgstr "First row"
+
+# 新增框格子下面的兩顆文字鈕
+msgid "ud.paste"
+msgstr "Paste Rows"
+
+msgid "ud.addCol"
+msgstr "Add Column"
+
+# 新增框的主鈕
+msgid "ud.saveAdd"
+msgstr "Save"
+
+# 名稱沒填時主鈕停用的 title
+msgid "ud.needName"
+msgstr "Enter a name first"
+
+# 格子下面的紅字
+msgid "ud.err.future"
+msgstr "Dates after today can't be entered."
+
+msgid "ud.err.num"
+msgstr "Enter a number."
+
+msgid "ud.err.dup"
+msgstr "That name is already taken."
+
+# 存不進去(引擎沒裝好、檔案被鎖)
+msgid "ud.err.save"
+msgstr "Couldn't save. Try again."
+
+# 發布延遲那一題(只在這次寫入有列會被套假設時出;不預選)
+msgid "ud.pub.q"
+msgstr "How long after the period ends are these usually published?"
+
+msgid "ud.pub.pick"
+msgstr "Choose"
+
+# 每個選項取區間的上限去算(寧可晚、不可早)
+msgid "ud.pub.0"
+msgstr "Same day"
+
+msgid "ud.pub.7"
+msgstr "Within 1 week"
+
+msgid "ud.pub.14"
+msgstr "Within 2 weeks"
+
+msgid "ud.pub.30"
+msgstr "Within 1 month"
+
+msgid "ud.pub.60"
+msgstr "Within 2 months"
+
+# 沒選時主鈕停用的 title
+msgid "ud.pub.why"
+msgstr "Choose when it's published first"
+
+# 補歷史第一步:拖放區
+msgid "ud.h.drop"
+msgstr "Drop a file here"
+
+msgid "ud.h.pick"
+msgstr "Choose File"
+
+msgid "ud.h.types"
+msgstr "CSV, txt or parquet, up to 5 MB"
+
+# 選檔那一步框內的紅字
+msgid "ud.h.excel"
+msgstr "Save Excel files as CSV first."
+
+msgid "ud.h.big"
+msgstr "The file is over 5 MB."
+
+# 檢查中(role=status);檢查用的那一輪開在另一條對話,不插進用戶正在用的那條
+msgid "ud.h.checking"
+msgstr "Agent is checking…"
+
+# agent 那一輪結束了卻沒寫出欄位對應
+msgid "ud.h.noMap"
+msgstr "The agent didn't finish checking. Try again."
+
+# 檔名旁那一句:外殼從重算結果讀出的間距與起訖
+msgid "ud.h.per.day"
+msgstr "One a day"
+
+msgid "ud.h.per.week"
+msgstr "One a week"
+
+msgid "ud.h.per.month"
+msgstr "One a month"
+
+msgid "ud.h.per.quarter"
+msgstr "One a quarter"
+
+msgid "ud.h.perSpan"
+msgstr "{per}, {start}–{end}"
+
+# 摘要的列名與值(全部由外殼重算,不讀 agent 給的數字)
+msgid "ud.h.addK"
+msgstr "Will add"
+
+msgid "ud.h.addV"
+msgstr "{start}–{end}, {n} rows"
+
+msgid "ud.h.cmpK"
+msgstr "Compared"
+
+msgid "ud.h.cmpOk"
+msgstr "{n} overlapping, all match"
+
+msgid "ud.h.cmpNone"
+msgstr "No overlap"
+
+msgid "ud.h.cmpDiff"
+msgstr "{n} overlapping, {m} differ"
+
+msgid "ud.h.skipK"
+msgstr "Won't add"
+
+msgid "ud.h.skipV"
+msgstr "{n} rows dated after today"
+
+# 稽核 P3:摘要固定寫出這些數字什麼時候才知道
+msgid "ud.h.knownK"
+msgstr "Known from"
+
+msgid "ud.h.known.next"
+msgstr "The day after each date"
+
+msgid "ud.h.known.period"
+msgstr "{n} days after each period ends"
+
+msgid "ud.h.known.column"
+msgstr "The file's \"{col}\" column"
+
+# 差異展開鈕
+msgid "ud.h.look"
+msgstr "Show"
+
+msgid "ud.h.fold"
+msgstr "Hide"
+
+# 差異表的欄
+msgid "ud.h.colHave"
+msgstr "Existing"
+
+msgid "ud.h.colFile"
+msgstr "File"
+
+# 對不上時那一句(不用紅字:沒有擋住動作)
+msgid "ud.h.forceNote"
+msgstr "If you fill it in anyway, those days keep their values; only missing dates come from the file."
+
+# 補歷史框的鈕
+msgid "ud.h.ok"
+msgstr "Fill In"
+
+msgid "ud.h.force"
+msgstr "Fill In Anyway"
+
+msgid "ud.h.recheck"
+msgstr "Fix and Check Again"
+
+msgid "ud.h.again"
+msgstr "Another File"
+
+msgid "ud.h.cont"
+msgstr "Continue"
+
+# 拒收的三種與其他
+msgid "ud.h.rej.unread"
+msgstr "Couldn't read this file. Try a CSV or parquet file."
+
+msgid "ud.h.rej.nodv"
+msgstr "No date and number columns found."
+
+msgid "ud.h.rej.big"
+msgstr "This file has over 500,000 rows or 50 columns. Split it first."
+
+msgid "ud.h.rej.other"
+msgstr "This file can't be filled in."
+
+# 檔案裡的日期原本都有了
+msgid "ud.h.nothing"
+msgstr "The file has no dates that are missing here."
+
+# 補完讀屏念一次(不出 toast)
+msgid "ud.h.done"
+msgstr "Added {n} rows"
+
+# 檢查用的那一輪送給 agent 的固定句(references/strategy-code.md › User data 認這句);{did} 是 ud_ 開頭的代號
+msgid "ud.msgCheck"
+msgstr "Check whether tmp/inbound/{file} can be filled into the data set \"{name}\" ({did})"
+
+# 那條對話的標題與泡泡(固定句只顯示一行摘要)
+msgid "ud.msgCheckLabel"
+msgstr "Fill history: {name}"
+
+msgid "ud.msgCheckTitle"
+msgstr "{name} · Fill History"
+
+# 刪除確認框(外框照一般確認框;主鈕中性填色)
+msgid "ud.del.q"
+msgstr "Delete \"{name}\"?"
+
+msgid "ud.del.body"
+msgstr "Its {n} rows will be deleted too. This can't be undone."
+
+# 有策略用、沒在下單:句型照抄自帶金鑰頁 src.delBody2,只把「回測與執行時」改成「回測時」
+msgid "ud.del.body2"
+msgstr "Used by: {names}. After deleting, their backtests can't get this data."
+
+# 擋下的那一種:標題寫結果,不寫問句
+msgid "ud.del.blockT"
+msgstr "\"{name}\" can't be deleted now"
+
+msgid "ud.del.blockLive"
+msgstr "{names} is trading with this data. Set its amount to 0 to delete it."
+
+# 重用 src.delCfgUnread 的後半句
+msgid "ud.del.blockUnread"
+msgstr "Couldn't read the trading settings, so it's unclear whether those strategies are trading. Try again in a moment."
+
+msgid "ud.del.toPo"
+msgstr "Go to Portfolio"
+
+msgid "ud.del.ok"
+msgstr "Got It"
+
+# 三支以上:前兩支加「等 {n} 支」
+msgid "ud.names3"
+msgstr "{a}, {b} and {n} more"
+
+# 過期警示句(策略頁首、自動下單頁首同一句;Wei 12-03 定稿)
+msgid "ud.stale"
+msgstr "{name} hasn't been filled for {n} days. Strategies still use the {date} value."
+
+# 自動下單頁兩筆以上過期時合成一句
+msgid "ud.staleMany"
+msgstr "{name} and {m} more haven't been filled. Strategies still use the old values."
+
+# 警示句後面、結果卡上的鈕
+msgid "ud.go"
+msgstr "View Data"
+
+# 對話寫入的結果卡事實列
+msgid "ud.rc.write"
+msgstr "Wrote {value} for {date}. The previous one, {pdate}, was {pvalue}."
+
+msgid "ud.rc.writeFirst"
+msgstr "Wrote {value} for {date}."
+
+# 對話補歷史的結果卡事實列
+msgid "ud.rc.fill"
+msgstr "Filled {start}–{end}, {n} rows."
+
+# 照樣補進去 = 重疊而不同的日期保留原本的值、檔案只補缺的日期(稽核 G2;設計稽核 M9 定稿,句首同鈕字「照樣補」)
+msgid "ud.rc.fillForced"
+msgstr "Filled {start}–{end} anyway, {n} rows; dates that differed kept their values."
+
+# 設定 › 隱私「用了哪些功能」第 16 行(接資料批 1 的 ud_* 與 ud_stale_shown;canon 登記表語意欄寫這個行號)
+msgid "priv.c.feat.16"
+msgstr "Data page: adding, backfill results and stale-data notices, never names or values"
+
+# 設定 › 隱私「用了哪些功能」第 17 行(agent 改這台電腦側欄資料夾的 sfolder_agent;canon 登記表語意欄寫這個行號)
+msgid "priv.c.feat.17"
+msgstr "Sidebar folders: the result type when AI sorts your strategies, never names"
+
+# 補歷史框第二步起標題列左側的圖示鈕(aria-label 與 title;設計補件「上一步」是全站框的新慣例,canon 提案 2)
+msgid "ud.back"
+msgstr "Back"
+
+# 結果卡按〔看資料〕才發現那筆資料已經刪掉
+msgid "ud.gone"
+msgstr "This data was deleted"
+
+# 修改紀錄一列的後半;修改時間另外畫成 mono、--ink-3 的 span(設計稽核 P2)
+msgid "ud.logChange"
+msgstr "{date} changed from {from} to {to}"
+
+# 加一筆存成功時讀屏念一次;焦點回到新的輸入列(設計稽核 M5)
+msgid "ud.savedSay"
+msgstr "Saved {date}"
+
+# 補歷史摘要「什麼時候知道」:有建立那天之後的日期時併進同一列(設計稽核 M9 定稿;{rule} 是三種規則句之一,{date} 是建立那天)
+msgid "ud.h.knownNow"
+msgstr "{rule}; the {n} rows after {date}: when saved"
+
+# 同上,拿不到建立日時的退路
+msgid "ud.h.knownNowAny"
+msgstr "{rule}; {n} of them: when saved"

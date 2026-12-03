@@ -67,6 +67,9 @@ const TRUSTED_SETS = [
 // Bitget 只在閘門翻開後才收(cloudcmd.BITGET_VERIFIED_MODES);解除綁定一直拿得掉
 const BITGET_SET = { BITGET_API_KEY: ANY_KEY, BITGET_SECRET_KEY: ANY_KEY, BITGET_PASSPHRASE: PASSPHRASE };
 if (require("./cloudcmd").BITGET_VERIFIED_MODES.length) TRUSTED_SETS.push(BITGET_SET);
+// Bitunix 同上(cloudcmd.BITUNIX_VERIFIED_MODES)
+const BITUNIX_SET = { BITUNIX_API_KEY: ANY_KEY, BITUNIX_SECRET_KEY: ANY_KEY };
+if (require("./cloudcmd").BITUNIX_VERIFIED_MODES.length) TRUSTED_SETS.push(BITUNIX_SET);
 const TRUSTED_CRED_KEYS = Object.assign({}, ...TRUSTED_SETS);
 // 統一的五行由 president_local 的 cert 步寫(runtime local_bind_gate);解除綁定是安全方向,renderer 可以拿掉
 // = runtime president_connect._bound_env 寫的六行(稽核 S4:少一行解綁後會留 PRESIDENT_TEST_URL)
@@ -76,7 +79,7 @@ const CAPITAL_ENV = ["CAPITAL_API_KEY", "CAPITAL_PASSWORD"];
 // 永豐:上游的五行(runtime sinopac_service.bound_env 寫的哨兵與憑證路徑;機器端用小寫名,只有 sinopac_local 的 bind 寫得進去)
 // 加 AutoTradeSys fork 終端機工具 manager/sinopac_setup.py 另外寫的實盤開關、綁定時間;解除綁定一起拿掉(trEnvNames 同一份)
 const SINOPAC_ENV = ["SINOPAC_API_KEY", "SINOPAC_SECRET_KEY", "SINOPAC_CA_PASSWD", "SINOPAC_PERSON_ID", "SINOPAC_CA_PATH", "SINOPAC_LIVE", "SINOPAC_BOUND_TS"];
-const REMOVABLE = new Set([...Object.keys(CRED_KEYS), ...Object.keys(TRUSTED_CRED_KEYS), ...Object.keys(BITGET_SET), ...PRESIDENT_ENV, ...CAPITAL_ENV, ...SINOPAC_ENV]);
+const REMOVABLE = new Set([...Object.keys(CRED_KEYS), ...Object.keys(TRUSTED_CRED_KEYS), ...Object.keys(BITGET_SET), ...Object.keys(BITUNIX_SET), ...PRESIDENT_ENV, ...CAPITAL_ENV, ...SINOPAC_ENV]);
 const sameKeys = (o, set) => { const a = Object.keys(o), b = Object.keys(set); return a.length === b.length && a.every((k) => Object.prototype.hasOwnProperty.call(set, k)); };
 const NAME_RE = /^[A-Za-z0-9_\-.]{1,128}$/;
 const CONTRACT_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/, CONTRACT_ROOTS = ["TXF", "MXF", "TMF"];
@@ -312,21 +315,25 @@ function createDaemonHost({ python, script, base, workspace, env, extraEnv = {},
     try { fs.mkdirSync(inDir, { recursive: true }); id = writeCommand(cmd, args, live); }
     catch (e) { return { ok: false, error: e.message === "TOO_LARGE" ? "TOO_LARGE" : "WRITE_FAILED" }; }
     if (!live) return { ok: true, result: { queued: true } };
+    const closes = cmd === "close_all" || cmd === "close_then_unbind";
+    if (closes) closeSent.set(id, Date.now());
     const until = Date.now() + timeoutMs;
     while (Date.now() < until) {
       const a = readAck(id);
       if (a && a.ok && cmd === "credentials_remove") { eqAppend({ ts: Math.floor(Date.now() / 1000), reset: true }); eqLast = null; }
       // 平倉後解除:機器平完才自己刪金鑰——曲線的 reset 與時間軸的「解除」等回報裡那一家真的不見了才記(status())
       if (a && a.ok && cmd === "close_then_unbind") unbindVenues(args.env).forEach((id) => ubWaiting.add(id));
+      if (a && closes) closeAcked(id, a);
       if (a && a.ok && (cmd === "credentials" || cmd === "retest_accounts")) setTimeout(eqTick, 12000);   // 連上後第一筆:等帳戶讀取器讀完
       if (a && a.ok) uiEvent(cmd, cmd === "close_all" ? { closing: closeAllStarted(a.result) } : cmd === "halt" && by === "phone" ? { by } : undefined);
       if (a) return a.ok ? { ok: true, result: a.result } : { ok: false, error: String(a.error || "FAILED") };
-      if (!child) return { ok: false, error: withdraw(id) ? "DAEMON_DOWN" : "UNKNOWN_RESULT" };
+      if (!child) { const w = withdraw(id); if (closes) closeAcked(id, w ? { ok: false } : null); return { ok: false, error: w ? "DAEMON_DOWN" : "UNKNOWN_RESULT" }; }
       await new Promise((r) => setTimeout(r, 150));
     }
     // 指令檔還在 in/ 的話 120 秒內仍會被執行——逾時就是逾時,不能讓它在用戶以為「沒送到」之後才生效(稽核 S2)
-    if (withdraw(id)) return { ok: false, error: "TIMEOUT" };
+    if (withdraw(id)) { if (closes) closeAcked(id, { ok: false }); return { ok: false, error: "TIMEOUT" }; }
     const late = readAck(id);
+    if (closes) closeAcked(id, late);
     if (late) return late.ok ? { ok: true, result: late.result } : { ok: false, error: String(late.error || "FAILED") };
     return { ok: false, error: "UNKNOWN_RESULT" };   // daemon 已經收走、還沒回:可能已執行,畫面不能說「沒送到」
   }
@@ -344,6 +351,11 @@ function createDaemonHost({ python, script, base, workspace, env, extraEnv = {},
       uiEvent("credentials_remove");
     }
   }
+  /* 平倉指令:送出(或 ack 說在平)後 CLOSE_SENT_MS 內,狀態檔可能還沒有 flattening。一道一筆:後一道被拒不能清掉前一道。
+     a = ack;null = 已被 daemon 收走、結果不明,當成可能在平 */
+  const closeSent = new Map();
+  function closeAcked(id, a) { if (!a || (a.ok && CLOSING_RE.test(String(a.result || "")))) closeSent.set(id, Date.now()); else closeSent.delete(id); }
+  function closingNow() { for (const [id, at] of closeSent) if (Date.now() - at >= CLOSE_SENT_MS) closeSent.delete(id); return closeSent.size > 0; }
   function status() {
     let report = null;
     try { report = JSON.parse(fs.readFileSync(statusFile, "utf8")); } catch (_) { /* 還沒寫出來 */ }
@@ -354,7 +366,7 @@ function createDaemonHost({ python, script, base, workspace, env, extraEnv = {},
     // 在等鎖(nextAt = 下一次嘗試的時間)或重試剛起、還沒撐過 settle(nextAt:null)。重試用完 → null,畫面回到 lastExit.code === 3 的失敗狀態
     const lockRetry = lockTimer ? { attempt: lockTries, max: lockRetryMs.length, nextAt: lockNextAt }
       : (lockTries > 0 && child && Date.now() - startedAt < lockSettleMs ? { attempt: lockTries, max: lockRetryMs.length, nextAt: null } : null);
-    return { running: !!child, alive, stopping, lockRetry, lastExit: lastExit && { code: lastExit.code, at: lastExit.at, error: lastExit.error || null }, restarts, report };
+    return { running: !!child, alive, stopping, lockRetry, lastExit: lastExit && { code: lastExit.code, at: lastExit.at, error: lastExit.error || null }, restarts, report, closing: closingNow() };
   }
 
   /* ── 權益歷史 ─────────────────────────────────────────────
@@ -489,5 +501,6 @@ function unbindVenues(names) {
   });
   return [...out];
 }
-function closeAllStarted(result) { return /^close_all=(?:restart_stopped:)?(?:started|already_running)$/.test(String(result || "")); }
+const CLOSING_RE = /^close_(?:all|then_unbind)=(?:restart_stopped:)?(?:started|already_running)$/, CLOSE_SENT_MS = 30000;
+function closeAllStarted(result) { return /^close_all=/.test(String(result || "")) && CLOSING_RE.test(String(result)); }
 module.exports = { createDaemonHost, UI_COMMANDS, CMD_TIMEOUT_MS, MAIN_ONLY_COMMANDS, PRESIDENT_ENV, CAPITAL_ENV, SINOPAC_ENV, argsOk, closeAllStarted };

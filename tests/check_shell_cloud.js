@@ -112,23 +112,24 @@ const body = (o = {}) => ({ machine: { state: "running", os_type: "linux", publi
   t("main.js:雲端狀態只推給自家頁面的視窗", /isOurPageUrl\(w\.webContents\.getURL\(\)\)\) w\.webContents\.send\("cloud-state"/.test(mainSrc));
   t("main.js:不在啟動時就開始輪詢(懶啟動)", !/^\s*cloudHost\(\)\.start\(\);/m.test(mainSrc));
   // 列舉:app_secret 讀出來的地方就這幾個(多一個就要有人看過它交給了誰)
-  // loadAppSecret( 八處 = 定義、blaveCreds()、planStart、策略庫購買 libraryPurchase、綁卡即購買 libraryBindBuy / libraryBindResult、
+  // loadAppSecret( 七處 = 定義、blaveCreds()、策略庫購買 libraryPurchase、綁卡即購買 libraryBindBuy / libraryBindResult、
   //   0.1.50 一步開通 libraryCheckoutQuote / libraryCardCheckout(都只打 /oauth/desktop/marketplace/*,tests/check_shell_library_bindbuy.js)
   // loadSecret: loadAppSecret 一處 = rotator() 交給 tokenrotate.js,只拿去打 /oauth/desktop/rotate(tests/check_shell_token_rotate.js)
   // blaveCreds 只交給六個 getCreds:cloudHost / cloudCmd(tests/check_shell_cloud_cmd.js)/ balanceHost(tests/check_shell_balance.js)/
   //   shareClient(tests/check_shell_report_share.js)/ mcpCode(tests/check_shell_mcp_code.js)/ mobileView(tests/check_shell_mobileview.js)/ relay(手機對話,tests/check_shell_relay.js)/
-  //   mainMkt(主要市場寫帳號,tests/check_shell_main_market.js)/ planV3(0.1.57 改價 v3 付款框,只打 /oauth/desktop/plan/*,tests/check_shell_plan_v3.js);
+  //   mainMkt(主要市場寫帳號,tests/check_shell_main_market.js)/ planV3(0.1.57 改價 v3 付款框,只打 /oauth/desktop/plan/*,tests/check_shell_plan_v3.js)/
+  //   planBannerHost(方案狀態橫幅,只打 /oauth/desktop/plan/banner,tests/check_shell_plan_banner.js);
   //   另一處是 currentWho(只回 who,不帶憑證)
-  t("main.js:app_secret 的去向沒有變多(loadAppSecret 八處、交給輪替一處、blaveCreds 只進九個 getCreds 與 currentWho)",
-    (mainSrc.match(/loadAppSecret\(/g) || []).length === 8 && (mainSrc.match(/\bloadAppSecret\b/g) || []).length === 9 && (mainSrc.match(/loadSecret: loadAppSecret,/g) || []).length === 1
-    && (mainSrc.match(/\bblaveCreds\b/g) || []).length === 11 && (mainSrc.match(/getCreds: blaveCreds\b/g) || []).length === 9
+  t("main.js:app_secret 的去向沒有變多(loadAppSecret 七處、交給輪替一處、blaveCreds 只進十個 getCreds 與 currentWho(+planBannerHost 方案狀態橫幅,只打 /oauth/desktop/plan/banner,tests/check_shell_plan_banner.js);舊 planStart 已刪)",
+    (mainSrc.match(/loadAppSecret\(/g) || []).length === 7 && (mainSrc.match(/\bloadAppSecret\b/g) || []).length === 8 && (mainSrc.match(/loadSecret: loadAppSecret,/g) || []).length === 1
+    && (mainSrc.match(/\bblaveCreds\b/g) || []).length === 12 && (mainSrc.match(/getCreds: blaveCreds\b/g) || []).length === 10
     && /createMobileView\(\{\n    dir: app\.getPath\("userData"\), apiBase: API_BASE, post: \(u, b\) => postJSON\(u, b\), get: \(u\) => getJSON\(u\),\n    getCreds: blaveCreds,/.test(mainSrc)
     && /const currentWho = \(\) => \{ const c = blaveCreds\(\); return c \? c\.who : null; \};/.test(mainSrc)
     && /createShareClient\(\{\n    apiBase: API_BASE, post: \(u, b\) => postJSON\(u, b, [^\n]*\{ timeout: SHARE_UPLOAD_TIMEOUT_MS \} : undefined\), readLocal: reportForShare,\n    logError: rptLogError, log: \(m\) => console\.error\("\[share\] " \+ m\), store: RS\.createShareStore\(path\.join\(BASE, "state", "report-shares\.json"\)\),\n    getCreds: blaveCreds,\n  \}\);/.test(mainSrc)
     && /createMcpCode\(\{ apiBase: API_BASE, post: \(u, b\) => postJSON\(u, b\),\s*getCreds: blaveCreds \}\);/.test(mainSrc));
   t("main.js:登出時清掉雲端宿主手上的東西(讀、寫兩支都要:在途的指令回來時是上一個人的)",
     /if \(_cloud\) _cloud\.reset\(\);/.test(mainSrc) && /if \(_cloudCmd\) _cloudCmd\.reset\(\);/.test(mainSrc));
-  t("main.js:app_secret 只交給 cloudHost 與 planStart,不出現在任何 webContents.send / env 裡", !/webContents\.send\([^)]*appSecret/.test(mainSrc) && !/env:[^}]*loadAppSecret/.test(mainSrc));
+  t("main.js:app_secret 不出現在任何 webContents.send / env 裡", !/webContents\.send\([^)]*appSecret/.test(mainSrc) && !/env:[^}]*loadAppSecret/.test(mainSrc));
 
   /* ── 事件清單(點擊驅動的第二支端點)────────────────────────────── */
   const evBody = (o = {}) => ({ machine_state: "running", server_time: 130, events: [
@@ -226,6 +227,9 @@ const body = (o = {}) => ({ machine: { state: "running", os_type: "linux", publi
       JSON.stringify(interpretVersionCompare({ status: 404, body: { missing: [3, "x", -1] } })) === '{"code":"SYNCING","missing":[3]}'
       && interpretVersionCompare({ status: 200, body: { a: {}, b: {}, hunks: [], truncated: true } }).data.truncated === true
       && interpretVersionCompare({ status: 200, body: { a: {}, hunks: [] } }).code === "UNREACH");
+    t("版本:比較的 guide(api 0.1.65 起)物件原樣帶給 renderer;舊 api 沒有這個 key、或不是物件 → null",
+      interpretVersionCompare({ status: 200, body: { a: {}, b: {}, hunks: [], guide: { to: 2, groups: [] } } }).data.guide.to === 2
+      && [undefined, null, [], "x"].every((g) => interpretVersionCompare({ status: 200, body: { a: {}, b: {}, hunks: [], guide: g } }).data.guide === null));
     const vCalls = [], hv = createCloudHost({ apiBase: "https://x", getCreds: () => ({ token: "acct-V", appSecret: "appsec-V" }), post: async (u, b) => { vCalls.push({ u, b }); return { status: 404, body: { missing: [2] } }; }, now: () => clock, setTimer: () => 0, clearTimer: () => {} });
     const bad = [{ name: "bad name", op: "get", n: 1 }, { name: "a".repeat(129), op: "get", n: 1 }, { name: "momo", op: "get", n: 0 }, { name: "momo", op: "get", n: "2" }, { name: "momo", op: "compare", a: 1 }, { name: "momo", op: "list" }, null];
     const outs = []; for (const q of bad) outs.push((await hv.version(q)).code);

@@ -357,6 +357,165 @@ print(("PASS " if ok else "FAIL ") + "other tools: tool_prep with just the name"
 if not ok:
     fails.append("prep other")
 
+# _touched_strategies(web 結果卡認哪一條改的):只讀的 shell 指令不算——別條同時改了那支,讀過的這一條不出卡(0.1.67 並行分頁)
+for cmd, want in (
+    ("cat strategies/crypto_mom/strategy.py", set()),
+    ("sed -n 1,80p strategies/crypto_mom/strategy.py", set()),
+    ("grep -n DISPLAY_NAME strategies/crypto_mom/strategy.py", set()),
+    ("ls strategies/crypto_mom/", set()),
+    ("python3 strategies/crypto_mom/strategy.py", {"crypto_mom"}),
+    ("sed -i 's/30/20/' strategies/crypto_mom/strategy.py", {"crypto_mom"}),
+    ("cat > strategies/crypto_mom/strategy.py <<'EOF'\nx = 1\nEOF", {"crypto_mom"}),
+    ("cp -r strategies/crypto_mom strategies/crypto_mom2", {"crypto_mom", "crypto_mom2"}),
+    ("python3 lib/param_scan.py strategies/crypto_mom", {"crypto_mom"}),
+):
+    got = at._touched_strategies("Bash", {"command": cmd})
+    ok = got == want
+    print(("PASS " if ok else "FAIL ") + f"_touched_strategies {cmd.splitlines()[0]!r} → {sorted(want)}" + ("" if ok else f" (got {sorted(got)})"))
+    if not ok:
+        fails.append("touched " + cmd.splitlines()[0])
+# 指令頭是讀、後面才寫(稽核 strategy-card-cross-tab B1):重導、複合指令、管線、xargs、find -exec／-delete、awk -i
+# 不准判成 files／docs／status,也不准從 touched 消失。(指令, 要的 kind, 要的 obj)
+S = "strategies/m/strategy.py"
+WRITE_AFTER_READ = (
+    (f"cat {S}.bak > {S}", "strategy_write", "m"),
+    (f"cat /tmp/add.py >> {S}", "strategy_write", "m"),
+    (f"cat {S}; mv strategies/m/new.py {S}", "strategy_write", "m"),
+    (f"ls strategies/m && cp x.py {S}", "strategy_write", "m"),
+    (f"grep -l FAST {S} | xargs sed -i 's/10/20/'", "file_write", ""),
+    (f"find strategies/m -name '*.py' -exec sed -i 's/a/b/' {{}} +", "strategy_write", "m"),
+    ("find strategies/m -name '*.pyc' -delete", "strategy_write", "m"),
+    (f"awk '{{print}}' {S} > /tmp/x && mv /tmp/x {S}", "file_write", "x"),
+    (f"awk -i inplace '{{print}}' {S}", "strategy_write", "m"),
+    (f"cat {S} && git checkout -- {S}", "strategy_write", "m"),
+    (f"head -5 {S} | tee strategies/m/head.txt", "strategy_write", "m"),
+    # 少見寫法(0.1.68 整合稽核 P3):重導沒空格、&>、迴圈與子殼裡的寫入、sh -c 包起來的寫入
+    (f"cat a>{S}", "strategy_write", "m"),
+    (f"cat a 2>/dev/null >{S}", "strategy_write", "m"),
+    (f"cat a &> {S}", "strategy_write", "m"),
+    (f"cat a &>> {S}", "strategy_write", "m"),
+    (f"cat a | sponge {S}", "strategy_write", "m"),
+    (f"ls strategies/m | while read f; do sed -i 's/a/b/' {S}; done", "strategy_write", "m"),
+    (f"ls strategies/m; (cp a {S})", "strategy_write", "m"),
+    (f"ls strategies/m; {{ mv a {S}; }}", "strategy_write", "m"),
+    ("grep -l FAST strategies/m/*.py | xargs sh -c 'sed -i s/a/b/ $0'", "file_write", ""),
+    (f"find strategies/m -name '*.py' -exec bash -c 'sed -i s/a/b/ $0' {{}} \\;", "strategy_write", "m"),
+    (f"find strategies/m -name '*.a' -exec cat {{}} \\; -exec rm {{}} \\;", "strategy_write", "m"),
+    (f"cat {S} && git -C . checkout -- {S}", "strategy_write", "m"),
+    (f"cat {S} && git stash", "file_write", ""),
+    # 引號認對了,引號外面的重導與寫入照樣算
+    (f"grep -n '>' a > {S}", "strategy_write", "m"),
+    (f"grep -nE 'a|b' a; cp \"x|y\" {S}", "strategy_write", "m"),
+    (f"cat {S} # don't touch\nmv a {S}", "strategy_write", "m"),
+    # 引號沒收完(串流到一半、PowerShell 的反斜線引號):不認引號、照舊切段,不准藏掉後面的寫入
+    (f"cat {S} 'x; mv a {S}", "strategy_write", "m"),
+)
+# 讀完沒寫的照舊是唯讀(反例):導到 /dev/null、2>&1、find 不帶 -exec、xargs 只是 grep、git log
+STILL_READ = (
+    f"cat {S} 2>/dev/null",
+    f"grep -n FAST {S} 2>&1 | head -20",
+    "find strategies/m -name '*.py'",
+    "ls strategies/m | xargs grep -n FAST",
+    f"cat {S} && git log -3 -- {S}",
+    # 引號裡的 | ; > 是字,不是切段或重導;註解不是指令;git stash list／show 只讀(0.1.68 整合稽核 P2-2)
+    f"grep -nE 'install|patch|touch' {S}",
+    f"grep -nE 'a|rm b|c' {S}",
+    f'grep -nE "x;mv a b|cp" {S}',
+    f"grep -nE 'cat|python3' {S}",
+    f"grep -nE a\\|rm {S}",
+    f'grep -n ">" {S}',
+    f"grep -n '> 0' {S}",
+    f"grep -n '>=' {S}",
+    f"grep -n \\> {S}",
+    f"awk '$3 > 5' {S}",
+    f"cat {S}; git stash list",
+    f"cat {S}; git stash show -p",
+    f"grep -n FAST {S} # touch; rm it",
+    f"cat {S} &> /dev/null",
+    f"ls strategies/m | while read f; do cat strategies/m/$f; done",
+    "ls strategies/m && bash -c 'sed -n 1,20p strategies/m/notes.md'",
+    # 讀完接一段只整理輸出的 inline 程式:照舊唯讀
+    "cat strategies/m/stats.json | python3 -m json.tool",
+    "cat strategies/m/stats.json | python3 -c \"import json, sys; d = json.load(sys.stdin); print(d['a'] > 1, str(d).replace('a', 'b'))\"",
+    "ls strategies/m; python3 - <<'PY'\nimport json\nprint(json.load(open('strategies/m/stats.json')))\nPY",
+    "ls strategies/m; python3 - << 'PY'\nprint(open('strategies/m/a.md').read())\nPY",
+    "ls strategies/m && python3 --version",
+)
+# 指令頭是讀、後面跑程式(0.1.68 整合稽核 P2-1):跑了什麼看不到(或看得到在寫),不准判成唯讀、不准從 touched 消失
+READ_THEN_RUN = (
+    "cd strategies/m && ls && python3 strategy.py",
+    "cat strategies/m/notes.md && python3 tmp/edit.py m",
+    "ls strategies/m; bash tmp/x.sh m",
+    "ls strategies/m; ./tmp/edit.py m",
+    "ls strategies/m; node tmp/x.js m",
+    "cat strategies/m/a.md; uv run tmp/edit.py m",
+    "cat strategies/m/a.md | python3",
+    "ls strategies/m | xargs python3 tmp/edit.py",
+    "find strategies/m -name '*.py' -exec python3 tmp/edit.py {} +",
+    "ls strategies/m && bash -c 'cd tmp && python3 edit.py m'",
+    "tail -5 strategies/m/run.log; python3 tmp/edit.py m",
+    "ps aux; ls strategies/m; python3 tmp/edit.py m",
+    "cat references/a.md strategies/m/a.md; python3 tmp/edit.py m",
+    "cat > tmp/e.py <<'EOF'\np = 'strategies/m'\nEOF\npython3 tmp/e.py",
+    "cat strategies/m/a.md\npython3 - <<'PY'\nfrom pathlib import Path\n(Path('strategies')/'m'/'strategy.py').write_text('x')\nPY",
+    "ls strategies/m; python3 -c \"open('strategies/m/a.txt', 'w').close()\"",
+    "ls strategies/m; python3 -c \"import subprocess; subprocess.run(['sh', 'tmp/x.sh'])\"",
+    "ls strategies/m; python3 -c \"import os; os.remove('strategies/m/a')\"",
+    "ls strategies/m; python3 -c \"from tmp.edit import main; main('m')\"",
+)
+
+
+def write_after_read_fails():
+    out = []
+    for cmd, kind, obj in WRITE_AFTER_READ:
+        got = at._tool_kind("Bash", {"command": cmd}, WS)[:2]
+        if got != (kind, obj) or "m" not in at._touched_strategies("Bash", {"command": cmd}):
+            out.append((cmd, got))
+    for cmd in STILL_READ:
+        got = at._tool_kind("Bash", {"command": cmd}, WS)[0]
+        if got not in at._READ_ONLY_KINDS or at._touched_strategies("Bash", {"command": cmd}):
+            out.append((cmd, got))
+    for cmd in READ_THEN_RUN:
+        got = at._tool_kind("Bash", {"command": cmd}, WS)[0]
+        if got in at._READ_ONLY_KINDS or "m" not in at._touched_strategies("Bash", {"command": cmd}):
+            out.append((cmd, got))
+    return out
+
+
+bad = write_after_read_fails()
+print(("PASS " if not bad else "FAIL ") + f"讀後寫 {len(WRITE_AFTER_READ)} 條判成寫、讀完沒寫 {len(STILL_READ)} 條照舊唯讀、讀後跑程式 {len(READ_THEN_RUN)} 條不算唯讀" + ("" if not bad else f"  → {bad}"))
+if bad:
+    fails.append("write after read")
+# 變異:拿掉任一塊判斷,上面那組要紅(確認測試真的釘住每一塊,不是碰巧綠)
+MUTANTS = {
+    "不看後面幾段(_shell_write 恆回 None)": ("_shell_write", lambda segs, ws: None),
+    "不看重導(_redirect_dest 恆回 None)": ("_redirect_dest", lambda args: None),
+    "不看寫入類指令頭(_seg_write_args 恆回 None)": ("_seg_write_args", lambda head, args: None),
+    "寫入類一律當寫(_seg_write_args 恆回參數)": ("_seg_write_args", lambda head, args: args),
+    "不認引號(_mask_quoted 原樣還回)": ("_mask_quoted", lambda text: text),
+    "跑程式不算(_runs_unseen 恆回 False)": ("_runs_unseen", lambda h, args, body: False),
+    "跑程式一律算(_runs_unseen 恆回 True)": ("_runs_unseen", lambda h, args, body: True),
+    "inline 程式一律當唯讀(_py_only_reads 恆回 True)": ("_py_only_reads", lambda code: True),
+    "inline 程式一律當會寫(_py_only_reads 恆回 False)": ("_py_only_reads", lambda code: False),
+    "sh -c 不拆(_shell_c 恆回 None)": ("_shell_c", lambda head, args: None),
+    "git 子指令不看(_git_writes 恆回 False)": ("_git_writes", lambda args: False),
+    "git 一律當寫(_git_writes 恆回 True)": ("_git_writes", lambda args: True),
+}
+for label, (fn, fake) in MUTANTS.items():
+    real = getattr(at, fn)
+    setattr(at, fn, fake)
+    try:
+        red = bool(write_after_read_fails())
+    finally:
+        setattr(at, fn, real)
+    print(("PASS " if red else "FAIL ") + f"變異「{label}」→ 測試會紅")
+    if not red:
+        fails.append("mutant " + label)
+ok = at._touched_strategies("Edit", {"file_path": "strategies/crypto_mom/strategy.py"}) == {"crypto_mom"}
+print(("PASS " if ok else "FAIL ") + "_touched_strategies: Edit still counts")
+if not ok:
+    fails.append("touched edit")
+
 # _lang_hooks 合併既有的 PostToolUse,不覆蓋(稽核 P2-12)
 at._HOOK_MATCHER = lambda matcher=None, hooks=None: ("m", matcher, tuple(hooks or ()))
 import dataclasses

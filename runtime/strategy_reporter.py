@@ -273,7 +273,7 @@ _TYPE_RE = re.compile(r"^#\s*Type:\s*([ABC])\b", re.M | re.ASCII)
 _TW_FUTURES = "tw_futures"   # internal: resolved by SYMBOL below, never reported
 _PRICE_FETCHERS = {
     "fetch_kline": "crypto", "fetch_kline_batch": "crypto", "fetch_bingx_kline": "crypto",
-    "fetch_okx_kline": "crypto",
+    "fetch_okx_kline": "crypto", "fetch_bitunix_kline": "crypto",
     "fetch_twstock_price": "tw_stock", "fetch_twstock_price_adj": "tw_stock",
     "fetch_twstock_price_batch": "tw_stock", "fetch_twstock_price_adj_batch": "tw_stock",
     "fetch_twstock_wide": "tw_stock",
@@ -282,6 +282,7 @@ _PRICE_FETCHERS = {
     "fetch_txf_daily_public": _TW_FUTURES,
     "fetch_stock_futures_batch_daily": "tw_stock_futures",
     "fetch_usstock_price": "us_stock",
+    "fetch_forex_price": "forex",
     "fetch_db_kline": "global_futures",
 }
 _TW_INDEX_FUTURES = ("TXF", "MXF", "TMF")
@@ -297,7 +298,7 @@ _HINT_FETCHERS = {
     "fetch_twmarket_index": _TW_INDEX_LEG, "fetch_twmarket_index_public": _TW_INDEX_LEG,
 }
 _MARKETS = frozenset({"crypto", "tw_index_futures", "tw_stock_futures", "tw_stock", "us_stock",
-                      "global_futures", "mixed"})
+                      "forex", "global_futures", "mixed"})
 _TW_STOCK_CODE_RE = re.compile(r"\d{4,6}[A-Z]?")
 _FUTURES_CODE_RE = re.compile(r"[A-Z]{2}F")
 _FETCHER_NAME_RE = re.compile(r"\bfetch_[a-z0-9_]+\b")
@@ -375,7 +376,7 @@ def usstock_tickers(src):
 
 def strategy_market(src):
     """Which market the strategy's prices come from: crypto / tw_index_futures /
-    tw_stock_futures / tw_stock / us_stock / global_futures / mixed (two or more), or None
+    tw_stock_futures / tw_stock / us_stock / forex / global_futures / mixed (two or more), or None
     (no lib.data price fetcher — the user's own data — or not decidable).
 
     fetch_twfutures_ohlcv[_batch] serves index and stock futures alike, so SYMBOL decides:
@@ -1116,8 +1117,9 @@ def scan(include_newborn=False):
 
 
 # Live `strategies` chunks ride the webchat /report channel, capped at REPORT_BODY_MAX
-# (2MB, api/openclaw/webchat.py) — unlike report_cache's 16MB endpoint. Headroom for the
-# chunk wrapper + session_id.
+# (2MB, api/openclaw/webchat.py) — unlike report_cache's 16MB endpoint. This is tiers 1-2's
+# early budget, not the api's 413 line; that line and the wrapper/session_id headroom are
+# _LIVE_CHUNK_SEND_MAX below.
 _LIVE_CHUNK_BUDGET = int(1.5 * 1024 * 1024)
 # Stripped tier by tier until the chunk fits. The web redraws the open strategy from
 # every live chunk: tier 1 loses the 進出場紀錄 K 線/trades (back after the turn-end
@@ -1126,6 +1128,31 @@ _LIVE_CHUNK_BUDGET = int(1.5 * 1024 * 1024)
 _LIVE_STRIP_TIERS = (("candles", "panes", "trades"),
                      ("daily_dates", "daily_returns", "benchmark_band",
                       ("benchmark_bh", "series")))  # band / bh series ride on daily_dates
+# The tiers above only cost the open strategy's charts until the turn-end refetch, so they
+# start early at the 1.5MB budget. Summary rows cost a lot more (no code, no backtest on the
+# rows the page has not opened), so they only start where the api would 413 the body:
+# REPORT_BODY_MAX (2 * 1024 * 1024, api openclaw/webchat.py:913 at 044e62d8, rejected when
+# `>`). The sent body is json.dumps(chunk) (ASCII-escaped, chars == bytes) plus WebSink's
+# `"session_id": "..."`, ≤ 82 bytes since the api caps session ids at 64 chars; 4KB covers
+# that with room for another wrapper field. Pinned in tests/check_live_chunk_summary_tier.py.
+_LIVE_CHUNK_SEND_MAX = 2 * 1024 * 1024 - 4096
+# Past both tiers the weight is outside `backtest` (code up to 100k chars, scan, wf,
+# versions…), so rows shrink to the web list's summary row: the keys below that the row
+# has (absent ones omitted), `symbol` lifted from the backtest. A subset of api
+# agent_strategies._summary_fields (no has_scan / sig / updated_at). The web list already
+# takes rows without `code` on every page load: filled from the detail the page fetched
+# earlier, or the open panel is left alone.
+_LIVE_SUMMARY_KEYS = ("name", "display_name", "status", "is_portfolio", "renamable", "type",
+                      "market", "market_hint", "source_marketplace_id", "symbol",
+                      "has_backtest", "has_trades")
+
+
+def _summary_row(s):
+    row = {k: s[k] for k in _LIVE_SUMMARY_KEYS if k in s}
+    bt = s.get("backtest")
+    if "symbol" not in row and isinstance(bt, dict) and bt.get("symbol"):
+        row["symbol"] = bt["symbol"]   # the web sizes 台指期 rows in lots by it
+    return row
 
 
 def live_chunk(strategies, touched=None):
@@ -1134,10 +1161,27 @@ def live_chunk(strategies, touched=None):
     whole chunk stays under the /report cap — 7 strategies × 20k-candle tails = 413 and
     the workspace stopped updating (29026, 2026-08-21). Does not mutate `strategies`.
 
+    Still over _LIVE_CHUNK_SEND_MAX (what the api's /report takes) after both backtest
+    tiers: the strategies this turn did not touch become summary rows, then all of them.
+    Returns None when even that does not fit — the caller sends nothing rather than a body
+    the api answers with 413.
+
     `touched` (agent_turn only): names this turn's tools touched, so the web attributes a new
     strategy to the conversation that made it rather than to whichever sid carried it first.
-    Added before the budget loop so it counts toward the cap."""
+    Added before the budget loop so it counts toward the cap.
+
+    `has_backtest` / `has_trades` are set before any stripping: the web derives them from
+    the arrays when the booleans are absent, so a stripped chunk read as "no strategy has
+    a backtest". Same definition as api `agent_strategies._summary_fields` (non-empty list)."""
     out = [{k: v for k, v in s.items() if k != "images"} for s in strategies]
+    for s in out:
+        bt = s.get("backtest")
+        if not isinstance(bt, dict):
+            bt = {}
+        daily_returns = bt.get("daily_returns")
+        trades = bt.get("trades")
+        s["has_backtest"] = isinstance(daily_returns, list) and bool(daily_returns)
+        s["has_trades"] = isinstance(trades, list) and bool(trades)
     chunk = {"type": "strategies", "strategies": out}
     if touched is not None:
         chunk["touched"] = sorted(touched)
@@ -1152,7 +1196,12 @@ def live_chunk(strategies, touched=None):
                     if isinstance(bt.get(key), dict):
                         bt[key] = {k: v for k, v in bt[key].items() if k != sub}
                 s["backtest"] = bt
-    return chunk
+    for keep in (touched or (), ()):
+        if len(json.dumps(chunk)) <= _LIVE_CHUNK_SEND_MAX:
+            return chunk
+        chunk["strategies"] = [s if s.get("name") in keep else _summary_row(s)
+                               for s in chunk["strategies"]]
+    return chunk if len(json.dumps(chunk)) <= _LIVE_CHUNK_SEND_MAX else None
 
 
 def _list_images(name):

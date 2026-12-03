@@ -115,6 +115,9 @@ function interpret(res) {
     config_supports_wf: typeof b.config_supports_wf === "boolean" ? b.config_supports_wf : null,
     // 主機的 lib 會不會算成交測試(exec_test):成交測試分頁只認 true,其餘(false、api 還沒回這欄的 null)講先更新主機程式
     config_supports_exec_test: typeof b.config_supports_exec_test === "boolean" ? b.config_supports_exec_test : null,
+    // 主機的 lib 有沒有開閘的 Bitget／Bitunix(api 同 web 的兩態):連接框只認 true,其餘(false、舊 api 沒這欄)講先更新主機程式
+    config_supports_bitget: b.config_supports_bitget === true,
+    config_supports_bitunix: b.config_supports_bitunix === true,
     // 主機的 runtime 收不收 stats_refresh 的 exec_test:true 才帶參數送(成交測試鈕);其餘送不帶參數的,舊 runtime／舊 lib 照算
     can_exec_test: b.can_exec_test === true,
     data_sources: Array.isArray(b.data_sources) ? b.data_sources.filter((n) => typeof n === "string") : [],
@@ -220,7 +223,9 @@ function interpretVersionCompare(res) {
   }
   const b = res && res.status === 200 ? res.body : null;
   if (!b || typeof b !== "object" || !b.a || typeof b.a !== "object" || !b.b || typeof b.b !== "object" || !Array.isArray(b.hunks)) return { code: "UNREACH" };
-  return { code: "OK", data: { a: b.a, b: b.b, hunks: b.hunks, truncated: b.truncated === true } };
+  // guide(canon §9,api 0.1.65 起):null 或物件,逐欄在 renderer/versions.js vgModel 驗;舊 api 沒有這個 key = null
+  const g = b.guide && typeof b.guide === "object" && !Array.isArray(b.guide) ? b.guide : null;
+  return { code: "OK", data: { a: b.a, b: b.b, hunks: b.hunks, truncated: b.truncated === true, guide: g } };
 }
 
 /* 權益曲線的回應 → { code, curve }(純函式)。同事件清單:讀不到與「還沒有紀錄」是兩件事——只有 200 + `overview.curve`
@@ -420,10 +425,35 @@ function createCloudHost(opts) {
     return groupsOff ? { ok: true, code: "OK", groupsOff: true } : { ok: true, code: "OK" };
   }
 
+  /* agent 分資料夾(spec agent-strat-folders §4.3 雲端視角):動作交給 api 套用(_apply_strat_group_ops,跟機器端點同一把鎖)。
+     body 只帶憑證與兩個動作欄:夾了認得的欄位,舊 api 會回 200、悄悄丟掉動作。回應沒有 strat_groups、或舊 api 的 BAD_CURRENCY 都是 API_TOO_OLD,
+     而且不設 groupsPrefsOff——那會連用戶手動拖資料夾都關到換帳號。deadline 過了就不送(主行程的總時限),送出時把剩下的時間當逾時 */
+  async function sendGroupOps(ops, known, deadline) {
+    let c = null; try { c = opts.getCreds(); } catch (_) { /* Keychain 讀不到:當成沒登入 */ }
+    const tok = c && c.token ? c.token : null;
+    if (!tok || !c.appSecret || (owner !== null && owner !== whoOf(c))) return { ok: false, code: "NO_LOGIN" };
+    if (groupsPrefsOff === whoOf(c) || stratPrefsOff === whoOf(c)) return { ok: false, code: "API_TOO_OLD" };
+    const ms = typeof deadline === "number" ? deadline - now() : 20000;
+    if (ms <= 0) return { ok: false, code: "TIMEOUT" };
+    let res = null;
+    try { res = await opts.post(opts.apiBase + PREFS_ENDPOINT, { token: tok, app_secret: c.appSecret, strat_groups_ops: ops, ...(known ? { strat_groups_known: known } : {}) }, { timeout: ms }); } catch (_) { /* 連不上 */ }
+    let cur = null; try { cur = opts.getCreds(); } catch (_) { /* 讀不到 = 沒登入 */ }
+    if (whoOf(cur) !== whoOf(c)) return { ok: false, code: "NO_LOGIN" };
+    if (!res) return { ok: false, code: "FAIL" };
+    const got = res.body && typeof res.body === "object" ? res.body : {};
+    if (res.status === 400 && got.error_code === "BAD_CURRENCY") return { ok: false, code: "API_TOO_OLD" };
+    if (res.status !== 200) return { ok: false, status: res.status, error_code: typeof got.error_code === "string" ? got.error_code : null };
+    if (!got.strat_groups || typeof got.strat_groups !== "object" || Array.isArray(got.strat_groups)) return { ok: false, code: "API_TOO_OLD" };
+    const groups = prefGroups(got.strat_groups);
+    gen++;   // 在途的狀態請求帶的是寫之前的資料夾
+    if (snap && snap.code === "OK") { snap = { ...snap, strat_groups: groups }; emit(); }
+    return { ok: true, strat_groups: groups };
+  }
+
   const summaryKey = (s) => [s.code, s.transient, s.machine && s.machine.state, s.alive, s.stale,
     s.report && s.report.halt && s.report.halt.halted, s.report && s.report.reconciler && s.report.reconciler.alive, (s.strategies || []).length,
     // 版本也要推:看這台電腦時畫面 60 秒才問一次,「關於」那一行要跟上主機回報的版本
-    s.config_version, s.latest_config_version, s.config_supports_wf, s.config_supports_exec_test, s.can_exec_test,
+    s.config_version, s.latest_config_version, s.config_supports_wf, s.config_supports_exec_test, s.can_exec_test, s.config_supports_bitget, s.config_supports_bitunix,
     // 側欄偏好改了(在網頁拖過 / 掛了旗標)也要推,不然要等別的欄位變
     JSON.stringify(s.strat_order || null), JSON.stringify(s.strat_flags || null), JSON.stringify(s.strat_groups || null),
     // 顯示幣別換了(這裡或網頁設定改了偏好)要推:合計、投入資金幣別、總權益跟著換
@@ -597,6 +627,12 @@ function createCloudHost(opts) {
        回 { ok, code: "OK" | "BAD" | "NO_LOGIN" | "UNSUPPORTED" | "RATE_LIMITED" | "REJECTED" | "FAIL", groupsOff? }——groupsOff = 寫入成功但 api 丟掉了資料夾,不可標資料夾已同步 */
     setStratPrefs(p) {
       const run = prefsChain.then(() => sendStratPrefs(p));
+      prefsChain = run.catch(() => {});
+      return run;
+    },
+    // agent 分資料夾(sendGroupOps):跟 setStratPrefs 排同一條,不跟畫面那包同時在路上
+    applyGroupOps(ops, known, deadline) {
+      const run = prefsChain.then(() => sendGroupOps(ops, known, deadline));
       prefsChain = run.catch(() => {});
       return run;
     },

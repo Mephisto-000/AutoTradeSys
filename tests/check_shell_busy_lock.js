@@ -36,6 +36,7 @@ const QUIET = [
   ["trade.js", "return running ? \"ct.errUpdate\"", "trCtErrKey 的參數叫 running(下單程式在跑),跟回合無關"],
   ["portfolio.js", "if (!running && !mgBacktest()", "畫面組字(running 是本地變數)"],
   ["busy.js", "", "鎖本身"],
+  ["market.js", "(typeof csTitle !== \"undefined\" && csTitle) || (typeof busyOn === \"function\" && busyOn())) return;", "首開 B2 替用戶送第一句之前:有回合在跑就不送,不是用戶點的路(他自己的那一輪就是回饋)"],
   ["stratrename.js", "if (typeof busyOn === \"function\" && busyOn()) return \"strat.renameLockTurn\";", "srnLockKey 述詞:回傳原因 key,選單項 aria-disabled + title／aria-describedby 講原因(Wei 11-06;刪策略的 ✕ 仍不講)"],
   ["chattabs.js", "", "對話分頁核心(0.1.37):每個分頁自己的 running 與「任何回合」的述詞,不是點擊守門"],
   ["app.js", "if (C && !csTitle && !running && !(o && o.force))", "csStartNew:眼前那條空著又閒著就用它、不疊空分頁;不是擋操作"],
@@ -82,7 +83,7 @@ ok("② 雲端策略列 ✕ 回合中照畫(canDel 不看 running),畫出來就�
 ok("② 對話清單(0.1.37 分頁):切換別條、新對話不再上鎖;只有回覆中那條自己的刪除是鎖＋原因(帶那條的 sid,〔停止〕停它)",
   !/busyTell\(csWhy\(\), "switch"\)/.test(fnSrc(appSrc, "csRow")) && /busyLock\(del, csTabRunning\(m\.id\)\); del\.onBusy = \(\) => busyTell\(csWhy\(\), "chatDel", m\.id\);/.test(fnSrc(appSrc, "csRow"))
   && !/busyTell\(csWhy\(\), "new"\)/.test(fnSrc(appSrc, "csNewClick")) && /\$\("cs-new"\)\.addEventListener\("click", csNewClick\);/.test(appSrc) && !/cs-newrow/.test(appSrc));
-ok("② 更新三處(更新膠囊與細軌圓鈕、關於列的重新啟動以完成更新、更新雲端主機):回合中 aria-disabled、點了講原因", /busyTell\(busySlot\("up-pill-why", anchor\), "update"\)/.test(fnSrc(appSrc, "upPillClick")) && /busyLock\(b, p\.kind === "busy"\)/.test(fnSrc(appSrc, "upPillPaint")) && /busyTell\(busySlot\("set-up-why", b\.parentNode\), "update"\)/.test(appSrc)
+ok("② 更新三處(更新膠囊與細軌圓鈕、關於列的重新啟動以完成更新、更新雲端主機):回合中 aria-disabled、點了講原因", /if \(busyLocked\(btn\)\) \{ upPillBusy\(btn\); return; \}/.test(fnSrc(appSrc, "upPillClick")) && /busyTell\(busySlot\("up-pill-why", anchor\), "update"\)/.test(fnSrc(appSrc, "upPillBusy")) && /busyLock\(b, p\.kind === "busy"\)/.test(fnSrc(appSrc, "upPillPaint")) && /busyTell\(busySlot\("set-up-why", b\.parentNode\), "update"\)/.test(appSrc)
   && /const cloudSid = upDirect\(TR_BAGS\.cloud\.st\) \? null : upCloudTurn\(\);[^\n]*\n  if \(cloudSid\) \{ busyTell\(busySlot\("upc-why"[^\n]*"cloudUpd", cloudSid\); return; \}/.test(fnSrc(appSrc, "upCloudUpdate")) && /busyLock\(btn, upBusy\)/.test(fnSrc(appSrc, "upPaint")) && /busyLock\(cbtn, cBusy\)/.test(fnSrc(appSrc, "upPaint")));
 const flips = appSrc.split("\n").filter((l) => /(^\s*|[;{]\s*)running = (true|false);/.test(l) && !/^let running/.test(l));
 ok("② 每一個改 running 的地方都叫 turnUiSync(它叫 busySync;鎖態與原因句跟著回合走)", flips.length >= 3 && flips.every((l) => /turnUiSync\(\)/.test(l)) && /function turnUiSync\(\) \{[\s\S]{0,120}busySync\(\)/.test(read(path.join(R, "chattabs.js"))), flips.filter((l) => !/turnUiSync\(\)/.test(l)).map((l) => l.trim().slice(0, 80)));

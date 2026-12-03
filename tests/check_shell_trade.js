@@ -160,7 +160,7 @@ ok("口數錯誤分兩種:不是整數 = bad、整數但超過 1e9 = big;看得�
 ok("spec-0.1.13 #4 單複數:顯示的數 |n| = 1 用單數;0、0.5、1.2、2、-2、NaN、非數字用複數", trLotsKey(1, "m", "o") === "o" && trLotsKey(-1, "m", "o") === "o"
   && [0, 0.5, 1.2, 2, -2, NaN, null, "1"].every((n) => trLotsKey(n, "m", "o") === "m"));
 { const TXF = TR_TXF_SPECS.TXF, MXF = TR_TXF_SPECS.MXF, TMF = TR_TXF_SPECS.TMF;
-  { const cxp = src.slice(src.indexOf("  if (picked) {\n    // 步驟 1"), src.indexOf("box.appendChild(s2);"));
+  { const cxp = src.slice(src.indexOf("  else if (picked) {\n    // 步驟 1"), src.indexOf("box.appendChild(s2);"));
   const STR = new Function(fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "strings.js"), "utf8") + "\nreturn STRINGS;")();
   ok("StockCoin 說明句:只在選 StockCoin 時出、放在步驟 2 欄位下、金鑰去向那句之前(磚那一態不畫;本機與雲端同一段 code);zh / en 都有",
     /\n    if \(venue === "stockcoin"\) b2\.appendChild\(trEl\("p", "cx-hint", t\("cx\.note\.stockcoin"\)\)\);\n/.test(cxp)
@@ -455,7 +455,7 @@ ok("lib 的錯誤 token:[okx_account_mode] / [gateio_price_deviated] 認得出�
 { const f = src.slice(src.indexOf("function trOrderErrText("), src.indexOf("\n}\n", src.indexOf("function trOrderErrText(")));
   ok("拒單那一句:兩個 token 各有在地化的句子(表底紅字、灰字「上次」、總覽事件列都走 trOrderErrText)",
     /p\.kind === "okx_account_mode"\) return t\("tr\.err\.okxMode", \{ sym \}\)/.test(f) && /p\.kind === "gateio_price_deviated"\) return t\("tr\.err\.gateDeviated", \{ sym \}\)/.test(f));
-  ok("帳戶讀取失敗(設定分頁)帶 [okx_account_mode]:講怎麼改,不出 cx.fail 的原文", /else if \(trErrToken\(ae\.msg\) === "okx_account_mode"\) box\.appendChild\(errLine\(t\("cx\.err\.okxMode"\)\)\);\n\s*\/\/[^\n]*\n\s*else if \(id === "sinopac" && SINOPAC_LOCAL_ON\) box\.appendChild\(errLine\(t\(spAcctErrKey\(ae\.msg, ro\)\)\)\);\n\s*\/\/[^\n]*\n\s*else box\.appendChild\(errLine\(ae\.stage === "—" \? ae\.msg\.slice\(0, 200\) : t\("cx\.fail"/.test(src)); }
+  ok("帳戶讀取失敗(設定分頁)帶 [okx_account_mode]:講怎麼改,不出 cx.fail 的原文", /else if \(trErrToken\(ae\.msg\) === "okx_account_mode"\) box\.appendChild\(errLine\(t\("cx\.err\.okxMode"\)\)\);\n\s*\/\/[^\n]*\n\s*else if \(id === "sinopac" && SINOPAC_LOCAL_ON\) box\.appendChild\(errLine\(t\(spAcctErrKey\(ae\.msg, ro\)\)\)\);\n\s*\/\/[^\n]*\n\s*else if \(\(id === "president" \|\| id === CAPITAL\) && TR_TW_DOWN_RE\.test\(ae\.msg\)\) [^\n]*\n\s*\/\/[^\n]*\n\s*else box\.appendChild\(errLine\(ae\.stage === "—" \? ae\.msg\.slice\(0, 200\) : t\("cx\.fail"/.test(src)); }
 ok("dead 分兩種:監督者被叫去跑(wanted:true)= 異常;沒有 wanted / 舊狀態檔 / 雲端沒有 daemon 區塊 = 你還沒按啟動", trDeadKind({ daemon: { reconciler: { wanted: true, running: false } } }) === "died" && trDeadKind({ daemon: { reconciler: { wanted: false } } }) === "off"
   && trDeadKind({ daemon: { reconciler: {} } }) === "off" && trDeadKind({ daemon: {} }) === "off" && trDeadKind({}) === "off" && trDeadKind(null) === "off" && trDeadKind({ daemon: { reconciler: { wanted: "true" } } }) === "off");
 { const S = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "strings.js"), "utf8"), html = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "index.html"), "utf8"), appSrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "app.js"), "utf8");
@@ -1195,17 +1195,17 @@ process.on("beforeExit", () => { console.log("FAIL  非同步測試沒有跑到�
       ok("#7 字串:兩語都有、帶「設定」這個出口、不提「部位」", S7.zh["cx.failStopped"] === "串接失敗，下單程式沒在跑。到「設定」處理。"
         && /Settings/.test(S7.en["cx.failStopped"]) && !/部位|Positions/.test(S7.zh["cx.failStopped"] + S7.en["cx.failStopped"]));
       TR.st = C0({ gated: false }); }
-    { // 10-13 乾淨機模擬 發現 2:統一開通成功回到頁面、worker 剛起、帳戶讀取器還沒讀到它之後那一輪 → 中性句 tr.presBooting;60 秒沒回報或 worker 失敗照舊 cx.failStopped
+    { // 10-13 乾淨機模擬 發現 2:統一開通成功回到頁面、worker 剛起、帳戶讀取器還沒讀到它之後那一輪 → 中性句 tr.presBooting;TR_PRES_BOOT_MS 沒回報或 worker 失敗照舊 cx.failStopped
       const Vf = { president: { credentials: true, pair: true, order: true, account: true } }, now = Math.floor(Date.now() / 1000);
       const stale = { read_at: now - 40, venues: { president: { ok: false, error: { stage: "get_equity", msg: "no snapshot" } } } };
       const dead = (w, acct) => ({ alive: true, report: { venues: Vf, account: acct === undefined ? stale : acct, config: { amounts: {} }, halt: {}, president_connect: { worker: w },
         reconciler: { alive: false }, daemon: { reconciler: { running: false, wanted: false } } } });
-      const fresh = { status: "ok", ok_at: now - 5, wanted: true, at: now - 5 }, late = { status: "ok", ok_at: now - 90, wanted: true, at: now - 90 }, bad = { status: "failed", error: "WORKER_FAILED", ok_at: now - 5, at: now - 5 };
+      const fresh = { status: "ok", ok_at: now - 5, wanted: true, at: now - 5 }, late = { status: "ok", ok_at: now - TR_PRES_BOOT_MS / 1000 - 30, wanted: true, at: now - TR_PRES_BOOT_MS / 1000 - 30 }, bad = { status: "failed", error: "WORKER_FAILED", ok_at: now - 5, at: now - 5 };
       TR.env = "local";
       TR.st = dead(fresh); const booting = trStateText("dead"), bootShort = trShortState("dead");
       TR.st = dead(late); const tooLate = trStateText("dead");
       TR.st = dead(bad); const failed = trStateText("dead");
-      ok("統一 worker 剛起(<60s、帳戶回報還是上一輪的)= tr.presBooting、不列串接失敗、頂列短詞同一句 tr.presBooting、不帶失敗(0.1.61 M1);>60s 沒回報 = cx.failStopped;worker 失敗 = cx.failStopped",
+      ok("統一 worker 剛起(TR_PRES_BOOT_MS 內、帳戶回報還是上一輪的)= tr.presBooting、不列串接失敗、頂列短詞同一句 tr.presBooting、不帶失敗(0.1.61 M1);過了沒回報 = cx.failStopped;worker 失敗 = cx.failStopped",
         trExecState(dead(fresh)) === "dead" && booting === "tr.presBooting" && bootShort === "tr.presBooting" && trFailedIds(dead(fresh).report).length === 0
         && tooLate === "cx.failStopped" && failed === "cx.failStopped" && J(trFailedIds(dead(late).report)) === J(["president"]) && J(trFailedIds(dead(bad).report)) === J(["president"])
         && trPresBooting(dead(fresh).report, Date.now()) && !trPresBooting(dead(late).report, Date.now()) && !trPresBooting(dead(bad).report, Date.now()), J([booting, bootShort, tooLate, failed]));
@@ -1221,7 +1221,7 @@ process.on("beforeExit", () => { console.log("FAIL  非同步測試沒有跑到�
         ok("異常停止那一句的加重段:zh / en 的 tr.died、tr.diedZ 都以 tr.diedLead 開頭,trDiedCut 切出的就是它;頁首用 trDiedCut、不再找「 · 」",
           cuts.every(([k, n, head]) => n > 0 && head === S2[k.split(":")[0]]["tr.diedLead"]) && trDiedCut("下單程式在跑 · x", S2.zh["tr.diedLead"]) === -1
           && /const cutAt = [^\n]*\? trDiedCut\(vis, t\("tr\.diedLead"\)\) : -1;/.test(src) && !/cutAt = [^\n]*indexOf\(" · "\)/.test(src), J(cuts)); }
-      ok("設定 › 帳戶那一列:啟動中那幾秒把舊失敗當還沒讀過(e = null → 圓環 + 串接中…)", /const e = id && !\(!ro && id === "president" && trPresBooting\(r, Date\.now\(\)\)\) && !\(!ro && trSpBooting\(r, id, Date\.now\(\)\)\) \? trLiveEntry\(r, id\) : null;/.test(src));
+      ok("設定 › 帳戶那一列:啟動中那幾秒把舊失敗當還沒讀過(e = null → 圓環 + 串接中…)", /const e = id && !\(!ro && id === "president" && trPresBooting\(r, Date\.now\(\)\)\) && !\(!ro && id === CAPITAL && trCaplBooting\(r, Date\.now\(\)\)\) && !\(!ro && trSpBooting\(r, id, Date\.now\(\)\)\) \? trLiveEntry\(r, id\) : null;/.test(src));
       TR.env = "cloud"; TR.st = C0({ gated: false }); }
     ok("狀態行:可能仍在下單 + 紅字原因行;頂列短詞同一個詞;已按暫停後是「已暫停 · A」",
       trStateText("unconfirmed") === "tr.cloud.mayTrade · tr.cloud.restartUnconfirmed" && trShortState("unconfirmed") === "tr.cloud.mayTrade"
@@ -1270,6 +1270,45 @@ process.on("beforeExit", () => { console.log("FAIL  非同步測試沒有跑到�
       trEventText("machine_woke", { minutes: 45 })[1] === 'tr.ov.evWokeNote{"d":"tr.ov.durMin{\\"m\\":45}"}'
       && trEventText("machine_woke", { minutes: 120, held: true })[1] === 'tr.ov.evWokeNoteHeld{"d":"tr.ov.durHour{\\"h\\":2}"}'
       && trEventText("machine_woke", { minutes: 125 })[1] === 'tr.ov.evWokeNote{"d":"tr.ov.durHourMin{\\"h\\":2,\\"m\\":5}"}');
+    { // 停損停利沒跟上部位數量(protect_not_resized,P2):版型同 venue_stops_missing——標題、交易所(一般字)、代號(mono)、多空、附註;
+      // failed 附註照 change 選(讀不到用只講重試那句),partial 一句;side／reason 認不得只留標題(同網頁)
+      const pe = (d) => trEventText("protect_not_resized", d) || [];
+      const up = pe({ venue: "stockcoin", symbol: "BTCUSDT", side: "long", reason: "failed", change: "up", error: "x" });
+      ok("protect_not_resized:P2、標題中性;交易所在代號前、多空在代號後;failed 照 change 選句、partial 一句;認不得只留標題",
+        J([up[0], up[1], up[2], up[4], up[5], up[7]]) === J(["tr.ov.evProtectNotResized", "tr.ov.evProtectFailedUp", 2, "BTCUSDT", "tr.rel.long", "stockcoin"])
+        && pe({ venue: "stockcoin", symbol: "BTCUSDT", side: "short", reason: "failed", change: "down" })[1] === "tr.ov.evProtectFailedDown"
+        && pe({ venue: "stockcoin", symbol: "BTCUSDT", side: "short", reason: "failed" })[1] === "tr.ov.evProtectFailedRetry"
+        && J(pe({ venue: "stockcoin", symbol: "ETHUSDT@spot", side: "short", reason: "partial", change: "up" }).slice(0, 6))
+          === J(["tr.ov.evProtectNotResized", "tr.ov.evProtectPartial", 2, null, "ETHUSDT", "tr.rel.short"])
+        && J(pe({ symbol: "BTCUSDT", side: "up", reason: "failed" }).slice(0, 2)) === J(["tr.ov.evProtectNotResized", null])
+        && J(pe({ symbol: "BTCUSDT", side: "long", reason: "oops" }).slice(0, 2)) === J(["tr.ov.evProtectNotResized", null])
+        && pe({ symbol: "BTCUSDT", side: "long", reason: "failed" })[7] === null
+        && trEvLevel("protect_not_resized", {}) === 2 && trEvLevel("protect_not_resized", { reason: "locked_full" }) === 1
+        && /if \(pre\) body\.append\(" ", trEl\("span", "", pre\)\);\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(code\)/.test(src)
+        && /ev\.count, txt\[4\], txt\[5\], txt\[6\], txt\[7\]\)/.test(src) && /\[head, note, lv, tip, code, tail, strat, pre\] = txt;/.test(src)); }
+    { // restored:自己的標題、P2、沒附註但照畫交易所、代號、多空;side 讀不到只留標題。Bitunix 不重掛,unprotected／user_stop 已拿掉,當成認不得的 reason
+      const pe = (d) => trEventText("protect_not_resized", d) || [], sc = { venue: "stockcoin", symbol: "BTCUSDT", side: "long" };
+      const rs = pe({ ...sc, reason: "restored" });
+      ok("protect_not_resized restored P2 沒附註仍有交易所、代號、多空;side 讀不到只留標題;unprotected／user_stop 只剩通用標題、P2",
+        J([rs[0], rs[1], rs[2], rs[4], rs[5], rs[7]]) === J(["tr.ov.evProtectRestored", null, 2, "BTCUSDT", "tr.rel.long", "stockcoin"])
+        && J(pe({ symbol: "BTCUSDT", reason: "restored" }).slice(0, 3)) === J(["tr.ov.evProtectRestored", null, 2])
+        && J(pe({ ...sc, reason: "unprotected" }).slice(0, 3)) === J(["tr.ov.evProtectNotResized", null, 2])
+        && J(pe({ ...sc, reason: "user_stop" }).slice(0, 3)) === J(["tr.ov.evProtectNotResized", null, 2])); }
+    { // StockCoin 觸發被拒(P1,附註照 replaced／past)、整個部位鎖住(P1)、部分鎖住(P2);partial 不分交易所同一句
+      const pe = (d) => (trEventText("protect_not_resized", { venue: "stockcoin", symbol: "BTCUSDT", side: "long", ...d }) || []).slice(0, 3);
+      ok("protect_not_resized rejected／locked_full／locked 與 partial:標題、附註、級別",
+        J(pe({ reason: "rejected", replaced: false, past: false })) === J(["tr.ov.evProtectRejected", "tr.ov.evProtectRejectedNote", 1])
+        && J(pe({ reason: "rejected", replaced: false, past: true })) === J(["tr.ov.evProtectRejected", "tr.ov.evProtectRejectedPastNote", 1])
+        && J(pe({ reason: "rejected", replaced: true })) === J(["tr.ov.evProtectRejected", "tr.ov.evProtectRejectedReplacedNote", 1])
+        && J(pe({ reason: "rejected_gave_up" })) === J(["tr.ov.evProtectGaveUp", "tr.ov.evProtectGaveUpNote", 1])
+        && J(pe({ reason: "locked_full" })) === J(["tr.ov.evProtectLockedFull", "tr.ov.evProtectLockedFullNote", 1])
+        && J(pe({ reason: "locked" })) === J(["tr.ov.evProtectLocked", "tr.ov.evProtectLockedNote", 2])
+        && pe({ venue: "bitunix", reason: "partial" })[1] === "tr.ov.evProtectPartial" && pe({ reason: "partial" })[1] === "tr.ov.evProtectPartial"); }
+    { // Bitunix 進連接框(0.1.68):顯示名由 CX_VENUES 給,不再有特例
+      const lab = src.slice(src.indexOf("function trVenueLabel("), src.indexOf("function trIsPaper("));
+      const cxv = /const CX_VENUES = \{([\s\S]*?)\};/.exec(src)[1];
+      ok("CX_VENUES 有 bitunix(label Bitunix);trVenueLabel 不再有 bitunix 特例",
+        /bitunix: \{ label: "Bitunix", env: "BITUNIX"/.test(cxv) && !/"bitunix"/.test(lab)); }
     ok("0.1.58 hang_watch 的暫停(P3):事件列寫自動暫停、附註反覆卡住,不寫成用戶按的;暫停原因句照 source 選字",
       /head = t\(lv === 1 \|\| d\.source === "hang_watch" \? "tr\.ov\.evHaltAuto"/.test(src)
       && /note = d\.source === "hang_watch" \? t\("tr\.ov\.evHaltHangNote"\)/.test(src)
@@ -1438,7 +1477,7 @@ process.on("beforeExit", () => { console.log("FAIL  非同步測試沒有跑到�
     ok("S1 C 的暫停框與存金額框:用不叫人按啟動的那兩句", /trRestartUnconfirmed\(r\) \? t\("tr\.cloud\.closeAllWarn2Unconfirmed"\) : t\(trNoAmounts\(r\) \? "tr\.closeAllWarn2Z" : "tr\.closeAllWarn2"\)/.test(src)
       && !/tr\.cloud\.saveIdle/.test(src)); }   // 存金額框的 idle 那兩句 0.1.24 退場(desktop-portfolio-spec §3.5),框裡不再叫人之後按啟動
   { // 2-2(v4 撤回):C 期間標頭不再有「立即更新到最新版本」——雲端的更新走關於第二行的「更新雲端主機」(app.js upCloudUpdate,0.1.15),標頭沒有第二個入口
-    ok("2-2 v4:標頭沒有更新鈕(trPaintGoUpd / trUpdAct / #tr-go-upd 都拿掉;trade.js 只碰 up.cloud.go 一個 up.* 字)", !/trPaintGoUpd|trUpdAct|tr-go-upd|updParked/.test(src) && (src.match(/t\("up\.[^"]*"\)/g) || []).join() === 't("up.cloud.go")' 
+    ok("2-2 v4:標頭沒有更新鈕(trPaintGoUpd / trUpdAct / #tr-go-upd 都拿掉;trade.js 只碰 up.cloud.go 一個 up.* 字)", !/trPaintGoUpd|trUpdAct|tr-go-upd|updParked/.test(src) && [...new Set(src.match(/t\("up\.[^"]*"\)/g) || [])].join() === 't("up.cloud.go")' 
       && !/\.main-head \.tr-go-upd \{/.test(fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "trade.css"), "utf8"))); }
   { // 總覽曲線(Wei 09-22):沒紀錄的時段直接連起來;累積損益照雲端 drawOvPnl 零上綠、零下紅、0 是水位線
     const segs = trPnlSegments([{ t: 0, v: 10 }, { t: 10, v: 30 }, { t: 20, v: -10 }, { t: 30, v: -20 }, { t: 40, v: 0 }]);
@@ -1879,14 +1918,15 @@ process.on("beforeExit", () => { console.log("FAIL  非同步測試沒有跑到�
         "sp.s.setupRun", "sp.s.loginRun", "sp.s.simRun", "sp.s.simWait", "sp.s.workerRun",   // 永豐清單列右側(renderer/sinopac.js 同 capRow)
         "tr.presBooting",    // 標題下狀態行:統一下單程式剛起、第一筆帳戶回報還沒回來(trPresBooting),不掛在任何控件上
         "tr.typecPending",   // 投資組合還沒有權重時表格格子裡的字(機器在算第一輪,Wei 10-15 改「計算中…」),不掛在任何控件上
-        "sp.posPending"];    // 自動下單 › 部位表底:永豐剛送單、部位還在等回報(trPosPending),不掛在任何控件上
+        "sp.posPending",     // 自動下單 › 部位表底:永豐剛送單、部位還在等回報(trPosPending),不掛在任何控件上
+        "ud.h.checking"];    // 補歷史框「檢查中」那一步的狀態句(renderer/userdata.js;role=status 的段落),不掛在任何控件上
       const prog = Object.keys(S2.zh).filter((k) => /中…$/.test(S2.zh[k]) && STATUS_ONLY.indexOf(k) < 0);
       const RD = path.join(__dirname, "..", "shell", "renderer");
       const files = fs.readdirSync(RD).filter((f) => f.endsWith(".js") && f !== "strings.js" && f !== "i18n.js");
       /* 最後一項 t("cx.connected") = 設定頁帳號列那個 failed ? … : connected ? … : 串接中…
          的三元,「既沒失敗也還沒連上」就是它的在途條件。 */
       const WIN = 260;  // 夠到 app.js 方案卡那張 per-state 表的 st: ["busy"](離標籤 240 字)
-      const FLAG = /pending|busy|optBusy|planBusy|save === "saving"|cx\.retest|unbinding|deleting|flying|updating|restarting|want === "|view === "starting"|t\("cx\.connected"\)/;   // restarting:主行程更新重開收工中(0.1.10);planBusy:方案卡的在途旗標(planGo 設了才念「開通中…」)
+      const FLAG = /pending|busy|optBusy|save === "saving"|cx\.retest|unbinding|deleting|flying|updating|restarting|want === "|view === "starting"|t\("cx\.connected"\)/;   // restarting:主行程更新重開收工中(0.1.10)
       const bad = []; let seen = 0;
       files.forEach((f) => {
         const bare = fs.readFileSync(path.join(RD, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -2385,7 +2425,12 @@ process.on("beforeExit", () => { console.log("FAIL  非同步測試沒有跑到�
           "ValueError: US_SYMBOL: 「grid」SYMBOL 是 NVDA,要寫成 Binance 股票永續的名稱(例如 NVDA → NVDAUSDT)——請改好後再儲存,或取消勾選",
           "ValueError: US_VENUE: 「grid」的下單標的 NVDAUSDT 在 OKX 沒有對應的股票永續——請改綁有這檔的交易所,或取消勾選後再儲存",
           "ValueError: US_VENUE: 「grid」的下單標的 NVDAUSDT 在 Gate.io 是加密幣、不是股票永續——請改綁有這檔股票永續的交易所,或取消勾選後再儲存"].map((e) => se(e, "save", env));
+        const fxr = se("ValueError: FX_NO_LIVE: 「grid」用到外匯日線,外匯目前只能回測、沒有下單管道——請取消勾選後再儲存", "save", env);
+        ok(`被拒(${env}):FX_NO_LIVE → tr.fxNoLive.rejected,帶顯示名,不落中文原句`, fxr === 'tr.fxNoLive.rejected {"name":"grid","more":""}', fxr);
         ok(`被拒(${env}):US_SYMBOL → tr.usSymbol.rejected、US_VENUE → tr.usVenue.rejected,帶顯示名`, J(us) === J(Array(3).fill('tr.usSymbol.rejected {"name":"grid","more":""}').concat(Array(2).fill('tr.usVenue.rejected {"name":"grid","more":""}'))), J(us));
+        // 程式在最後一次成功回測之後改過(runtime _stale_backtest_refusal 原句):一碼一句、名字換顯示名,不落成中文原句(同網頁 pfRejectText)
+        const stale = se("ValueError: STALE_BACKTEST: 「grid」的程式在最後一次回測之後改過,要先回測成功才能自動下單——到「選擇策略」取消勾選後再儲存,或請 agent 重跑回測", "save", env);
+        ok(`被拒(${env}):STALE_BACKTEST → tr.staleBacktest.rejected,帶顯示名`, stale === 'tr.staleBacktest.rejected {"name":"grid"}', stale);
         // 綁的加密交易所沒有下單標的(runtime _venue_symbol_refusal 原句,1.1.168):名字換顯示名、標的與交易所填進在地句,合約／現貨各一句;超過五檔列五檔再接「等 N 檔」(同網頁);原句形狀對不上照原文那句
         const vsym = ["ValueError: VENUE_SYMBOL: 「grid」的下單標的 XAUUSDT 在 OKX 沒有可下單的合約。請 agent 改成 OKX 上有的標的，或取消勾選後再儲存。",
           "ValueError: VENUE_SYMBOL: 「grid」的下單標的 A、B 在 Gate.io 沒有可下單的現貨。請 agent 改成 Gate.io 上有的標的，或取消勾選後再儲存。",
@@ -2429,6 +2474,13 @@ process.on("beforeExit", () => { console.log("FAIL  非同步測試沒有跑到�
       const got = ["usc", "usb", "usa", "perp", "eth", "draft"].map((n) => trUsSaveRefused(r, n)); globalThis.TR = keepTR;   // 純邏輯段讀的是全域 TR(這個 async 區塊自己有一個 var TR)
       ok("trUsSaveRefused:美股投資組合、裸代號單一標的 → 存了必被拒(Type B 不看檔頭,usb 沒標的照裸代號那條鎖);股票永續單一標的、加密不算;清單只有 srcMarket(雲端草稿)也認得",
         J(got) === J([true, true, true, false, false, true]));
+      // 外匯(runtime 市場 forex):不論型別、標的,存了必被拒(FX_NO_LIVE);雲端清單的 srcMarket 也認得;mixed 外殼分不出、不鎖(存檔照拒)
+      const rf = { strategy_kinds: { fxa: { type: "A", market: "forex" }, fxc: { type: "C", market: "forex" }, mx: { type: "A", market: "mixed" } }, states: { fxa: { symbol: "EURUSD=X" } } };
+      globalThis.TR = { list: [{ name: "fxa" }, { name: "fxc", portfolio: true }, { name: "mx", symbol: "BTCUSDT" }, { name: "cfx", srcMarket: "forex" }] };
+      const gotFx = ["fxa", "fxc", "mx", "cfx"].map((n) => trUsSaveRefused(rf, n)), only = ["fxa", "mx"].map((n) => trFxOnly(rf, n)); globalThis.TR = keepTR;
+      ok("trUsSaveRefused／trFxOnly:外匯策略(A、C、雲端清單)存了必被拒;外匯當濾網的 mixed 不鎖", J(gotFx) === J([true, true, false, true]) && J(only) === J([true, false]), J([gotFx, only]));
+      ok("配置表外匯列的狀態詞是「只能回測」、tooltip sp.fxWhy(美股列照舊 tr.mkt.noAuto／sp.usWhy)",
+        /const fx = trFxOnly\(trReport\(\), n\), why = fx \? "sp\.fxWhy" : "sp\.usWhy";/.test(src) && /t\(fx \? "tr\.mkt\.btOnly" : "tr\.mkt\.noAuto"\)/.test(src));
       ok("存檔框:沒存過、存了必被拒的美股列跟留空的新列一樣不送(blankNew),配置表那一列金額格鎖住、講存檔時不會加入(已存的舊列講會被擋、先取消勾選)",
         /blankNew = inp \? \[\] : names\.filter\(\(n\) => trBlankNew\(n, stored, TR\.edits, TR\.raw\) \|\| \(!\(n in stored\) && trUsSaveRefused\(trReport\(\), n\)\)\);/.test(src)
         && /const usLock = !\(stored\[n\] > 0\) && trUsSaveRefused\(trReport\(\), n\);/.test(src) && /const locked = usLock \|\| \(/.test(src)
@@ -2464,7 +2516,7 @@ process.on("beforeExit", () => { console.log("FAIL  非同步測試沒有跑到�
         t: (k, o) => k + (o ? " " + JSON.stringify(o) : ""), LANG: "zh", PAPER: "paper", CX_VENUES: { okx: { label: "OKX" }, binance: { label: "Binance" } }, srSay() {}, trIsPaper: () => false, trUnit: () => "USDT", trEquity: () => null, trMoneyInto() {}, envHeadState: () => "running", trKeyBad: () => false });
       const pure = src.slice(src.indexOf("/* ── 純邏輯("), src.indexOf("/* ── 純邏輯到此"));
       vm.runInContext(pure.replace(/^const /gm, "var ") + "\nvar trTipSeq = 0;\n"
-        + ["trEl", "trSec", "trTipLabel", "poHelpGroup", "poCfgSec", "trHead", "trFmt", "trReport", "trContracts", "trStored", "trBase", "trNamesOf", "trNames", "trListNames", "trDisplay", "trPickOff", "trPickBtn", "trVenueId", "trVenueLabel", "trStratName", "trTwNamesWant", "trTwName", "trTwNameEl", "trTxfWant", "trRowTxf", "trRowTxfNew", "trCtPend", "trCtStored", "trCt", "trCtGate", "trCtDirty", "trCtRollTag", "trRowMoneyStored", "trCtPayload", "trRowIsLot", "trRowMoney", "trLotsFmt", "trLotsTgtFmt", "trQuoteMap", "trNoSignalYet", "trZoneOf", "trUnknownWhyKey", "trUnknownWhy", "trZoneLabel", "trZoneUnit", "trFxView", "trTwBroker", "trZoneSum", "trTotalText", "trPaintPosCell", "trAmountTable", "trPaperTwOk", "trPaperTw", "trStratHeld", "trGoStartKey", "trTradableFunded", "trPaperCapOf", "trPaperAvailEl", "cxMonoNums"].map(cutF).join("\n"), ctx);
+        + ["trEl", "trSec", "trTipLabel", "poHelpGroup", "poCfgSec", "trHead", "trFmt", "trReport", "trContracts", "trStored", "trBase", "trNamesOf", "trNames", "trListNames", "trDisplay", "trPickOff", "trPickBtn", "trVenueId", "trVenueLabel", "trStratName", "trTwNamesWant", "trTwName", "trTwNameEl", "trTxfWant", "trRowTxf", "trRowTxfNew", "trCtPend", "trCtStored", "trCt", "trCtGate", "trCtDirty", "trCtRollTag", "trRowMoneyStored", "trCtPayload", "trRowIsLot", "trRowMoney", "trLotsFmt", "trLotsTgtFmt", "trQuoteMap", "trNoSignalYet", "trZoneOf", "trUnknownWhyKey", "trUnknownWhy", "trZoneLabel", "trZoneUnit", "trFxView", "trTwBroker", "trZoneSum", "trTotalText", "trPaintPosCell", "trAmountTable", "trPaperTwOk", "trPaperTw", "trStratHeld", "trGoStartKey", "trTradableFunded", "trPaperCapOf", "trPaperAvailEl", "cxMonoNums", "trVenueKind"].map(cutF).join("\n"), ctx);
       const venuesOf = (id) => ({ [id]: { credentials: true, pair: true, order: true, account: true } });
       const bag = (venue, amounts, o) => ({ env: "local", list: L, listLoaded: true, picked: null, sent: null, save: null, edits: {}, bad: {}, st: { alive: true, report: Object.assign({ venues: venuesOf(venue), config: { amounts } }, STALE) }, ...o });
       const paint = (b, states) => { ctx.TR = b; const all = flat(vm.runInContext("TR = this.TR; trAmountTable(trNames(), trBase(), this.STATES)", Object.assign(ctx, { STATES: states || {} })));

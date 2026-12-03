@@ -119,6 +119,26 @@ def _desktop_denied(r):
         raise DataAccessError(_NO_ACCESS_MSG)
 
 
+_NO_KEY_HEADERS_MSG = (
+    "Blave answered 422 ERR001: this request carried no api-key / secret-key headers, so it was "
+    "read as a sign-in that is not there. Pass headers built as AGENTS.md › Blave API Headers says: "
+    "load_dotenv(), then {'api-key': os.environ['blave_api_key'], 'secret-key': "
+    "os.environ['blave_secret_key']}. If .env holds no Blave key, this turn has no Blave data: stop "
+    "here, do not look for credentials anywhere else.")
+
+
+def _no_key_headers(r):
+    """A Blave route that also takes a sign-in (token_or_api_plan_required) answers a request
+    without both key headers 422 ERR001 "Token is invalid or expired." — say what is missing.
+    Both keys sent and still 422 ERR001: not that case — the raw HTTPError stays visible."""
+    if r.status_code != 422 or 'ERR001' not in r.text:
+        return
+    sent = getattr(getattr(r, 'request', None), 'headers', None) or {}
+    if sent.get('api-key') and sent.get('secret-key'):
+        return
+    raise DataAccessError(_NO_KEY_HEADERS_MSG)
+
+
 def _note_clock(r, t0, t1):
     """The api's Date header against this machine's clock (lib/tw_clock: a clock minutes off
     holds Taiwan futures entries). A workspace without the module skips it."""
@@ -167,6 +187,7 @@ def _retry_get(url, max_retries=6, _method='get', _body_on_5xx=False, **kwargs):
         if r.status_code != 429 and r.status_code < 500:
             if blave:
                 _desktop_denied(r)
+                _no_key_headers(r)
             try:
                 r.raise_for_status()
             except requests.HTTPError as exc:
@@ -201,6 +222,12 @@ def _next_month(ym):
     """'2022-01' → '2022-02', '2022-12' → '2023-01'"""
     y, m = int(ym[:4]), int(ym[5:7])
     return f'{y+1}-01' if m == 12 else f'{y}-{m+1:02d}'
+
+
+def _ymd(value):
+    """A date, datetime or Timestamp → 'YYYY-MM-DD'; anything else (str, None) unchanged —
+    the cache helpers slice start / end as strings."""
+    return value.strftime('%Y-%m-%d') if hasattr(value, 'strftime') else value
 
 
 def _iter_months(start_str, end_str):
@@ -500,6 +527,7 @@ def _extend_cache_monthly(prefix, params, fetch_raw_fn, start, end,
     Daily-frequency prefixes listed in _SINGLE_FILE_PREFIXES are routed to the
     one-file-per-id layout (_extend_cache_single) — same contract, same return.
     """
+    start, end = _ymd(start), _ymd(end)
     if prefix in _SINGLE_FILE_PREFIXES:
         if empty_marker_ttl_hours is not None:
             raise ValueError(f'{prefix}: empty_marker_ttl_hours is monthly-layout only')
@@ -1435,6 +1463,16 @@ _BINGX_PAGE = 1000
 _EPOCH = datetime(1970, 1, 1)
 
 
+# BingX's "busy" codes (HTTP 200, the code in the body): 100410 rate limit, 100500 internal error —
+# the same pair lib/order_bingx.py RETRYABLE_CODES retries. Waits before each retry of the page.
+_BINGX_BUSY_CODES = (100410, 100500)
+_BINGX_BUSY_WAITS = (2, 4, 8)
+
+
+class BingXBusy(RuntimeError):
+    """BingX kept answering 100410 (rate limit) / 100500 after every retry — not a bug in lib."""
+
+
 def _fetch_bingx_kline_raw(symbol, interval, start, end):
     bx_interval = _BINGX_INTERVALS.get(interval)
     if bx_interval is None:
@@ -1447,11 +1485,20 @@ def _fetch_bingx_kline_raw(symbol, interval, start, end):
 
     rows, cursor_ms, prev_oldest = [], end_ms, None
     while cursor_ms > start_ms:
-        r = _retry_get(f'{_BINGX_BASE}/openApi/swap/v3/quote/klines', params={
-            'symbol': symbol, 'interval': bx_interval,
-            'startTime': start_ms, 'endTime': cursor_ms, 'limit': _BINGX_PAGE,
-        }, timeout=30)
-        body = r.json()
+        for wait in (*_BINGX_BUSY_WAITS, None):
+            r = _retry_get(f'{_BINGX_BASE}/openApi/swap/v3/quote/klines', params={
+                'symbol': symbol, 'interval': bx_interval,
+                'startTime': start_ms, 'endTime': cursor_ms, 'limit': _BINGX_PAGE,
+            }, timeout=30)
+            body = r.json()
+            if body.get('code') not in _BINGX_BUSY_CODES or wait is None:
+                break
+            print(f"  BingX kline code={body.get('code')} — retrying the page in {wait}s")
+            time.sleep(wait)
+        if body.get('code') in _BINGX_BUSY_CODES:
+            raise BingXBusy(f"BingX kline {symbol} {bx_interval}: still code={body.get('code')} "
+                            f"({body.get('msg')}) after {len(_BINGX_BUSY_WAITS)} retries — BingX is "
+                            f"throttling; run it again in a minute")
         # BingX signals errors in the body with HTTP 200, so raise_for_status
         # inside _retry_get sees nothing. Fail loud rather than return a short
         # series that looks like "the contract just has no history there".
@@ -1494,6 +1541,119 @@ def fetch_bingx_kline(symbol, interval, start, end):
         start, end,
     )
     return _drop_forming_bar(_sanity_check_ohlc(df, f'{symbol} {interval} bingx_kline'), interval)
+
+
+_BITUNIX_KLINE = 'https://fapi.bitunix.com/api/v1/futures/market/kline'
+
+# Bitunix spells minutes 'm' and has no 3-minute bar.
+_BITUNIX_INTERVALS = {
+    '1min': '1m', '5min': '5m', '15min': '15m', '30min': '30m',
+    '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '8h': '8h', '12h': '12h',
+    '1d': '1d', '3d': '3d', '1w': '1w',
+}
+
+# Docs (changelog 2026-10-27): at most 200 bars a page, paged back from endTime with limit (no
+# startTime), the bar opening AT endTime excluded, closed bars only; 10 requests/s per IP.
+# Until that date the history query could skip bars in the middle of a range, so every series
+# is checked for holes and a hole is asked for once more before anything is returned.
+_BITUNIX_PAGE = 200
+_BITUNIX_LIMITER = _RateLimiter(5, 1)
+
+
+def _bitunix_page(symbol, bx_interval, end_ms, limit):
+    _BITUNIX_LIMITER.acquire()
+    body = _retry_get(_BITUNIX_KLINE, params={
+        'symbol': symbol, 'interval': bx_interval, 'endTime': end_ms, 'limit': limit,
+    }, timeout=30).json()
+    # errors are HTTP 200 with a non-zero code: a short series must never pass for "no history"
+    if str(body.get('code')) != '0':
+        raise RuntimeError(f"Bitunix kline {symbol} {bx_interval}: code={body.get('code')} {body.get('msg')}")
+    return [r for r in body.get('data') or [] if isinstance(r, dict) and r.get('time') is not None]
+
+
+def _kline_holes(times_ms, step_ms):
+    """(after_ms, before_ms) for every pair of neighbouring bars further apart than one step."""
+    return [(a, b) for a, b in zip(times_ms, times_ms[1:]) if b - a > step_ms]
+
+
+def _bitunix_hole_text(symbol, interval, times_ms, step_ms):
+    """None when the bars run without a hole, else the message naming the first one."""
+    holes = _kline_holes(times_ms, step_ms)
+    if not holes:
+        return None
+    first = pd.Timestamp(holes[0][0], unit='ms', tz='UTC')
+    missing = sum((b - a) // step_ms - 1 for a, b in holes)
+    return (f"Bitunix kline {symbol} {interval}: {missing} bar(s) missing in {len(holes)} hole(s), "
+            f"first after {first:%Y-%m-%d %H:%M} UTC (asked for again, still missing)")
+
+
+def _fetch_bitunix_kline_raw(symbol, interval, start, end, allow_gaps=False):
+    bx_interval = _BITUNIX_INTERVALS.get(interval)
+    if bx_interval is None:
+        raise ValueError(f"fetch_bitunix_kline: unsupported interval {interval!r} "
+                         f"(supported: {', '.join(_BITUNIX_INTERVALS)})")
+    step_ms = int(pd.Timedelta(interval).total_seconds() * 1000)
+    to_ms = lambda s: int((datetime.strptime(s, '%Y-%m-%d') - _EPOCH).total_seconds() * 1000)
+    start_ms = to_ms(start)
+    end_ms = to_ms(end) if end else int(
+        (datetime.now(timezone.utc).replace(tzinfo=None) - _EPOCH).total_seconds() * 1000)
+
+    bars, cursor_ms = {}, end_ms
+    while cursor_ms > start_ms:
+        page = _bitunix_page(symbol, bx_interval, cursor_ms, _BITUNIX_PAGE)
+        if not page:
+            break
+        for r in page:
+            bars[int(r['time'])] = r
+        oldest = min(int(r['time']) for r in page)
+        if oldest >= cursor_ms:
+            break            # no progress — stop instead of spinning forever
+        cursor_ms = oldest
+    times = sorted(t for t in bars if start_ms <= t < end_ms)
+    for after, before in _kline_holes(times, step_ms):
+        missing = (before - after) // step_ms - 1
+        for r in _bitunix_page(symbol, bx_interval, before, min(_BITUNIX_PAGE, missing + 1)):
+            bars.setdefault(int(r['time']), r)
+
+    cols = ['Open', 'High', 'Low', 'Close', 'Volume']
+    rows = [bars[t] for t in sorted(bars) if start_ms <= t < end_ms]
+    # raised HERE, before the monthly cache writes anything: a hole kept in an immutable past
+    # month would raise forever, even after Bitunix fills it in
+    hole = _bitunix_hole_text(symbol, interval, [int(r['time']) for r in rows], step_ms)
+    if hole and not allow_gaps:
+        raise RuntimeError(hole + " — pass allow_gaps=True to use the series with its holes")
+    if hole:
+        logging.warning(hole)
+    if not rows:
+        return pd.DataFrame(columns=cols)
+    # baseVol is the coin volume (docs: "Volume in base coin")
+    df = pd.DataFrame([[r['time'], r['open'], r['high'], r['low'], r['close'], r.get('baseVol', 0)]
+                       for r in rows], columns=['time'] + cols)
+    df['time'] = pd.to_datetime(df['time'].astype('int64'), unit='ms', utc=True)
+    df = df.set_index('time').sort_index()
+    df = df[~df.index.duplicated(keep='first')]
+    return df[cols].astype(float)
+
+
+def fetch_bitunix_kline(symbol, interval, start, end, allow_gaps=False):
+    """OHLCV for a Bitunix USDT perpetual, straight from Bitunix's public API — no key needed.
+
+    `symbol` is the strategy's dashless SYMBOL ('BTCUSDT') — Bitunix names its contracts the
+    same way. Volume is in coins. No '3min'. Bars missing in the middle of the series (Bitunix's
+    history query skipped some until 2026-10-27; a maintenance window is a real hole) are asked
+    for once more; still missing → RuntimeError naming the first hole, unless allow_gaps=True
+    (then the holes are logged and left as they are — say so wherever the result is reported).
+    A series with a hole is never cached: allow_gaps=True reads Bitunix straight, every call.
+    """
+    if allow_gaps:
+        df = _fetch_bitunix_kline_raw(symbol, interval, start, end, allow_gaps=True)
+    else:
+        df = _extend_cache_monthly(
+            'bitunix_kline', {'symbol': symbol, 'period': interval},
+            lambda s, e: _fetch_bitunix_kline_raw(symbol, interval, s, e),
+            start, end,
+        )
+    return _drop_forming_bar(_sanity_check_ohlc(df, f'{symbol} {interval} bitunix_kline'), interval)
 
 
 _OKX_CANDLES = 'https://www.okx.com/api/v5/market/history-candles'
@@ -1614,6 +1774,21 @@ _BINANCE_INFLIGHT = threading.BoundedSemaphore(10)
 _BINANCE_INTERVALS = {**_BINGX_INTERVALS, **{v: v for v in _BINGX_INTERVALS.values()}}
 
 
+class BinanceUnavailable(requests.HTTPError):
+    """Binance answered 451: it refuses requests from where this network is. Not a bug and not
+    transient — no retry, no other host or key gets past it."""
+
+
+class BinanceSymbolNotFound(requests.HTTPError, LookupError):
+    """Binance has no such symbol (400, body code -1121 "Invalid symbol."). Still an HTTPError
+    with the body in its text: lib/paper_data._binance_last matches '"code":-1121' on it."""
+
+
+_BINANCE_451_MSG = ("Binance refuses requests from where this network is (HTTP 451, restricted location). "
+                    "Retrying will not help; do not try another Binance host or API key. Tell the user "
+                    "Binance market data cannot be reached from this network.")
+
+
 def _binance_get(url, params, max_retries=6, timeout=30, max_wait=None):
     """GET a public Binance endpoint, honouring Retry-After on 429/418.
 
@@ -1646,12 +1821,25 @@ def _binance_get(url, params, max_retries=6, timeout=30, max_wait=None):
                 break   # a caller that cannot wait (a report brick) gives up instead
             time.sleep(min(wait, 300 if max_wait is None else max_wait))
             continue
+        if r.status_code == 451:
+            raise BinanceUnavailable(_BINANCE_451_MSG, response=r)
         try:
             r.raise_for_status()
         except requests.HTTPError as exc:
             # Binance puts the reason in the body ({"code":-1121,"msg":"Invalid
-            # symbol."}); raise_for_status() alone would say only "400".
-            raise requests.HTTPError(f'{exc} — {r.text[:200]}', response=r) from exc
+            # symbol."}); raise_for_status() alone would say only "400". The code also
+            # goes outside the braces: an error report scrubs {…} bodies.
+            try:
+                code = r.json().get('code')
+            except (ValueError, AttributeError):
+                code = None
+            if code == -1121:
+                raise BinanceSymbolNotFound(
+                    f"Binance has no symbol {params.get('symbol') or params.get('symbols') or ''} "
+                    f"(binance code=-1121) — check the ticker; it may be delisted or not a USDT-M perp. "
+                    f"{r.text[:200]}", response=r) from exc
+            where = f' binance code={code}' if code is not None else ''
+            raise requests.HTTPError(f'{exc}{where} — {r.text[:200]}', response=r) from exc
         return r
     r.raise_for_status()
     return r
@@ -2025,7 +2213,8 @@ def fetch_cvd_table(headers):
     Basis: each exchange's own reported taker turnover, never volume × a borrowed price —
     Binance = the 5-minute kline's taker-buy quote volume (sell = the bar's total minus
     it), OKX = its USD taker volume, Gate = taker contracts × the same row's multiplier
-    and mark price. Perpetuals only: **no spot, and not trade-by-trade**. Returns a dict:
+    and mark price. Perpetuals only: **no spot, and not trade-by-trade** (spot next to the
+    perpetual: fetch_cvd_spot_perp). Returns a dict:
       coins[]: token, token_id, buy_24h / sell_24h, net_1h / net_4h / net_24h (USD;
         net = buy − sell), by_exchange{name: {buy_24h, sell_24h, net_1h, net_4h, net_24h}}
       exchanges[]: binance / okx / gate — whole-market buy_24h / sell_24h / net_24h,
@@ -2053,6 +2242,50 @@ def fetch_cvd_coin(symbol, headers):
     `symbol` accepts BTC / BTCUSDT / btc. 404 → None; 503 propagates."""
     return _raw_snapshot('taker_intensity/get_cvd_coin', headers,
                          {'symbol': symbol}, allow_404=True)
+
+
+_CVD_SPOT_PERP_RANGES = ('3m', '1y', 'all')
+
+
+def fetch_cvd_spot_perp(symbol, headers, range='1y'):
+    """現貨與永續 CVD — one coin's net taker flow on the Binance USDT spot pair next to the
+    Binance USDT perpetual (GET /taker_intensity/get_cvd_spot_perp), each as a rolling
+    7 / 30 / 90-day share of turnover: (taker buy − taker sell) ÷ total turnover × 100.
+    Binance only, from 5-minute bars — a different basis from fetch_cvd_table / fetch_cvd_coin
+    (3 exchanges, perps, net USD); never add the two or compare their levels.
+    range: '3m' (last 90 days, hourly) / '1y' (last 365 days, every 4 h; default) / 'all'
+    (from 2021-01-01 or the later listing, daily); anything else raises ValueError here,
+    nothing is sent. Returns a dict of parallel arrays, old → new:
+      symbol (normalised coin), has_spot, spot_pair / perp_symbol (1000PEPEUSDT perp ↔
+        PEPEUSDT spot), range, resolution_s (3600 / 14400 / 86400), updated_at (epoch
+        seconds, close of the last 5-minute bar both markets have)
+      t[]: epoch seconds on the resolution_s grid; the LAST element is always updated_at, so
+        it can sit off the grid
+      price[]: spot close at each t (None when that step has no spot bar)
+      windows{'7','30','90'} (string keys): spot_pct[] / perp_pct[] (%, positive = taker
+        buying exceeds selling), spot_vol[] / perp_vol[] (USDT turnover over the window),
+        available (both markets listed long enough for the window), median {spot, perp,
+        since} over the whole 'all' history (None under one year of samples). It is
+        computed up to NOW: as a backtest threshold it is look-ahead — read the current
+        value against it, and build a backtest threshold from past data only (a rolling /
+        expanding median of the series, or a fixed number)
+    A point is None when that market has under 80% of the window's bars (young listing or
+    missing bars) — never filled; spot and perp are judged separately. Each point already
+    covers its whole window, so neighbours overlap: this is a rolling share, not a cumulative
+    line. `has_spot: False` (Binance has no USDT spot pair or no USDT perp for the coin) comes
+    back as {'symbol', 'has_spot'} only — check it before indexing.
+    As a DataFrame: pd.DataFrame({'spot': w['spot_pct'], 'perp': w['perp_pct']},
+    index=pd.to_datetime(out['t'], unit='s', utc=True)) with w = out['windows']['30'].
+    `symbol` accepts BTC / BTCUSDT / btc. 404 → None; 503 (the series is being rebuilt, bars
+    not landed yet) is retried, then propagates.
+    Capped at 200 calls/hour per API key (429), and every call counts, 404 and 503 included —
+    a call that meets 503 is retried, so that one call can use up to 6 of the 200. Never loop
+    it over a universe; one call already carries all three windows. No local cache: in a
+    backtest, a scan or an iteration fetch once and reuse the dict, never refetch per run."""
+    if range not in _CVD_SPOT_PERP_RANGES:
+        raise ValueError(f'range must be one of {_CVD_SPOT_PERP_RANGES}, got {range!r}')
+    return _raw_snapshot('taker_intensity/get_cvd_spot_perp', headers,
+                         {'symbol': symbol, 'range': range}, allow_404=True)
 
 
 def fetch_liquidation_exchanges(headers, hours=24, top_n=10):
@@ -4914,9 +5147,11 @@ def fetch_twstock_screener(headers, filters=None, include_types=None, sort=None,
       {'indicator': <numeric key>, 'operator_id': 1 '>' | 2 '<' | 3 '>=' | 4 '<=', 'value': n}
       {'indicator': 'market' | 'industry' | 'theme', 'op': 'in' | 'not_in', 'values': [...]}
       {'indicator': 'exclude', 'values': ['disposal', 'notice']}   drop 處置股 / 注意股
-    Numeric keys: per, pbr (倍), dividend_yield, roe_ttm, gross_margin_q, operating_margin_q,
-    rev_yoy, ret_{5,20,60}d (percent), eps_ttm, close (元), market_cap, turnover_20d,
-    foreign_{5,20,60}d, trust_{5,20,60}d (億元 — `market_cap >= 300` is 300 億). A null value
+    Numeric keys: per, pbr, debt_to_equity, interest_coverage_ttm (倍), dividend_yield, roe_ttm,
+    gross_margin_q, operating_margin_q, rev_yoy, eps_yoy_q, eps_yoy_std_8q (8-quarter std of
+    EPS YoY), debt_ratio, current_ratio, ret_{5,20,60}d (percent), eps_ttm, close (元),
+    market_cap, turnover_20d, fcf_ttm, foreign_{5,20,60}d, trust_{5,20,60}d (億元 —
+    `market_cap >= 300` is 300 億). A null value
     never matches. industry values are the 產業別 codes ('24' 半導體, see TWSE_INDUSTRY_NAMES).
     include_types: add any of 'etf', 'etn', 'reit', 'preferred', 'dr' (default: common stock
     only). sort: {'indicator': <numeric key>, 'dir': 'asc' | 'desc'} (default market cap,
@@ -5347,6 +5582,7 @@ def _fetch_batch_cached(prefix, batch_url, id_param_name, raw_fn, parse_fn, ids,
     bulk_endpoint                                  台股 /bulk name: phase 1's delta comes from one
                                                    whole-market request when to_extend is large
     """
+    start, end = _ymd(start), _ymd(end)
     results, uncached = {}, []
 
     single = prefix in _SINGLE_FILE_PREFIXES
@@ -8272,6 +8508,15 @@ class UsStockNotFound(LookupError):
     asks the same Yahoo, so the chain stops here."""
 
 
+# What differs between the markets served from Yahoo's daily chart. type: the meta
+# instrumentType a new market's answer must carry (with exchangeTimezoneName == tz) — None for
+# the US, whose answers are EQUITY / ETF / MUTUALFUND and whose recorded fixtures predate the check.
+_US_MARKET = {'tz': _US_TZ, 'prefix': _US_PREFIX, 'feed': 'usstock_price', 'type': None,
+              'what': 'US ticker', 'label': 'US', 'cache_sym': lambda s: s,
+              'closed': lambda d: us_market_closed(d),
+              'unavailable': UsStockUnavailable, 'not_found': UsStockNotFound}
+
+
 def _us_live_tick():
     """A live tick, or a live lib.runner / wait_for_bar fetch under us_live_strategy — even inside
     a scheduled report (BLAVE_SCHEDULED_RUN=1): its run.py can call lib.runner.run on a picked
@@ -8370,8 +8615,14 @@ def _us_check_block(src):
 
 def _us_symbol(symbol):
     """'aapl' → 'AAPL', 'BRK.B' → 'BRK-B' (Yahoo's class-share spelling). ValueError naming the
-    right fetcher for a Taiwan id or a Binance perp, and for anything that is not a ticker."""
+    right fetcher for a Taiwan id, a currency pair or a Binance perp, and for anything that is not
+    a ticker."""
     s = str(symbol or '').strip().upper()
+    if s.endswith(('.SS', '.SZ')):
+        raise ValueError(f"fetch_usstock_price: {symbol!r} is a Shanghai / Shenzhen A-share code — "
+                         f"A-share daily bars are not offered")
+    if re.fullmatch(r'[A-Z]{6}(=X)?', s):
+        raise ValueError(f"fetch_usstock_price: {symbol!r} is a currency pair — use fetch_forex_price")
     if s[:1].isdigit():
         raise ValueError(f"fetch_usstock_price: {symbol!r} looks like a Taiwan stock id — "
                          f"use fetch_twstock_price")
@@ -8433,8 +8684,9 @@ def _us_tidy(df):
     return df[~df.index.duplicated(keep='last')].sort_index()
 
 
-def _fetch_usstock_yahoo_raw(sym):
-    """The whole daily history in one v8 chart answer → _US_RAW_COLS."""
+def _yahoo_chart(sym, mk):
+    """One v8 chart answer for `sym` → its result dict (meta, timestamp, indicators), raising
+    the market's NotFound / Unavailable."""
     r = _yahoo_get(_YAHOO_CHART + sym, {'interval': '1d', 'events': 'div,splits',
                                         'period1': _YAHOO_PERIOD1, 'period2': int(time.time()) + 86400})
     try:
@@ -8443,24 +8695,35 @@ def _fetch_usstock_yahoo_raw(sym):
         j = {}
     err = (j.get('chart') or {}).get('error') or {}
     if r.status_code == 404 and err.get('code') == 'Not Found':
-        raise UsStockNotFound(f"Yahoo has no US ticker {sym!r} ({err.get('description')}) — "
+        raise mk['not_found'](f"Yahoo has no {mk['what']} {sym!r} ({err.get('description')}) — "
                               f"check the symbol with the user")
     r.raise_for_status()
     if err:
-        raise UsStockUnavailable(f"Yahoo chart {sym}: {err.get('code')} {str(err.get('description'))[:120]}")
+        raise mk['unavailable'](f"Yahoo chart {sym}: {err.get('code')} {str(err.get('description'))[:120]}")
     res = ((j.get('chart') or {}).get('result') or [None])[0] or {}
-    stamps = res.get('timestamp') or []
-    if not stamps:
+    if not res.get('timestamp'):
         # a ticker Yahoo does not have is a 404 (above); 200 with nothing in it is a soft block or
         # a glitch, and caching it would serve an empty history until the next bar is final
-        raise UsStockUnavailable(f'Yahoo chart {sym}: 200 with no bars')
+        raise mk['unavailable'](f'Yahoo chart {sym}: 200 with no bars')
+    if mk['type']:
+        meta = res.get('meta') or {}
+        got = (meta.get('instrumentType'), meta.get('exchangeTimezoneName'))
+        if got != (mk['type'], mk['tz']):
+            raise mk['unavailable'](f"Yahoo chart {sym}: instrumentType / exchangeTimezoneName are {got}, "
+                                    f"not {(mk['type'], mk['tz'])} — not served")
+    return res
+
+
+def _fetch_usstock_yahoo_raw(sym):
+    """The whole daily history in one v8 chart answer → _US_RAW_COLS."""
+    res = _yahoo_chart(sym, _US_MARKET)
     ind = res.get('indicators') or {}
     q = (ind.get('quote') or [{}])[0] or {}
     adj = ((ind.get('adjclose') or [{}])[0] or {}).get('adjclose')
     if adj is None:
         # without it the caliber cannot be reached — never hand back half-adjusted bars
         raise UsStockUnavailable(f'Yahoo chart {sym}: the answer has no adjclose series')
-    idx = pd.to_datetime(stamps, unit='s', utc=True).tz_convert(_US_TZ).tz_localize(None).normalize()
+    idx = pd.to_datetime(res['timestamp'], unit='s', utc=True).tz_convert(_US_TZ).tz_localize(None).normalize()
     return _us_tidy(pd.DataFrame({'Open': q.get('open'), 'High': q.get('high'), 'Low': q.get('low'),
                                   'Close': q.get('close'), 'AdjClose': adj,
                                   'Volume': q.get('volume')}, index=idx))
@@ -8515,9 +8778,14 @@ def _us_adjust(raw):
     return out
 
 
+def _final_at(days, mk):
+    """Naive exchange-zone dates → when each day's bar is final (FEED_TIMING[mk['feed']])."""
+    return FEED_TIMING[mk['feed']]['available'](pd.DatetimeIndex(days).tz_localize(mk['tz']))
+
+
 def _us_final_at(days):
     """Naive New York dates → when each day's bar is final (FEED_TIMING['usstock_price'])."""
-    return FEED_TIMING['usstock_price']['available'](pd.DatetimeIndex(days).tz_localize(_US_TZ))
+    return _final_at(days, _US_MARKET)
 
 
 # NYSE full-day closures outside the rule table below (national days of mourning, storms).
@@ -8553,64 +8821,142 @@ def us_market_closed(day):
     return d in _Nyse().holidays(d - pd.Timedelta(days=3), d + pd.Timedelta(days=3))
 
 
-def _us_published(df, now):
+def _published(df, now, mk):
     """Rows whose bar is final by `now`: Yahoo hands today's bar back while the session is still
     open, and a half session must reach neither the cache nor a backtest."""
     if df.empty:
         return df
-    return df[np.asarray(_us_final_at(df.index) <= now)]
+    return df[np.asarray(_final_at(df.index, mk) <= now)]
 
 
-def _us_stale(fetched_at, end, now):
+def _us_published(df, now):
+    return _published(df, now, _US_MARKET)
+
+
+# A snapshot missing the latest final bar the request covers is asked again at most this often:
+# Yahoo's first answer after the bar is due can still lack it (a day the exchange did trade).
+_YAHOO_RECHECK = pd.Timedelta(hours=1)
+_YAHOO_RECENT = pd.Timedelta(days=7)
+
+
+def _stale(fetched_at, end, now, mk, last=None):
     """True when a snapshot taken at `fetched_at` may lack a bar the request covers: the latest
-    weekday on or before min(end, New York today) whose bar is final by `now` became final after
-    the snapshot. A market holiday counts as a weekday — one refetch it did not need."""
-    day = now.tz_convert(_US_TZ).tz_localize(None).normalize()
+    weekday on or before min(end, exchange-zone today) whose bar is final by `now` became final
+    after the snapshot — or, when the snapshot's `last` bar is older than that day and the
+    market traded it (mk['closed']) within the last _YAHOO_RECENT, the snapshot is _YAHOO_RECHECK
+    old (an old `end` past a delisted ticker's last bar is not a missing bar). A holiday the closed
+    rule does not know costs one refetch per _YAHOO_RECHECK that day."""
+    today = now.tz_convert(mk['tz']).tz_localize(None).normalize()
+    day = today
     if end:
         day = min(day, pd.Timestamp(end))
     for _ in range(7):
         if day.dayofweek < 5:
-            final = _us_final_at([day])[0]
+            final = _final_at([day], mk)[0]
             if final <= now:
-                return final > fetched_at
+                if final > fetched_at:
+                    return True
+                return (last is not None and pd.Timestamp(last) < day and today - day <= _YAHOO_RECENT
+                        and not mk['closed'](day) and now - fetched_at >= _YAHOO_RECHECK)
         day -= pd.Timedelta(days=1)
     return False
 
 
-def _us_cache_read(sym, src):
-    path = _single_path(_US_PREFIX, {'symbol': sym, 'src': src})
+def _us_stale(fetched_at, end, now, last=None):
+    return _stale(fetched_at, end, now, _US_MARKET, last)
+
+
+def _yahoo_cache_read(prefix, sym, src):
+    """(snapshot, fetched_at, meta) — (None, None, {}) when absent or unreadable."""
+    path = _single_path(prefix, {'symbol': sym, 'src': src})
     try:
         meta = json.loads((_read_schema(path).metadata or {})[_META_KEY])
-        return _read_parquet(path), pd.Timestamp(meta['fetched_at'], tz='UTC')
+        return _read_parquet(path), pd.Timestamp(meta['fetched_at'], tz='UTC'), meta
     except Exception:
-        return None, None
+        return None, None, {}
+
+
+def _us_cache_read(sym, src):
+    df, fetched_at, _ = _yahoo_cache_read(_US_PREFIX, sym, src)
+    return df, fetched_at
+
+
+def _yahoo_merge(new, old):
+    """(snapshot to keep, ⚠️ text or None) for a fresh answer `new` against the cached `old`.
+    An answer that starts later than the cache (a truncated history no empty / no-adjclose / 404
+    check catches) keeps the cached bars before its first one, rescaled onto its factors at the
+    median ratio over the shared days (split: OHLC and Volume; dividend: AdjClose — one revised
+    day cannot shift the seam), and takes everything else —
+    newer bars included — from `new`. When the shared days disagree after that (the ticker now
+    names something else) or there are none, `new` replaces the cache as before."""
+    if old is None or old.empty or new.empty or new.index[0] <= old.index[0]:
+        return new, None
+    shared = new.index.intersection(old.index)
+    if not len(shared):
+        return new, f"starts {new.index[0].date()}, after every cached bar — it replaces the cache"
+    s = float((new.loc[shared, 'Close'] / old.loc[shared, 'Close']).median())
+    prices = [c for c in ('Open', 'High', 'Low', 'Close') if c in old.columns]
+    head = old.copy()
+    head[prices] = head[prices] * s
+    if 'Volume' in head.columns:
+        head['Volume'] = head['Volume'] / s
+    if 'AdjClose' in head.columns:
+        head['AdjClose'] = head['AdjClose'] * float((new.loc[shared, 'AdjClose'] / old.loc[shared, 'AdjClose']).median())
+    if not ((head.loc[shared, 'Close'] / new.loc[shared, 'Close'] - 1).abs() < 0.01).mean() >= 0.99:
+        return new, (f"starts {new.index[0].date()} and disagrees with the cached bars on the days both "
+                     f"hold — it replaces the cache")
+    head = head[head.index < new.index[0]]
+    return (pd.concat([head, new]).sort_index(),
+            f"starts {new.index[0].date()}, the cached one {old.index[0].date()} — the {len(head)} earlier "
+            f"cached bars are kept")
+
+
+def _yahoo_daily(sym, end, mk, sources):
+    """Raw snapshot for `sym` from the first of `sources` ((src, label, fetch), read at call time
+    so a test can replace a fetcher) that can serve it, cached or fetched, with attrs['source']
+    naming it and attrs['null_days'] the dates whose null close was dropped (forex). Each call
+    answers from ONE source's snapshot."""
+    now = pd.Timestamp.now(tz='UTC')
+    failed = []
+    for i, (src, label, fetch) in enumerate(sources):
+        key = {'symbol': mk['cache_sym'](sym), 'src': src}
+        df, fetched_at, meta = _yahoo_cache_read(mk['prefix'], key['symbol'], src)
+        if df is None or _stale(fetched_at, end, now, mk, df.index.max() if len(df) else None):
+            try:
+                new = _published(fetch(sym), now, mk)
+            except mk['not_found']:
+                raise
+            except Exception as e:
+                failed.append(f'{label}: {type(e).__name__}: {str(e)[:120]}')
+                print(f"  ⚠️  {sym} daily bars: {failed[-1]} — "
+                      + (f'trying {sources[i + 1][1]}' if i + 1 < len(sources) else 'no source left'))
+                continue
+            null_days = new.attrs.get('null_days')
+            merged, why = _yahoo_merge(new, df)
+            if why:
+                print(f"  ⚠️  {sym} daily bars: {label}'s answer {why}")
+            if merged is not new:
+                null_days = None if null_days is None else sorted(
+                    {d for d in meta.get('null_days') or () if pd.Timestamp(d) < new.index[0]} | set(null_days))
+                new = merged
+            meta = {'fetched_at': now.strftime(_META_TS_FMT)}
+            if null_days is not None:
+                meta['null_days'] = list(null_days)
+            _write_single(mk['prefix'], key, new, meta)
+            df = new
+        df.attrs['source'] = label
+        df.attrs['null_days'] = list(meta.get('null_days') or [])
+        logging.info('%s daily bars served by %s', sym, label)
+        return df
+    raise mk['unavailable'](f"{sym}: no {mk['label']} daily bars this time — {'; '.join(failed)}")
 
 
 def _usstock_daily(sym, end):
     """Raw snapshot for `sym` from the first source that can serve it, cached or fetched, with
     attrs['source'] naming it. Each call answers from ONE source's snapshot."""
     _us_request_gate()
-    now = pd.Timestamp.now(tz='UTC')
-    failed = []
-    for src, label, fetch in (('yahoo', 'Yahoo', _fetch_usstock_yahoo_raw),
-                              ('yfinance', 'yfinance', _fetch_usstock_yfinance_raw)):
-        df, fetched_at = _us_cache_read(sym, src)
-        if df is None or _us_stale(fetched_at, end, now):
-            try:
-                df = _us_published(fetch(sym), now)
-            except UsStockNotFound:
-                raise
-            except Exception as e:
-                failed.append(f'{label}: {type(e).__name__}: {str(e)[:120]}')
-                print(f"  ⚠️  {sym} daily bars: {failed[-1]} — "
-                      + ('trying yfinance' if src == 'yahoo' else 'no source left'))
-                continue
-            _write_single(_US_PREFIX, {'symbol': sym, 'src': src}, df,
-                          {'fetched_at': now.strftime(_META_TS_FMT)})
-        df.attrs['source'] = label
-        logging.info('%s daily bars served by %s', sym, label)
-        return df
-    raise UsStockUnavailable(f"{sym}: no US daily bars this time — {'; '.join(failed)}")
+    return _yahoo_daily(sym, end, _US_MARKET, (('yahoo', 'Yahoo', _fetch_usstock_yahoo_raw),
+                                               ('yfinance', 'yfinance', _fetch_usstock_yfinance_raw)))
 
 
 def fetch_usstock_price(symbol, start, end, headers=None):
@@ -8653,6 +8999,142 @@ def fetch_usstock_price(symbol, start, end, headers=None):
     return df
 
 
+# ── Forex daily bars: Yahoo Finance ─────────────────────────────────────────────
+# Same endpoint, throttle, circuit breaker and caching as the US bars above, on the user's own
+# machine (desktop and cloud alike, data-onboarding canon §9). Backtest only: no supported venue
+# trades a currency pair, so a live tick never fetches it (ForexNotHere) and the save refuses
+# any strategy that calls it (runtime command_listener FX_NO_LIVE). No yfinance fallback: its
+# history() normalizes today's running bar to 00:00, so the running bar cannot be told apart.
+#
+# Measured 2026-11-30 (EURUSD=X, USDJPY=X, USDTWD=X, full history against 30 days of 1h bars):
+# a day's bar is stamped 00:00 Europe/London (23:00 UTC under BST) and today's running bar
+# carries the current time instead; High / Low span that London day to a few bp, but from 2011
+# the daily `close` is within a few bp of the same bar's open (97–100 % of bars, |close − open|
+# under a tenth of the range) — a 00:00 print, not the day's last. The next bar's Open sits from
+# the day's last 1h close a median 2.5 bp (EURUSD) / 1.9 bp (USDJPY) Monday–Thursday, p90 7–10 bp,
+# EURUSD's daily and hourly series also carrying a ~2.6 pip fixed offset (independent review,
+# 2026-11-30). So Close here is the next bar's Open, never an intraday bar: the bar runs 00:00 →
+# 00:00 London, and the last day in an answer (no next Open yet) is left out. Friday's Close is
+# Monday's open, so the weekend gap is Friday's. No Volume (Yahoo's is 0 throughout), no adjustment.
+_FX_TZ     = 'Europe/London'
+_FX_PREFIX = 'forex_daily'
+
+
+class ForexUnavailable(RuntimeError):
+    """Forex daily bars cannot be served here: Yahoo did not answer, or answered something that
+    is not a London-stamped currency series. Relayed to the user, not debugged."""
+
+
+class ForexNotHere(ForexUnavailable):
+    """A live tick asked for forex bars — forex is backtest-only; raised before any request."""
+
+
+class ForexNotFound(LookupError):
+    """Yahoo has no such currency pair (its 404)."""
+
+
+_FX_MARKET = {'tz': _FX_TZ, 'prefix': _FX_PREFIX, 'feed': 'forex_price', 'type': 'CURRENCY',
+              'what': 'currency pair', 'label': 'forex', 'cache_sym': lambda s: s[:6],
+              'closed': lambda d: False, 'unavailable': ForexUnavailable, 'not_found': ForexNotFound}
+
+
+def _fx_refuse_live():
+    if _us_live_tick():
+        raise ForexNotHere("This live tick may not fetch forex data: forex is backtest-only, no venue "
+                           "trades it. The position is left as it is. Stop here and tell the user in one "
+                           "sentence: 這支策略用到外匯日線,外匯目前只能回測,不能自動下單")
+
+
+def _fx_symbol(pair):
+    """'eurusd' / 'EURUSD' → 'EURUSD=X'. ValueError for any other spelling."""
+    s = str(pair or '').strip().upper()
+    if re.fullmatch(r'[A-Z]{6}', s):
+        s += '=X'
+    if not re.fullmatch(r'[A-Z]{6}=X', s) or s[:3] == s[3:6]:
+        raise ValueError(f"fetch_forex_price: expects a currency pair as Yahoo spells it ('EURUSD=X', "
+                         f"'USDJPY=X'; 'EURUSD' is accepted), got {pair!r}")
+    return s
+
+
+def _fetch_forex_yahoo_raw(sym):
+    """The whole daily history in one v8 chart answer → Open/High/Low/Close on naive London
+    dates, Close = the next bar's Open (header above); attrs['null_days'] = the dates dropped:
+    those Yahoo answered with no prices, and those whose next weekday has none (no Close). The
+    last day has no next Open yet and is left out, uncounted."""
+    res = _yahoo_chart(sym, _FX_MARKET)
+    q = ((res.get('indicators') or {}).get('quote') or [{}])[0] or {}
+    local = pd.to_datetime(res['timestamp'], unit='s', utc=True).tz_convert(_FX_TZ)
+    df = pd.DataFrame({'Open': q.get('open'), 'High': q.get('high'), 'Low': q.get('low'),
+                       'Close': q.get('close')}, index=local).astype(float)
+    dates = local.normalize()
+    first = df['Open'].groupby(dates).first()
+    days = first.index
+    # Close is the next weekday's first Open, only when that weekday is the next row and has
+    # prices: the bar is published at that weekday's 01:00 (_fx_available). A day before an empty
+    # one (25 Dec, Good Friday) has no such Open — dropped and counted, never closed at a later one
+    nxt_day = pd.Series(days, index=days).shift(-1)
+    due = pd.Series(_fx_available(days).normalize(), index=days)
+    ok = (nxt_day == due) & first.shift(-1).notna()
+    close = first.shift(-1).where(ok)
+    df['Close'] = close.reindex(dates).to_numpy()
+    df['Close'] = df['Close'].where(df['Open'].notna())
+    unclosed = {str(d.date()) for d in days[:-1][first.notna().to_numpy()[:-1] & ~ok.to_numpy()[:-1]]}
+    # Yahoo's daily High / Low miss that next Open on ~1 bar in 4 (median by 11 bp, 2026-11-30): widened to hold it here, as _sanity_check_ohlc would, without its ⚠️ on every fetch
+    df['High'] = df[['High', 'Open', 'Close']].max(axis=1, skipna=False)
+    df['Low'] = df[['Low', 'Open', 'Close']].min(axis=1, skipna=False)
+    day = local == local.normalize()   # filter first: the running bar's date is a day's own date
+    df = df[day]
+    null_days = sorted({str(d.date()) for d in df.index[df['Open'].isna()]} | unclosed)
+    df.index = df.index.tz_localize(None)
+    out = _us_tidy(df)
+    out.attrs['null_days'] = null_days
+    return out
+
+
+def _forex_daily(sym, end):
+    _fx_refuse_live()
+    return _yahoo_daily(sym, end, _FX_MARKET, (('yahoo', 'Yahoo', _fetch_forex_yahoo_raw),))
+
+
+def fetch_forex_price(pair, start, end, headers=None):
+    """Forex daily bars, BACKTEST ONLY. Returns Open/High/Low/Close (no Volume — Yahoo has none
+    for currencies) on naive London dates (bar_tz='Europe/London' for align_feed).
+
+    `pair` is Yahoo's spelling, 'EURUSD=X' ('EURUSD' is accepted); the price is the quote currency
+    per unit of the base (USDJPY=X: yen per dollar). A bar runs 00:00 → 00:00 London — not the
+    17:00 New York cut most FX charts use, so its levels will not match those charts. Close is
+    the next weekday's Open (Yahoo's own daily close is a 00:00 print), so a day's bar appears at
+    01:00 London on the next weekday (FEED_TIMING['forex_price']). Days Yahoo has no prices for,
+    and the day before each (no next-weekday Open), are dropped, never filled; attrs['dropped_rows'] counts them in the window, with a ⚠️ line
+    over 1 %.
+
+    Desktop app and cloud machine alike, from Yahoo Finance's public chart endpoint (no
+    fallback). A live tick never fetches it (ForexNotHere): no venue trades a currency pair, so
+    a strategy calling this cannot be saved to 下單設定, as a filter on another market
+    included. `headers` is accepted for a uniform fetch_data signature and never sent.
+    df.attrs['source'] is the attribution line a reply or report showing these numbers carries.
+    Raises ForexNotFound for a pair Yahoo does not have."""
+    sym = _fx_symbol(pair)
+    datetime.strptime(start, '%Y-%m-%d')
+    if end:
+        datetime.strptime(end, '%Y-%m-%d')
+    raw = _forex_daily(sym, end)
+    lo = pd.Timestamp(start)
+    hi = pd.Timestamp(end) + pd.Timedelta(days=1) if end else None
+    keep = raw.index >= lo
+    if hi is not None:
+        keep &= raw.index < hi
+    df = _sanity_check_ohlc(raw.loc[keep, ['Open', 'High', 'Low', 'Close']], f'{sym} forex price')
+    gone = [d for d in raw.attrs.get('null_days') or ()
+            if pd.Timestamp(d) >= lo and (hi is None or pd.Timestamp(d) < hi)]
+    df.attrs = {'source': _US_SOURCE_ZH, 'dropped_rows': len(gone)}
+    if gone and len(gone) > 0.01 * (len(gone) + len(df)):
+        print(f"  ⚠️  {sym}: {len(gone)} of {len(gone) + len(df)} weekdays "
+              f"({len(gone) / (len(gone) + len(df)):.1%}) have no prices on Yahoo and were dropped, "
+              f"not filled — last {gone[-1]}")
+    return df
+
+
 # ── Publication-time alignment for non-price feeds ────────────────────────────
 # A feed row is stamped with the period it DESCRIBES (三大法人 for trading day D is stamped
 # D 00:00; a Blave alpha row is stamped with its bucket's open). What a bar may use is what
@@ -8689,6 +9171,22 @@ def _next_day_at(hour, minute=0):
 
 def _next_day_start(stamps):
     return stamps.normalize() + pd.Timedelta(days=1)
+
+
+# align_feed calendars that are "the weekdays the bars span" → the ⚠️ wording for a weekday without a row
+_WEEKDAY_CALENDARS = {
+    'us_trading_days': "no US row for weekday(s) {names}: most likely a US market holiday (align_feed "
+                       "does not apply the NYSE calendar), else a day missing from the data",
+    'fx_weekdays': "no forex row for weekday(s) {names}: Yahoo has no prices that day, or none the next "
+                   "weekday to close it (25 Dec, 1 Jan, Good Friday, Easter Monday and the days before them)",
+}
+
+
+def _fx_available(stamps):
+    """Forex day D (London) → 01:00 London on the next weekday (Friday → Monday)."""
+    d = stamps.tz_convert(_FX_TZ).tz_localize(None).normalize()
+    step = np.where(d.dayofweek == 4, 3, np.where(d.dayofweek == 5, 2, 1))
+    return (d + pd.to_timedelta(step, unit='D') + pd.Timedelta(hours=1)).tz_localize(_FX_TZ)
 
 
 def _after_own_period(stamps, period):
@@ -8942,6 +9440,13 @@ FEED_TIMING = {
                                "(05:00 Taipei in summer, 06:00 in winter). fetch_usstock_price drops "
                                "a day's bar before this time, so a session still running never "
                                "reaches the cache or a backtest"},
+    'forex_price': {'tz': _FX_TZ, 'period': pd.Timedelta(days=1), 'available': _fx_available,
+                    'calendar': 'fx_weekdays', 'fresh': 'raise',
+                    'basis': "Yahoo stamps a currency's daily bar 00:00 Europe/London and its Close is "
+                             "the next bar's Open (fetch_forex_price), so day D is complete once the "
+                             "next weekday's bar has opened at 00:00 London — +1 h kept. How soon after "
+                             "00:00 Yahoo's answer carries the new bar is unconfirmed (one reading, "
+                             "2026-11-30 02:57 London: Monday's running bar was there). Backtest only"},
     'economic_calendar': {'tz': 'Asia/Taipei', 'period': None, 'available': 'econ',
                           'calendar': 'self', 'fresh': 'raise', 'columns': ['real'],
                           'basis': "`real` at the release time + api cache 5 min (market/anue/"
@@ -9078,7 +9583,7 @@ def align_feed(bars, feed, source, interval, bar_tz=None, columns=None):
               was available by label + interval.
     bar_tz:   required when the bars' index is naive: 'UTC' for fetch_kline / intraday
               fetch_twfutures_ohlcv, 'Asia/Taipei' for fetch_twstock_price* daily bars,
-              'America/New_York' for fetch_usstock_price.
+              'America/New_York' for fetch_usstock_price, 'Europe/London' for fetch_forex_price.
 
     A bar whose due row is missing while an older one exists (a late source, a hole) gets
     NaN, not the older value. Live (live_feeds()) the LAST bar being in that state raises
@@ -9094,7 +9599,7 @@ def align_feed(bars, feed, source, interval, bar_tz=None, columns=None):
             raise ValueError("align_feed: the bars' index is naive — pass bar_tz ('UTC' for "
                              "fetch_kline and intraday fetch_twfutures_ohlcv, 'Asia/Taipei' for "
                              "fetch_twstock_price* daily bars, 'America/New_York' for "
-                             "fetch_usstock_price)")
+                             "fetch_usstock_price, 'Europe/London' for fetch_forex_price)")
         index = index.tz_localize(bar_tz)
     bar_close = index + pd.Timedelta(interval)
 
@@ -9132,8 +9637,8 @@ def align_feed(bars, feed, source, interval, bar_tz=None, columns=None):
                 local = local[(local.hour >= 8) & (local.hour < 14)]
             days = pd.DatetimeIndex(local.floor('D').unique())
             cand = days[days.dayofweek < 5]
-        elif spec['calendar'] == 'us_trading_days':
-            # New York weekdays the bars span; the NYSE calendar (us_market_closed) is not applied, so on a holiday
+        elif spec['calendar'] in _WEEKDAY_CALENDARS:
+            # weekdays the bars span in the feed's zone; the NYSE calendar (us_market_closed) is not applied, so on a holiday
             # a live tick waits for a row that never comes (as a TW holiday does for the TW feeds)
             days = pd.DatetimeIndex(local.floor('D').unique())
             cand = days[days.dayofweek < 5]
@@ -9176,7 +9681,7 @@ def align_feed(bars, feed, source, interval, bar_tz=None, columns=None):
         used_ns = np.where(row >= 0, s_ns[np.maximum(row, 0)], -1)
         stale = (need_ns >= 0) & (used_ns < need_ns)
         out.loc[stale] = np.nan
-        if spec['calendar'] == 'us_trading_days':
+        if spec['calendar'] in _WEEKDAY_CALENDARS:
             mid = stale.copy()
             if len(mid) and mid[-1]:       # the trailing run is reported (and cut) below
                 mid[np.flatnonzero(~mid)[-1] + 1 if (~mid).any() else 0:] = False
@@ -9184,8 +9689,7 @@ def align_feed(bars, feed, source, interval, bar_tz=None, columns=None):
                 days = pd.DatetimeIndex(np.unique(need_ns[mid])).tz_localize('UTC').tz_convert(stamps.tz)
                 names = ', '.join(str(d.date()) for d in days[:5]) + ('' if len(days) <= 5 else f' (+{len(days) - 5} more)')
                 print(f"  ⚠️  {source}: {int(mid.sum())} bar(s) set to NaN, {index[mid][0]} → "
-                      f"{index[mid][-1]} — no US row for weekday(s) {names}: most likely a US market "
-                      f"holiday (align_feed does not apply the NYSE calendar), else a day missing from the data")
+                      f"{index[mid][-1]} — {_WEEKDAY_CALENDARS[spec['calendar']].format(names=names)}")
         if len(stale) and stale[-1]:
             k = int(np.flatnonzero(c_s == need_ns[-1])[0])
             need, due = cand[k], c_avail[k]
@@ -9212,6 +9716,71 @@ def align_feed(bars, feed, source, interval, bar_tz=None, columns=None):
                    f"the data — using the {last.date()} one (late filer, or a cached copy)")
             logging.warning(msg)
             print(f"  ⚠️  {msg}")
+    return out
+
+
+# ── the user's own manually updated data (資料頁 › 手動更新; lib/userdata.py writes it) ──
+try:
+    from lib.userdata import UserDataNotHere as _UserDataNotHere
+except ImportError:   # half-updated workspace (lib/userdata.py not landed)
+    class _UserDataNotHere(RuntimeError):
+        pass
+UserDataNotHere = _UserDataNotHere
+_userdata_used = None   # {'assumed': {id: [days]}, 'forced': {id: [days]}} while lib.runner's backtest listens
+
+
+def fetch_userdata(data_id):
+    """The user's manual data set `data_id` (write the id as a literal 'ud_…' string — the app
+    finds the strategies that use it by that string). → DataFrame indexed by known_at (when the
+    value was known, tz-aware), sorted, columns: date, one per field, assumed, forced. Every
+    version is a row: a changed value is a later row of the same date. Attach it with
+    align_userdata, never reindex it yourself. Desktop app's own computer only (UserDataNotHere
+    elsewhere); never raises FeedNotPublished — live keeps using the last value."""
+    try:
+        from lib import userdata as _ud
+    except ImportError:
+        raise UserDataNotHere("lib/userdata.py is missing — update the workspace")
+    return _ud.read_frame(data_id)
+
+
+def align_userdata(bars, frame, interval, bar_tz=None, columns=None):
+    """Attach fetch_userdata's frame to `bars`: each bar gets, among the versions known by its
+    close (label + interval), the latest version of the newest date. → DataFrame on the bars'
+    index with the field columns (NaN before the first known row); a missing day keeps the last
+    value — never raises FeedNotPublished (a strategy keeps running on a stale manual value).
+
+    interval: the bars' interval ('1h', '1d', …), required.
+    bar_tz:   required when the bars' index is naive: 'UTC' for fetch_kline and intraday
+              fetch_twfutures_ohlcv, 'Asia/Taipei' for fetch_twstock_price* daily bars."""
+    index = bars if isinstance(bars, pd.DatetimeIndex) else bars.index
+    if index.tz is None:
+        if not bar_tz:
+            raise ValueError("align_userdata: the bars' index is naive — pass bar_tz ('UTC' for "
+                             "fetch_kline and intraday fetch_twfutures_ohlcv, 'Asia/Taipei' for "
+                             "fetch_twstock_price* daily bars)")
+        index = index.tz_localize(bar_tz)
+    if not isinstance(frame.index, pd.DatetimeIndex) or frame.index.tz is None or 'date' not in frame.columns:
+        raise ValueError("align_userdata: pass the frame fetch_userdata returned (known_at index, date column)")
+    fields = [c for c in frame.columns if c not in ('date', 'assumed', 'forced')]
+    cols = list(columns) if columns else fields
+    out_index = bars if isinstance(bars, pd.DatetimeIndex) else bars.index
+    close_ns = _utc_ns(index + pd.Timedelta(interval))
+    if len(frame):
+        stamp_ns = pd.DatetimeIndex(frame['date']).tz_localize('UTC').as_unit('ns').asi8
+        row = _latest_by(_utc_ns(frame.index), stamp_ns, close_ns)
+        out = frame[cols].reset_index(drop=True).iloc[np.maximum(row, 0)].set_axis(out_index)
+        out.loc[row < 0] = np.nan
+        if _userdata_used is not None:
+            used = np.unique(row[row >= 0])
+            data_id = frame.attrs.get('userdata_id', '?')
+            for flag in ('assumed', 'forced'):
+                if flag in frame.columns:
+                    hit = used[frame[flag].to_numpy(dtype=bool)[used]]
+                    if len(hit):
+                        days = _userdata_used[flag].setdefault(data_id, set())
+                        days.update(pd.DatetimeIndex(frame['date'].iloc[hit]).strftime('%Y-%m-%d'))
+    else:
+        out = pd.DataFrame(np.nan, index=out_index, columns=cols)
     return out
 
 
@@ -9278,7 +9847,7 @@ def join_tw_flow(df, kind, interval, start, end, headers, id=None, prefix=None):
 # one of the two — tests/check_price_fetchers.py fails on a new one left out.
 _PRICE_FETCHERS = {
     'fetch_kline': 'crypto', 'fetch_kline_batch': 'crypto', 'fetch_bingx_kline': 'crypto',
-    'fetch_okx_kline': 'crypto', 'fetch_binance_ticker_24h': 'crypto',
+    'fetch_okx_kline': 'crypto', 'fetch_bitunix_kline': 'crypto', 'fetch_binance_ticker_24h': 'crypto',
     'fetch_twstock_price': 'tw', 'fetch_twstock_price_adj': 'tw',
     'fetch_twstock_price_batch': 'tw', 'fetch_twstock_price_adj_batch': 'tw', 'fetch_twstock_wide': 'tw',
     'fetch_twstock_ohlcv': 'tw', 'fetch_twstock_quote': 'tw', 'fetch_twstock_quote_batch': 'tw',
@@ -9288,11 +9857,12 @@ _PRICE_FETCHERS = {
     'fetch_twfutures_ohlcv': 'twfutures', 'fetch_twfutures_ohlcv_batch': 'twfutures',
     'fetch_stock_futures_batch_daily': 'twfutures', 'fetch_txf_daily_public': 'twfutures',
     'fetch_usstock_price': 'us',
+    'fetch_forex_price': 'forex',
     'fetch_db_kline': 'cme',
 }
 _NON_PRICE_FETCHERS = frozenset({
-    'fetch_capital_shortage', 'fetch_cme_cot', 'fetch_cvd_coin', 'fetch_cvd_table',
-    'fetch_economic_calendar', 'fetch_fear_greed', 'fetch_funding_rate',
+    'fetch_capital_shortage', 'fetch_cme_cot', 'fetch_cvd_coin', 'fetch_cvd_spot_perp',
+    'fetch_cvd_table', 'fetch_economic_calendar', 'fetch_fear_greed', 'fetch_funding_rate',
     'fetch_holder_concentration', 'fetch_liquidation', 'fetch_liquidation_coin',
     'fetch_liquidation_exchanges', 'fetch_liquidation_map', 'fetch_long_short_ratio_coin',
     'fetch_long_short_ratio_table', 'fetch_market_direction', 'fetch_market_sentiment',
@@ -9333,9 +9903,9 @@ _NON_PRICE_FETCHERS = frozenset({
 })
 
 
-def _price_fetcher_scan(src):
+def _price_fetcher_scan(src, ticker_fetcher="fetch_usstock_price"):
     """(the _PRICE_FETCHERS names strategy source `src` uses as code, the tickers its
-    fetch_usstock_price calls pass) — read with `ast`, so a comment, a docstring or a string
+    `ticker_fetcher` calls pass) — read with `ast`, so a comment, a docstring or a string
     that mentions a fetcher does not count (a name inside an f-string's {…} does). An import
     alias counts as the fetcher it names. A ticker is the first argument (or symbol=) when it
     is a string literal or a module-level name whose LAST assignment is one (plain, annotated,
@@ -9377,9 +9947,9 @@ def _price_fetcher_scan(src):
             names.update(a.name for a in node.names if a.name in _PRICE_FETCHERS)
         elif n in _PRICE_FETCHERS:
             names.add(n)
-        if isinstance(node, ast.Call) and name_of(node.func) == "fetch_usstock_price":
+        if isinstance(node, ast.Call) and name_of(node.func) == ticker_fetcher:
             arg = node.args[0] if node.args else next(
-                (k.value for k in node.keywords if k.arg == "symbol"), None)
+                (k.value for k in node.keywords if k.arg in ("symbol", "pair")), None)
             tickers.add(text(arg) if isinstance(arg, ast.Constant)
                         else consts.get(arg.id) if isinstance(arg, ast.Name) else None)
     return names, tickers

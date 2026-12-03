@@ -695,11 +695,14 @@ def _counts_as_reply(text):
     return bool(visible_text(text) or _EXPORT_TAG_RE.search(text or ""))
 
 
-# 回覆只剩一句「上面已列出」:內容寫在工具呼叫前(已被收去活動列)或只在思考裡。只記 log 量發生率,不改回覆。
+# 回覆只剩一句「上面已列出」:內容寫在工具呼叫前(已被收去活動列)或只在思考裡。
 # 不收裸 above／以上:「站上 20MA above」「20% 以上」是正常量化用語。
 _DANGLING_REF_RE = re.compile(
     r"上面(?:已|列|提|那)|如上(?:所|述|列|表|圖|[，。,.\s]|$)|上述|前面(?:已|列|提)|以上列"
-    r"|\b(?:listed|shown|mentioned|outlined|see|as) above|\babove (?:list|ideas|options|results)",
+    r"|上[面方]的?按[鈕钮]|[從从]上[面方]的?(?:[選选][項项]|清[單单]|列表|[點点]子|方案)"
+    r"|上[面方]的?(?:[選选][項项]|清[單单]|列表|[點点]子|方案)(?:[中裡里]|[^，。,.]{0,4}[選选挑])"
+    r"|\b(?:listed|shown|mentioned|outlined|see|as) above|\babove (?:list|ideas|options|results)"
+    r"|\b(?:buttons?|options|choices) above(?=\s*(?:[.,!?:;]|and\b|to\b|$))",
     re.I,
 )
 _DANGLING_REF_MAX_CHARS = 200
@@ -720,6 +723,31 @@ def _log_dangling_reference(reply, had_tools):
     tok = dangling_reference(reply, had_tools)
     if tok:
         print(f"[agent_turn] dangling_reference len={len(visible_text(reply))} token={tok!r}", file=sys.stderr)
+
+
+# 模型把整份回覆寫在最後幾個工具呼叫之前(on_tool 當旁白收走),收尾只補一句「請從上面的按鈕選一個」:
+# 回合結束把收走的那段接回前面。接在前面而不是取代:判錯頂多多一段旁白,不會掉字。
+_REPLY_MARKER_RE = re.compile(r"<(?:await|answers)\b")
+
+
+def _may_be_reply(seg):
+    """被工具呼叫收走的一段,事後可能要當回覆接回:帶回覆標記(<await>／<answers>)而且有字。"""
+    return bool(_REPLY_MARKER_RE.search(seg) and visible_text(seg))
+
+
+def recall_withdrawn_reply(final, withdrawn, had_tools):
+    """最後一段是指向「上面」的短回覆,而且有帶回覆標記的段落被收走(_may_be_reply 留下的)→ 回傳要接回的原文
+    (標記還在,由呼叫端照常抽);否則 None。"""
+    if not withdrawn:
+        return None
+    tok = dangling_reference(final, had_tools)
+    if not tok:
+        return None
+    body, short = visible_text(withdrawn), visible_text(final)
+    if body == short:  # 旁白補位已經把同一段當成最後一段
+        return None
+    print(f"[agent_turn] dangling_reference recalled len={len(short)} token={tok!r} back={len(body)}", file=sys.stderr)
+    return strip_hallucinated_turn(withdrawn)[0].rstrip()
 
 
 _RECONCILER_STALE_S = 300  # 同 portfolio_reporter.HEARTBEAT_STALE_S
@@ -2241,7 +2269,7 @@ def write_iterate_ledger(turn_id, tier, message, session_s=ITER_FULL_SESSION_S):
     for f in os.listdir(d):
         p = os.path.join(d, f)
         try:
-            if f.endswith(".json") and now - os.path.getmtime(p) > ITER_LEDGER_KEEP_S:
+            if f.endswith((".json", ".json.lock")) and now - os.path.getmtime(p) > ITER_LEDGER_KEEP_S:
                 os.remove(p)
         except OSError:
             pass
@@ -2274,12 +2302,32 @@ def iterate_stop(stopped, fault_code, wall_expired):
     return "fault" if fault_code else "done"
 
 
+_BT_FLAGS = ("no_source", "nomatch")
+_BT_FLAGS_MAX = 20
+
+
+def bt_flag_chunks(turn_id):
+    """這一輪回測記進迭代帳的 bt_flagged(lib/runner → lib/iterate.flag_backtest),一筆一則 chunk;怪值丟掉。"""
+    try:
+        led = atomic_file.load_json(os.path.join(WORKSPACE, "state", "iterate", turn_id + ".json"), encoding="utf-8")
+    except (OSError, ValueError):
+        return []
+    flags = led.get("flags") if isinstance(led, dict) else None
+    return [{"type": "bt_flagged", "why": w} for w in (flags if isinstance(flags, list) else [])[:_BT_FLAGS_MAX]
+            if w in _BT_FLAGS]
+
+
 def iterate_turn_end(sink, turn_id, stop, env):
     """回合不論怎麼結束都收場(稽核 M2):這一輪留著沒收的場由 lib 收(放回最好那輪、靜默重跑補成交測試;按了停止照原樣關、不重跑),
     每一場送一則 auto_iter chunk(done 之前):電腦版外殼記 auto_iter_done／auto_iter_rounds,雲端 api 記 metric。
+    這一輪回測的 bt_flagged 在收場之前讀、先送(收場的靜默重跑不算這一輪的回測)。
     LLM 不在這條路上;壞了只記 log,不影響回合。"""
     if not os.path.isfile(os.path.join(WORKSPACE, "state", "iterate", turn_id + ".json")):
         return []
+    flagged = bt_flag_chunks(turn_id)
+    if isinstance(sink, WebSink):
+        for chunk in flagged:
+            sink._send(dict(chunk))
     interp = sys.executable if _desktop_surface(sink) else ("python" if platform.system() == "Windows" else "python3")
     res = {}
 
@@ -2308,8 +2356,8 @@ def iterate_turn_end(sink, turn_id, stop, env):
         sessions = json.loads(lines[-1]) if lines else []
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         print(f"[agent_turn] iterate close failed: {type(e).__name__}", file=sys.stderr)
-        return []
-    out = []
+        return flagged
+    out = list(flagged)
     for x in sessions if isinstance(sessions, list) else []:
         tier, st, n = x.get("tier"), x.get("stop"), x.get("rounds")
         if tier not in ITER_TIERS or st not in _ITER_STOPS or not isinstance(n, int):
@@ -2984,6 +3032,7 @@ class TelegramSink:
         self.streamer = TelegramStreamer(token, chat_id)
         self.pending_new_bubble = False
         self._last_status = ""
+        self._withdrawn_reply = ""
         self.typing_task = None
         self._had_tools = False
 
@@ -3007,6 +3056,8 @@ class TelegramSink:
         if self.chunk_text.strip():
             self.streamer.discard()
             self._last_status = self.chunk_text
+            if _may_be_reply(self.chunk_text):
+                self._withdrawn_reply = self.chunk_text
             self.chunk_text = ""
             self.streamer = TelegramStreamer(self.token, self.chat_id)
             self.pending_new_bubble = False
@@ -3051,11 +3102,16 @@ class TelegramSink:
         cleaned, cut = strip_hallucinated_turn(self.chunk_text)
         if cut:
             print("[agent_turn] 截掉模型續寫的假對話回合", file=sys.stderr)
+        back = recall_withdrawn_reply(cleaned, self._withdrawn_reply, self._had_tools)
+        if back:
+            cleaned = back + "\n\n" + cleaned
         # TG 面沒有建議列規則,但防禦性剝除(模型偶發混淆時 raw 標記不能露出)。
         cleaned, _ = extract_suggestions(cleaned)
         cleaned, answers, ans_default = extract_answers(cleaned)
         cleaned, _ = extract_await(cleaned)
         cleaned, _ = extract_form(cleaned, cloud=True, why=None)  # 只剝;TG 沒有卡,改用條列方案(AGENTS.md)
+        if back:
+            cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)  # 接點中間的標記剝掉後留下的空行
         cleaned += answers_as_text(answers, ans_default)  # TG 畫不出鈕:選項還原成清單
         cleaned, _ = extract_handoff(cleaned)  # 只剝;TG 沒有卡
         cleaned = _EXPORT_STRIP_RE.sub("", cleaned)
@@ -3673,16 +3729,215 @@ def _strategy_run_kind(strat, mode, trading, remote):
     live = mode == "live" or (mode != "backtest" and not remote and strat in trading)
     return ("live_tick" if live else "backtest"), _kind_obj(strat)
 
-def _redirects_to_file(args):
-    """參數裡有 `> 檔`／`>> 檔`(`2>/dev/null`、`>&2` 不算;引號裡的 `>` shlex 已併進別的字,不會單獨出現)。"""
+def _redirect_dest(args):
+    """`> 檔`／`>> 檔` 的那個檔,沒有 = None(`2>/dev/null`、`>&2` 不算;引號裡的 `>` 見 _shell_segs)。"""
     for i, a in enumerate(args):
-        m = re.match(r"^\d?(>>?)(.*)$", a)
+        m = re.match(r"^[\d&]?(>>?)(.*)$", a)
         if not m or m.group(2).startswith("&"):
             continue
         dest = m.group(2) or (args[i + 1] if i + 1 < len(args) else "")
         if dest and dest != "/dev/null":
-            return True
-    return False
+            return dest
+    return None
+
+
+def _redirects_to_file(args):
+    return _redirect_dest(args) is not None
+
+
+# 一段指令在寫檔(重導另外看):指令頭就是寫入的,與要看旗標或子指令才算寫入的
+_WRITE_HEADS = ("cp", "mv", "rm", "tee", "touch", "ln", "patch", "dd", "truncate", "install", "rsync", "sponge")
+_GIT_WRITES = ("checkout", "switch", "restore", "apply", "reset", "mv", "rm", "stash", "pull", "merge", "am", "cherry-pick", "revert")
+_XARGS_VAL_FLAGS = ("-I", "-n", "-P", "-L", "-d", "-s", "-E", "-a")
+
+
+_SHELLS = ("bash", "sh", "zsh")
+_QUOTED_SPECIAL = {ord(c): 0xE000 + ord(c) for c in "|;&\n<>"}   # 引號裡的這幾個字換成私用區字元,切完再換回來
+_UNQUOTE_SPECIAL = {v: k for k, v in _QUOTED_SPECIAL.items()}
+
+
+def _mask_quoted(text):
+    """引號裡與反斜線後面的 `| ; & 換行 < >` 換成私用區字元(不是切段也不是重導),註解拿掉,沒空格的重導(`a>b`)補空格。
+    雙引號裡的 `$(…)` 是指令,不換。引號沒收完(串流到一半、PowerShell 的反斜線結尾)就原樣還回:寧可多切,不藏掉後面的寫入。"""
+    out, stack, i = [], [], 0
+    while i < len(text):
+        c, q = text[i], stack[-1] if stack else ""
+        if c == "\\" and q != "'" and i + 1 < len(text):
+            out.append(" " if text[i + 1] == "\n" else c + text[i + 1].translate(_QUOTED_SPECIAL))
+            i += 2
+            continue
+        if q == "'" or (q == '"' and not text.startswith("$(", i)):
+            if c == q:
+                stack.pop()
+            out.append(c.translate(_QUOTED_SPECIAL))
+        elif q == '"':
+            stack.append("(")
+            out.append("$(")
+            i += 1
+        elif c == "#" and (i == 0 or text[i - 1] in " \t\n;|&("):
+            i = text.find("\n", i)
+            if i < 0:
+                break
+            continue
+        else:
+            if c in "'\"" or (q == "(" and c == "("):
+                stack.append(c)
+            elif q == "(" and c == ")":
+                stack.pop()
+            out.append(c)
+        i += 1
+    if stack:
+        return text
+    return re.sub(r"(?<=[^\s\d&|;<>(])(\d*)(?=>)", r"\1 ", "".join(out))
+
+
+def _shell_segs(text):
+    """切段(認引號)成 _seg_parse 的列;`bash -c '…'` 外層照留、裡面的接著切。
+    引號裡開頭就是 `>` 的字不換回來,_redirect_dest 才不會把它當重導。"""
+    out = []
+    for seg in re.split(r"&&|\|\||[|;\n]", _mask_quoted(text)):
+        if not seg.strip():
+            continue
+        head, args, env = _seg_parse(seg)
+        args = [a if re.match(r"[\d&]?[\ue03c\ue03e]", a) else a.translate(_UNQUOTE_SPECIAL) for a in args]
+        out.append((head.translate(_UNQUOTE_SPECIAL), args, env))
+        inner = _shell_c(head, args)
+        if inner:
+            out += _shell_segs(inner)
+    return out
+
+
+def _shell_c(head, args):
+    """`bash -c '…'`／`sh -lc '…'` 裡面那段;不是 = None。"""
+    if os.path.basename(head) in _SHELLS:
+        for k, a in enumerate(args[:-1]):
+            if re.fullmatch(r"-[a-z]*c", a):
+                return args[k + 1]
+            if not a.startswith("-"):
+                break
+    return None
+
+
+def _inner_cmds(head, args):
+    """xargs、find -exec 裡面的指令(字的列);其他 = []。"""
+    if head == "xargs":
+        k = 0
+        while k < len(args) and args[k].startswith("-"):
+            k += 2 if args[k] in _XARGS_VAL_FLAGS else 1
+        return [args[k:]] if args[k:] else []
+    if head == "find":
+        return [args[k + 1:] for k, a in enumerate(args)
+                if a in ("-exec", "-execdir", "-ok", "-okdir") and k + 1 < len(args)]
+    return []
+
+
+def _peel_compound(head, args):
+    """`do sed …`、`{ mv …`、`(cp …`:剝掉前面的 shell 關鍵字與括號。"""
+    words = [head.lstrip("(")] + args
+    while words and words[0] in ("", "do", "then", "else", "{", "!"):
+        words = words[1:]
+    return (words[0].lstrip("("), words[1:]) if words else ("", [])
+
+
+# inline python 只在整理輸出(`cat x.json | python3 -c …`)還是會動到檔案:只用這些模組,而且沒有寫檔、刪檔、跑別的程式的字樣才算只讀
+_PY_READ_MODULES = {"json", "sys", "re", "csv", "math", "statistics", "collections", "itertools", "datetime",
+                    "pprint", "ast", "os", "pathlib", "glob", "pandas", "numpy"}
+_PY_IMPORT_RE = re.compile(r"(?:^|[\n;:])\s*(?:import\s+([^\n;]+)|from\s+([\w.]+)\s+import)")
+_PY_WRITE_RE = re.compile(
+    r"\bopen\((?:[^\n]*?,)?\s*(?:mode\s*=\s*)?['\"][rbt]*[wax+][bt+]*['\"]|(?<!stdout\.)\bwrite\w*\(|\bdump\("
+    r"|\.to_(?:csv|json|parquet|pickle|excel|feather|hdf|sql|html|markdown)\(|\.(?:tofile|save\w*)\("
+    r"|\.(?:unlink|rename|touch|mkdir|rmdir|chmod|symlink_to|hardlink_to)\(|\.replace\(\s*[^,()]*\)"
+    r"|\bos\.(?!path\b|listdir\b|scandir\b|walk\b|stat\b|environ\b|getenv\b|getcwd\b|sep\b)|\bfrom\s+os\s+import\b"
+    r"|\bimport\s+os\s+as\b|\bexec\(|\beval\(|__import__")
+
+
+def _py_only_reads(code):
+    mods = [m.strip().split()[0].split(".")[0] for a, b in _PY_IMPORT_RE.findall(code)
+            for m in (a or b).split(",") if m.strip()]
+    return all(m in _PY_READ_MODULES for m in mods) and not _PY_WRITE_RE.search(code)
+
+
+def _runs_unseen(head_full, args, body):
+    """這一段在跑程式,而且看不到它做了什麼(跑腳本、吃 stdin 的程式),或看得到在寫。body = heredoc 本文。
+    只整理輸出的 inline python、看版本、`bash -c` 包著的純 shell 不算。"""
+    head_full, args = _peel_compound(head_full, args)
+    head = os.path.basename(head_full)
+    inner = _inner_cmds(head, args)
+    if inner:
+        return any(_runs_unseen(w[0], w[1:], body) for w in inner)
+    if args and all(a in ("--version", "-V") for a in args):
+        return False
+    code = _shell_c(head_full, args)
+    if code is not None:
+        return any(_runs_unseen(h, a, body) for h, a, _e in _shell_segs(code))
+    if head.startswith("python") or head == "py":
+        for k, a in enumerate(args[:-1]):
+            if re.fullmatch(r"-[A-Za-z]*c", a):
+                return not _py_only_reads(args[k + 1])
+            if a == "-m" or not a.startswith("-"):
+                break
+        rest = [a for a in _non_redirect_args(args) if not a.startswith("-")]
+        if "-m" in args and rest[:1] == ["json.tool"]:
+            return len(rest) > 2   # 第二個檔名是輸出
+        if not rest and body.strip():
+            return not _py_only_reads(body)
+        return True
+    if head == "uv":
+        return args[:1] != ["pip"]
+    return head == "node" or head in _SHELLS or head_full.endswith((".py", ".sh"))
+
+
+def _git_writes(args):
+    k = 0
+    while k < len(args) and args[k].startswith("-"):
+        k += 2 if args[k] in ("-C", "-c") else 1
+    sub = args[k:k + 2]
+    return bool(sub) and sub[0] in _GIT_WRITES and sub not in (["stash", "list"], ["stash", "show"])
+
+
+def _seg_write_args(head, args):
+    """這一段在寫檔:回它的參數(拿來找寫到哪);不是 = None。xargs 與 find -exec 照裡面那條指令判。"""
+    if head == "find" and "-delete" in args:
+        return args
+    for w in _inner_cmds(head, args):
+        code = _shell_c(w[0], w[1:])
+        if code is not None:
+            if _shell_write(_shell_segs(code), WORKSPACE):
+                return args if head == "find" else []
+            continue
+        got = _seg_write_args(os.path.basename(w[0]), w[1:])
+        if got is not None:
+            return args if head == "find" else got
+    if head in _WRITE_HEADS:
+        return args
+    if head == "sed" and any(a.startswith("--in-place") or re.match(r"-[a-zA-Z]*i", a) for a in args):
+        return args
+    if head == "perl" and any(re.match(r"-[a-zA-Z]*i", a) for a in args):
+        return args
+    if head in ("awk", "gawk") and any(a == "inplace" or a.startswith("-i") for a in args):
+        return args
+    if head == "git" and _git_writes(args):
+        return args
+    return None
+
+
+def _shell_write(segs, workspace):
+    """任一段重導寫檔或在寫檔(複合指令、管線後段也算):(kind, obj);都沒有 = None。
+    寫到 strategies/<x>/ 底下 = strategy_write;找不到寫到哪(xargs 吃 stdin)的 obj 留空。"""
+    for h, args, _e in segs:
+        h, args = _peel_compound(h, args)
+        dest = _redirect_dest(args)
+        wargs = _seg_write_args(os.path.basename(h), args)
+        if dest is None and wargs is None:
+            continue
+        paths = [dest] if dest else [a for a in _non_redirect_args(wargs) if not a.startswith("-")]
+        rels = [_ws_rel(a, workspace) for a in paths]
+        for rel in reversed(rels):
+            m = re.match(r"strategies/([^/]+)(?:/|$)", rel)   # `find strategies/x -delete` 的資料夾本身也算
+            if m:
+                return "strategy_write", _kind_obj(m.group(1))
+        return "file_write", _kind_obj(os.path.basename(rels[-1]) if rels and dest else "")
+    return None
 
 
 def _non_redirect_args(args):
@@ -3692,7 +3947,7 @@ def _non_redirect_args(args):
         if skip:
             skip = False
             continue
-        m = re.match(r"^\d?(?:>>?|<)(&?)(.*)$", a)
+        m = re.match(r"^[\d&]?(?:>>?|<{1,3}-?)(&?)(.*)$", a)
         if m:
             skip = not m.group(2)
             continue
@@ -3723,7 +3978,7 @@ def _bash_kind(cmd, workspace, trading, remote=False):
     # 拆段前先換成 `/`(只影響判路徑用的這份;內容掃描照原文)
     pcmd = re.sub(r"\\(?=[\w.-])", "/", cmd) if _WIN_PATH_RE.search(cmd) else cmd
     shell = _strip_heredoc_bodies(pcmd)
-    segs = [_seg_parse(s) for s in re.split(r"&&|\|\||[|;\n]", shell) if s.strip()]
+    segs = _shell_segs(shell)
     env_all = {}
     for _h, _a, env in segs:
         env_all.update(env)
@@ -3819,11 +4074,24 @@ def _bash_kind(cmd, workspace, trading, remote=False):
     if inspect_only:
         return "docs", ""
     # 指令頭:第一個不是 cd／export 這類前置的段落
+    # 指令頭是讀(cat／ls／grep／find／awk…),後面卻有寫:重導、`; mv`、`&& cp`、`| xargs sed -i`、`-exec sed -i`。
+    # 只看第一段會把寫檔報成「找檔案」,web 結果卡與並行時的電腦版結果卡也跟著不認(_touched_strategies)
+    first = heads[0] if heads else ""
+    shell_lines = set(shell.split("\n"))
+    body = "\n".join(ln for ln in pcmd.split("\n") if ln not in shell_lines)
+    unseen = any(_runs_unseen(h, args, body) for h, args, _e in segs)
+    if not unseen and first in _READ_HEADS + ("ps", "pgrep", "systemctl", "journalctl"):
+        hit = _shell_write(segs, workspace)
+        if hit:
+            return hit
     for head_full, args, _env in segs:
         head = os.path.basename(head_full)
         if head in ("", "cd", "export", "source", ".", "set", "echo", "sleep", "true"):
             continue
         joined = " ".join(args)
+        # 後面跑了看不到內容的程式:讀的那一段不代表整條只讀(`cat notes.md && python3 tmp/edit.py m`),_touched_strategies 才不會漏
+        if unseen and head in _READ_HEADS + ("ps", "pgrep", "systemctl", "journalctl"):
+            continue
         if (head in ("pip", "pip3", "npm", "pnpm") or (head == "uv" and args[:1] == ["pip"])) and "install" in args:
             return "install", ""
         if head in ("ps", "pgrep", "systemctl", "journalctl") or (
@@ -3902,21 +4170,25 @@ def _tool_kind(name, params, workspace=None, trading=None):
     return "unknown", "", ""
 
 
+# _bash_kind 判成只讀的指令(cat／sed -n／grep／ls、看 log):碰到路徑不算改過
+_READ_ONLY_KINDS = ("files", "docs", "status")
 # strategies/<seg>:前面要是字串開頭、路徑分隔或 shell 分隔字元,`my_strategies/x` 不算。
 # 反斜線是 Windows 機(uid=1)的 file_path。seg 碰到 shell 變數/glob 就不收(抓不準)。
 _TOUCHED_RE = re.compile(r"""(?:^|[\s/\\'"=(:;&|>])strategies[/\\]([^/\\\s'"`;&|()<>]+)""")
 
 
 def _touched_strategies(name, params):
-    """這個工具呼叫碰過的策略名(web 靠它認新策略是哪條對話建的)。多抓無妨,語意是
-    「碰過」;抓不到(變數路徑、cp -r、腳本內部產生檔名)只會少開,不會開錯。
-    排除規則同 strategy_reporter._scan_sources。"""
+    """這個工具呼叫改過的策略名(web 靠它認新策略、結果卡是哪條對話做的)。多抓無妨;
+    抓不到(變數路徑、腳本內部產生檔名)只會少開,不會開錯。只讀的 shell 指令不算:
+    並行時別條改了那支,讀過的這一條會掛上別條的卡(0.1.67)。排除規則同 strategy_reporter._scan_sources。"""
     if not isinstance(params, dict):
         return set()
     if name in ("Write", "Edit"):
         text = params.get("file_path")
     elif name in SHELL_TOOLS:
         text = params.get("command")
+        if isinstance(text, str) and _bash_kind(text, WORKSPACE, set())[0] in _READ_ONLY_KINDS:
+            return set()
     else:
         return set()
     if not isinstance(text, str):
@@ -3956,6 +4228,7 @@ class WebSink:
         # inter-tool narration fragments glue into one wall when history replays.
         self._break_before_text = False
         self._last_status = ""
+        self._withdrawn_reply = ""  # 最近一段被 on_tool 收走、可能其實是回覆的原文(_may_be_reply)
         # 目前這段文字在 full_text 裡的起點。SDK 每個 block 各自一則訊息,所以
         # 「同訊息裡有沒有 tool_use」判不出旁白;真正的訊號是「這段文字後面還有沒有
         # 工具呼叫」——有就是旁白(丟去活動列),最後那段才是回覆。
@@ -4073,6 +4346,8 @@ class WebSink:
             if visible_text(seg):   # 只有標記的一段(續跑前那一則 <await/>)不能蓋掉真旁白,補位就靠它
                 self._last_status = seg
                 self._send({"type": "thinking", "text": seg})
+            if _may_be_reply(seg):
+                self._withdrawn_reply = seg
         # 這段整段被收回活動列(前端收到下面的 tool chunk 就把泡泡文字移除),
         # 還沒送出去的尾巴直接丟掉——送出去只會讓前端多刪一次。
         self._pending = ""
@@ -4199,6 +4474,14 @@ class WebSink:
         cleaned, cut = strip_hallucinated_turn(seg)
         if cut:
             print("[agent_turn] 截掉模型續寫的假對話回合", file=sys.stderr)
+        back = None if self.interrupted else recall_withdrawn_reply(cleaned, self._withdrawn_reply, bool(self._kinds))
+        if back:
+            # api 的歷史只收 text、不認 text_replace(工具 chunk 時已把那段丟掉):原文再送一次 text,重載才看得到,
+            # 那邊的順序是短句在前。畫面與這裡的回傳值由下面的 text_replace 排成收走的那段在前。
+            self._emit_text("\n\n" + back)
+            self._flush_text()
+            seg = self.full_text[self._seg_start:]
+            cleaned = back + "\n\n" + cleaned
         cleaned, suggestions = extract_suggestions(cleaned)
         cleaned, awaiting = extract_await(cleaned)
         desktop = _desktop_surface(self)
@@ -4210,6 +4493,8 @@ class WebSink:
             exports = unmarked_exports(self.started_at, getattr(self, "export_touched", None))
         cleaned = _NAV_STRIP_RE.sub("", cleaned)  # 放錯位置的標記只剝不觸發
         cleaned, answers, ans_default = extract_answers(cleaned)
+        if back:
+            cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)  # 接點中間的標記剝掉後留下的空行
         # 畫得出鈕才送 chunk(歷史另接清單,重載與手機看得到);其餘一律把選項還原進正文
         drawn = bool(answers and _answers_ok(answers) and awaiting and not form and not self.interrupted
                      and getattr(self, "answer_buttons", False))
@@ -4840,7 +5125,12 @@ def _maybe_push_strategies(sink, last_sig, include_newborn=False, touched=None):
         # silently adopting a state the workspace never received.
         print(f"[agent_turn] mid-turn strategy scan failed: {e}", file=sys.stderr)
         return last_sig
-    sink._send(strategy_reporter.live_chunk(strategies, touched=touched))
+    chunk = strategy_reporter.live_chunk(strategies, touched=touched)
+    if chunk is None:
+        # Adopt the signature anyway: a retry would rescan and fail the same way every step.
+        print("[agent_turn] strategies chunk over the /report cap, not sent", file=sys.stderr)
+    else:
+        sink._send(chunk)
     return sig
 
 

@@ -52,6 +52,15 @@ const TAB_KEYS = [
   ["turnFaultEl", () => turnFaultEl, (v) => { turnFaultEl = v; }, () => null],
   ["turnSeqMine", () => turnSeqMine, (v) => { turnSeqMine = v; }, () => 0],
   ["turnViewCloud", () => turnViewCloud, (v) => { turnViewCloud = v; }, () => false],
+  ["turnDone", () => turnDone, (v) => { turnDone = v; }, () => false],
+  ["turnRaw", () => turnRaw, (v) => { turnRaw = v; }, () => ""],
+  ["turnAsk", () => turnAsk, (v) => { turnAsk = v; }, () => false],
+  ["turnOwn", () => turnOwn, (v) => { turnOwn = v; }, () => null],
+  ["turnEnv", () => turnEnv, (v) => { turnEnv = v; }, () => "local"],
+  ["turnRec", () => turnRec, (v) => { turnRec = v; }, () => recNew()],
+  ["turnFromKf", () => turnFromKf, (v) => { turnFromKf = v; }, () => null],
+  ["tabKf", () => tabKf, (v) => { tabKf = v; }, () => null],
+  ["turnSeen", () => turnSeen, (v) => { turnSeen = v; }, () => false],
   ["UPD.turnCloud", () => UPD.turnCloud, (v) => { UPD.turnCloud = v; }, () => false],
   ["SUG", () => SUG, (v) => { SUG = v; }, () => ({ pending: null, timer: null, text: null, kind: null, shownOnce: false, used: false, gone: false, files: 0, filledText: null, inflight: null, direct: false, shownAt: 0, undoable: null })],
   ["FORM", () => FORM, (v) => { FORM = v; }, () => ({ pending: null, live: null, filled: null, shown: false, inflight: null, shownAt: 0, undoable: null })],
@@ -216,6 +225,9 @@ function tabsOnEvent(c) {
   if (c.type === "done") T.awaiting = c.awaiting === true;
   withTab(T, () => turnEventIn(c));
 }
+/* 做完不標未讀、不播報的分頁(補歷史的檢查那一輪;renderer/userdata.js udFillSend 放進來):結果在那個框裡,
+   分頁上的點會把人帶去一條沒有事要他處理的對話(設計稽核 M8)。用一次就拿掉:之後在那條對話自己講話照常標記 */
+const CS_QUIET = new Set();
 async function tabsOnEnd(r) {
   if (!r || typeof r !== "object") return;
   const T = tabsOf(r.sid);
@@ -229,7 +241,8 @@ async function tabsOnEnd(r) {
   if (T.dead) return;
   const res = withTab(T, () => turnEndPost(r, pre, d));
   // 不在眼前的分頁做完:標記要你回來看(做完還沒看／沒做完／等你回覆);眼前那條永遠不算(canon › 對話狀態字)
-  if (T !== CS.cur && !(res && res.stopped)) {
+  const quiet = CS_QUIET.delete(r.sid);
+  if (T !== CS.cur && !(res && res.stopped) && !quiet) {
     T.unread = res && res.faulted ? "fail" : T.awaiting ? "wait" : "unseen";
     tabsLiveSay(T);
   }
@@ -488,6 +501,9 @@ async function tabsRestore() {
   let sel = p && p.sel;
   if (!tabs.length) { let saved = null; try { saved = localStorage.getItem("ws_session"); } catch (_) { /* noop */ } if (saved && known.has(saved)) { tabs = [saved]; sel = saved; } }
   if (!tabs.includes(sel)) sel = tabs[tabs.length - 1];
+  // 先問主行程哪幾條還在跑,再建分頁、接上:接上之後輸入框就能送,那時 CS.main 要已經填好(submitMessage 靠它認出「這條有一輪我沒看到開頭」)。
+  // 放在建分頁之前:這段等待期間還沒有任何分頁,進來的回合事件只記進 CS.main(tabsOnEvent),跟上面讀清單那段等待同一種狀態
+  try { const st = await window.blave.turnsState(); for (const x of st || []) CS.main.set(x.sid, x.phase || "running"); } catch (_) { /* 舊主行程 */ }
   // 重開只畫選中那一個,其他點到才讀 session.db(§12 第 12 條)
   tabs.forEach((sid) => { const m = csItems.find((x) => x.id === sid) || {}; const T = tabMake(sid, { title: m.title || "", lazy: true }); CS.order.push(sid); });
   if (!tabs.length) { const T = tabMake(csNewId()); CS.order.push(T.sid); sel = T.sid; }
@@ -495,7 +511,6 @@ async function tabsRestore() {
   tabShow(S);
   CS.bootDone = true;
   if (!S.drawn) await csDraw(S);
-  try { const st = await window.blave.turnsState(); for (const x of st || []) CS.main.set(x.sid, x.phase || "running"); } catch (_) { /* 舊主行程 */ }
   tabsPaint();
 }
 

@@ -37,6 +37,13 @@ ok("setup running → r-setup;busy probe → r-login;sim running → s-run;sim r
   view(sc({ setup: { status: "running", at: S - 2 } })) === "r-setup" && view(sc({ busy: "sinopac_local:probe" })) === "r-login"
   && view(sc({ sim: { status: "running", at: S - 2 } })) === "s-run" && view(sc({ sim: { status: "review", at: S - 2, checks: 1 } })) === "s-review"
   && view(sc({ worker: { status: "running", at: S - 2 } })) === "w-run");
+// 審核中每 3 分鐘查一次簽署:舊版 runtime 把那一次登入標成 probe running(雲端 busy = sinopac_sim_test、本機 busy = sinopac_local:sim_test)→ 維持 s-review,不閃 r-login
+{ const rv = (busy) => sc({ busy, probe: { status: "running", at: S - 2 }, sim: { status: "review", at: S - 200, checks: 1 } });
+  ok("審核中查簽署那一次登入(probe running、busy 是審核那一步)→ 仍是 s-review(雲端、本機都是);審核外、或 busy 不是 sim_test 的 probe running 照舊 r-login",
+    view(rv("sinopac_sim_test"), ui(), NOW) === "s-review" && spView(rv("sinopac_sim_test"), ui(), { now: NOW, cloud: true }) === "s-review"
+    && view(rv("sinopac_local:sim_test")) === "s-review" && view(sc({ probe: { status: "running", at: S - 2 } })) === "r-login"
+    && view(sc({ probe: { status: "running", at: S - 2 }, sim: { status: "ask", at: S - 300 } })) === "r-login"
+    && view(rv("sinopac_probe")) === "r-login" && view(rv("sinopac_local:probe")) === "r-login" && view(rv(null)) === "r-login"); }
 ok("卡在 running 超過 25 分鐘不算在跑", spRunning(sc({ updated_at: S - 3600, probe: { status: "running", at: S - 3600 } }), null, NOW) === null);
 ok("剛送、回報還沒動 → 那一步在跑", view(sc(), ui({ sent: { step: "probe", at: NOW } })) === "r-login");
 // 登入失敗:每一類
@@ -129,7 +136,9 @@ ok("讀帳失敗那一行:lib 標 worker 沒在跑(WORKER_DOWN)→ sp.acct.down,
   && /else if \(id === "sinopac" && SINOPAC_LOCAL_ON\) box\.appendChild\(errLine\(t\(spAcctErrKey\(ae\.msg, ro\)\)\)\);/.test(trade), downTok);   // fork:旗標開才換白話句
 { const S = fs.readFileSync(path.join(R, "strings.js"), "utf8"), dc = [...S.matchAll(/"sp\.acct\.downCloud": "([^"]*)"/g)].map((m) => m[1]);
   ok("複稽 P3:雲端那句不承諾自動重啟(卡住或 timer 沒開時不成立),也不叫人重開 Blave;出口是聊天請 agent 查",
-    dc.length === 2 && dc.every((x) => !/自動重新啟動|restarts automatically|重開 Blave|reopening Blave/i.test(x)) && dc.some((x) => x.includes("agent")), dc); }
+    dc.length === 2 && dc.every((x) => !/自動重新啟動|restarts automatically|重開 Blave|reopening Blave|restarting Blave/i.test(x)) && dc.some((x) => x.includes("agent")), dc); }
+{ const S = new Function(fs.readFileSync(path.join(R, "strings.js"), "utf8") + "\nreturn STRINGS;")().en;
+  ok("en 用詞照 copy.md 用語表:order program、cloud machine(統一、群益同詞)", S["sp.acct.down"] === S["tr.acct.twDown"].replace("The {name}", "SinoPac’s") && S["sp.acct.downCloud"] === S["tr.acct.twDownCloud"].replace("The {name}", "SinoPac’s"), [S["sp.acct.down"], S["sp.acct.downCloud"]]); }
 ok("稽核 C1:雲端視角不叫人重開 Blave,講主機那一句;讀不到帳戶那句兩邊同一句",
   ctx.spAcctErrKey(downTok + " stale", true) === "sp.acct.downCloud" && ctx.spAcctErrKey(downTok + " stale", false) === "sp.acct.down"
   && ctx.spAcctErrKey("x", true) === "sp.acct.readFail");
@@ -222,13 +231,24 @@ process.on("beforeExit", () => { if (spDone) return; console.log("FAIL  非同�
   ok("完成頁沒有〔換金鑰〕(剛驗過的金鑰;入口只留設定列)", !/sp-fix-key|sp\.fixKey|spFix|rekey/.test(body("spDoneBody")));
   // 鈕上方那一句(Wei 11-24):只在換金鑰路徑;放在腳的 .foot-msg(送出鈕正上方),不在表單中段
   const foot = body("spFoot");
-  ok("換金鑰路徑:腳裡送出鈕上方一句 sp.rekeyNote(.foot-msg),主鈕叫 cx.changeKey;表單本體沒有那句",
-    /let msg = \$\("sp-foot-msg"\);\n  if \(view === "f" && SP\.rekey\) \{ if \(!msg\) \{ msg = trEl\("span", "foot-msg"\); msg\.id = "sp-foot-msg"; go\.parentNode\.insertBefore\(msg, go\.parentNode\.firstChild\); \} msg\.textContent = t\("sp\.rekeyNote"\); \}\n  else if \(msg\) msg\.remove\(\);/.test(foot)
+  ok("換金鑰路徑:腳裡送出鈕上方一句 sp.rekeyNote(.foot-msg),驗證碼那一步收掉(同 capFoot 的 !CAP.kc),主鈕叫 cx.changeKey;表單本體沒有那句",
+    /let msg = \$\("sp-foot-msg"\);\n  if \(view === "f" && SP\.rekey && !SP\.kc\) \{ if \(!msg\) \{ msg = trEl\("span", "foot-msg"\); msg\.id = "sp-foot-msg"; go\.parentNode\.insertBefore\(msg, go\.parentNode\.firstChild\); \} msg\.textContent = t\("sp\.rekeyNote"\); \}\n  else if \(msg\) msg\.remove\(\);/.test(foot)
     && /SP\.busy \? t\("cx\.connecting"\) : SP\.rekey \? t\("cx\.changeKey"\) : t\("cx\.connect"\)/.test(foot)
     && !/rekeyNote/.test(body("spFormBody")) && (src.match(/sp\.rekeyNote/g) || []).length === 1);
-  ok("換金鑰路徑的表單標題是 cx.changeKey(換金鑰／Replace Key);首次開通與其他態照舊 sp.title",
-    /\$\("cx-title"\)\.textContent = t\(view === "f" && SP\.rekey \? "cx\.changeKey" : "sp\.title"\);/.test(body("spPaint"))
+  ok("換金鑰路徑的表單標題是 cx.changeKey(換金鑰／Replace Key);驗證碼那一步是 cx.kc.title;首次開通與其他態照舊 sp.title",
+    /\$\("cx-title"\)\.textContent = t\(SP\.kc \? "cx\.kc\.title" : view === "f" && SP\.rekey \? "cx\.changeKey" : "sp\.title"\);/.test(body("spPaint"))
     && (src.match(/"cx-title"\)\.textContent/g) || []).length === 1);
+  // 雲端改金鑰驗證碼那一步(同 capital.js:框換成 kcStep、取消／✕／Esc 退回表單、主鈕〔確認〕、碼只在 SP.kc、開框／關框歸零)
+  { const tr = fs.readFileSync(path.join(R, "trade.js"), "utf8"), dis = (/\nfunction cxDismiss\(\) \{[\s\S]*?\n\}/.exec(tr) || [""])[0];
+    ok("驗證碼那一步:spBlank 帶 kc: null、畫 kcStep、標題 cx.kc.title、主鈕 cx.kc.ok 由 kcGo 管、Enter／主鈕只在碼滿 6 位時重送、取消走 spKcBack",
+      /timer: null, kc: null \}\);/.test(src) && /if \(SP\.kc\) box\.appendChild\(kcStep\(SP\.kc, SP\.busy, spPrimary, \(\) => spSyncGo\(\)\)\);/.test(body("spPaint"))
+      && /SP\.kc && SP\.kc\.view/.test(body("spPaint")) && /const label = SP\.kc \? t\("cx\.kc\.ok"\)/.test(body("spFoot"))
+      && /if \(SP\.kc\) \{ go\.disabled = false; return kcGo\(go, SP\.kc, spDown\(\) \|\| SP\.busy\); \}/.test(body("spSyncGo"))
+      && /if \(SP\.kc\) \{ if \(kcReady\(SP\.kc\) && !SP\.busy && !spDown\(\)\) spcGo\(\); return; \}/.test(body("spPrimary"))
+      && /SP\.kc = null; SP\.msg = null;/.test(body("spKcBack"))
+      && /CXF\.venue === "sinopac" && typeof SP !== "undefined" && SP\.kc\) return spKcBack\(\);/.test(dis));
+    ok("驗證碼那一步:關卡代號不落到 SP_FRAME_ERR 的通用句(KEY_CHANGE_CHECK_UNAVAILABLE 才走通用句)",
+      ["KEY_CHANGE_VERIFY", "KEY_CHANGE_CODE_INVALID", "KEY_CHANGE_CODE_EXPIRED", "VERIFY_LOCKED", "KEY_CHANGE_CHECK_UNAVAILABLE"].every((c) => !new RegExp("\\b" + c + ":").test((/const SP_FRAME_ERR = \{[^}]*\}/.exec(src) || [""])[0]))); }
   ok("換到別家或別的框:那一句跟著收掉(spFootRestore)", /function spFootRestore\(\) \{[^\n]*const msg = \$\("sp-foot-msg"\); if \(msg\) msg\.remove\(\); \}/.test(src));
   ok("只有 spResume 設 rekey(本機、帶 spAsk);登入失敗那幾列的〔換金鑰〕與 spFix 不設", (src.match(/SP\.rekey = true/g) || []).length === 1
     && /\(\) => spFix\("key"\), "sp-fix-key"/.test(body("spLoginBody")) && !/rekey/.test(body("spLoginBody")) && !/rekey/.test((/\nfunction spFix\([^\n]*/.exec(src) || ["rekey"])[0]));

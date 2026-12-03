@@ -197,8 +197,7 @@ function libMsg(s, tpl) {
   if (!id || !title || typeof tpl !== "string" || tpl.split("{title}").length !== 2 || tpl.split("{id}").length !== 2) return null;
   return tpl.split("{id}").join(id).split("{title}").join(title);
 }
-/* 價格 / 餘額的字(規格 §4.4;照網頁 library_rules.amount):zh 原值、en ÷ rate;價格無條件進位到分(報低於實扣是紅線)、餘額不進位;
-   最多 2 位小數、千分位、幣別後綴 */
+/* zh 的價格 / 餘額字(rate 1:原值、千分位、幣別後綴)。外語面的售價與餘額改走 fxWallet(libWalletPrice／libBalanceText),不經這裡 */
 function libAmount(twd, rate, ccy, lang, ceil) {
   if (typeof twd !== "number" || !isFinite(twd)) return null;
   const r = Number(rate) > 0 ? Number(rate) : 1, raw = twd / r;
@@ -275,6 +274,7 @@ function libBbRes(res, sid) {
   const out = { kind: res.status, code: res.status === "ok" || res.status === "pending" ? null : code, amount: amt, trialUntil: res.trial_until || null };
   // 方案單(0.1.50):留在錢包的是 wallet_twd(amount_twd 是刷的總額);B 型(策略價 0)的 ok 沒有買策略
   if (res.plan === true) Object.assign(out, { plan: true, planStatus: res.plan_status || null, planReason: res.plan_reason || null, free: res.price_twd === 0,
+    planTwd: typeof res.plan_twd === "number" && res.plan_twd > 0 ? res.plan_twd : null, priceTwd: typeof res.price_twd === "number" && res.price_twd >= 0 ? res.price_twd : null,
     wallet: typeof res.wallet_twd === "number" && isFinite(res.wallet_twd) && res.wallet_twd > 0 ? Math.round(res.wallet_twd) : null });
   /* 方案付款期間在別處開了(plan_status active):api 的 status 是 wallet(方案那筆留在錢包),reason 卻是空的或 already_purchased——策略其實買到了
      (marketplace._settle_plan_order 1478–1489)。這時是成功:不能講「策略沒買成」、不能留會失敗的購買鈕(web 稽核 B1) */
@@ -286,7 +286,8 @@ function libBbRes(res, sid) {
 // 有卡的 /purchase 刷了卡卻沒買成(libBuyBranch 的 charged):跟綁卡即購買的 wallet 同一套句子
 function libBbCharged(body) {
   const b = body || {};
-  return { kind: "wallet", code: b.reason_code || b.reason || null, amount: Math.round(b.amount_twd), trialUntil: null };
+  const a = typeof b.amount_twd === "number" && isFinite(b.amount_twd) && b.amount_twd > 0 ? b.amount_twd : null;   // 照實刷的原值(非整數售價不四捨五入,libTwd 寫到 2 位小數)
+  return { kind: "wallet", code: b.reason_code || b.reason || null, amount: a, trialUntil: null };
 }
 /* 主鈕下方那幾句(原型態 6／7 + §9):[{ key, p?(金額 TWD), d?(MM/DD) }]。下架與已買過用原型那兩句,其餘講「已刷 N,錢在錢包,策略沒買成」;
    開了試用的人錢進錢包時多講到期日。ok 沒有句子(主鈕已經換成安裝並回測) */
@@ -298,11 +299,14 @@ function libBbLines(r) {
   // 方案單:都成沒有句子;方案別處已開才講方案那筆在錢包。wallet_twd 是 null(分不出來)就不寫數字
   if (r.plan && (r.kind === "ok" || r.kind === "wallet")) {
     const p = r.wallet;
-    if (r.kind === "ok") return r.planStatus === "active" && p ? [{ key: "lib.bb.planActive", p }] : r.code === "already_purchased" && p ? [{ key: "lib.bb.owned", p }] : [];
+    /* 換算要拆(libBbFx):錢包裡留下的是哪幾段由這一單的結果決定,不靠金額相等——方案沒開 = 方案＋策略;方案是這一單開的 = 只剩策略;
+       方案別處已開 = 方案那一期(策略也沒成再加策略) */
+    const mine = r.planStatus === "ok", mix = (parts) => ({ plan: r.planTwd, price: r.priceTwd, parts });
+    if (r.kind === "ok") return r.planStatus === "active" && p ? [{ key: "lib.bb.planActive", p, ...mix(["plan"]) }] : r.code === "already_purchased" && p ? [{ key: "lib.bb.owned", p, ...mix(mine ? ["price"] : ["plan", "price"]) }] : [];
     // 方案沒成而原因在帳號層級:結果句後接原因句,同一個槽兩句(設計稽核 desktop-one-step 三)
     const why = r.planReason === "HAS_SERVER" ? [{ key: "lib.bb.hasServer" }] : r.planReason === "PLAN_CHARGE_UNCONFIRMED" ? [{ key: "lib.bb.unsettled" }] : [];
-    if (r.planStatus === "failed") return [p ? { key: "lib.bb.planFail", p } : { key: "lib.bb.planFailNoAmt" }, ...why];
-    return [p ? { key: "lib.bb.planPart", p } : { key: "lib.bb.planPartNoAmt" }];
+    if (r.planStatus === "failed") return [p ? { key: "lib.bb.planFail", p, ...mix(["plan", "price"]) } : { key: "lib.bb.planFailNoAmt" }, ...why];
+    return [p ? { key: "lib.bb.planPart", p, ...mix(mine ? ["price"] : ["plan", "price"]) } : { key: "lib.bb.planPartNoAmt" }];
   }
   if (r.kind === "ok" && r.trialMiss) return [{ key: "lib.bb.cuNeedPlan" }];   // 付第一期框按了先不要／關掉:那支要方案才能跑
   if (r.kind !== "wallet") return [];
@@ -315,7 +319,9 @@ function libBbLines(r) {
 // 自動儲值那句的兩個數字:取法同網頁,讀 public_tiers 的 trial.auto_topup_min / auto_topup_amount(pub.trial);都是正數才講
 function libBbTopup(tr) {
   const lo = tr ? tr.auto_topup_min : null, amt = tr ? tr.auto_topup_amount : null, ok = (v) => typeof v === "number" && isFinite(v) && v > 0;
-  return ok(lo) && ok(amt) ? { lo: Math.round(lo).toLocaleString("en-US"), a: Math.round(amt).toLocaleString("en-US") } : null;
+  // 外語面:門檻是錢包類(÷ 匯率)、儲值額是刷卡那一筆(TWD＋換算括號 {fx});zh 照舊兩個整數
+  const fx = typeof fxOn === "function" && fxOn();
+  return ok(lo) && ok(amt) ? { lo: fx ? fxWallet(lo) : Math.round(lo).toLocaleString("en-US"), a: Math.round(amt).toLocaleString("en-US"), fx: fx ? fxParen(fxByRate(amt)) : "" } : null;
 }
 // api 給台北時間的 ISO:照字面取 MM/DD,不經這台電腦的時區
 function libBbDate(iso) { const m = /^\d{4}-(\d{2})-(\d{2})/.exec(typeof iso === "string" ? iso : ""); return m ? m[1] + "/" + m[2] : null; }
@@ -342,7 +348,7 @@ function libSplitDay(spark, from, to, split) {
 // 這一語言的成功筆記 id / 標題(spec-0.1.12-library-notes §2.2):缺就是缺,不拿另一個語言頂
 function libNoteId(s, lang) { const m = s && s.success_note_ids; const v = m && typeof m === "object" ? m[lang] : null; return Number.isInteger(v) && v > 0 ? v : null; }
 /* 歡迎頁①的卡(spec desktop-welcome-library-first §2.3)。候選 = 免費 × 官方 × 不是自己的 × 這個視角沒裝過(installed 回呼);
-   不看 purchased:官方策略 /code 抓過一次 api 就記一筆 0 元購買,不代表這台有。只留不用再付錢就能跑的,不拿要資料的補滿(歡迎頁是第一眼,不放牆;沒登入按下去先進詳情,welcome.js wcUse):
+   不看 purchased:官方策略 /code 抓過一次 api 就記一筆 0 元購買,不代表這台有。只留不用再付錢就能跑的,不拿要資料的補滿(歡迎頁是第一眼,不放牆;沒登入按下去切到詳情並直接開登入,welcome.js wcSignIn):
    雲端、資料已含 → 全部;其餘(沒登入／billed／none／方案制／查不到)→ 不用 Blave 資料的。billed 也只出不用資料的:第一眼不讓確認框多出收費句。
    每個市場先一支、不到三支照 libVisible 補;回傳照 libVisible 的順序,不照挑的順序。c = { env, signedIn, dataAccess, wait, installed, mkt };wait = 帳號狀態還在讀 → null(骨架)。
    mkt = 主要市場(spec market-pref §5.1):先從那個市場照 libVisible 順序挑,不足三支再用上面的挑法從其他市場補;主要市場那幾支排前面。
@@ -423,7 +429,8 @@ function libPbSrc(q) {
 function libCardOut(status, b) {
   if (status === 200 && b && (b.status === "ok" || b.status === "partial")) {
     if (b.status === "ok" || b.purchase_reason === "already_purchased") return { kind: "ok" };
-    return { kind: "part", amount: typeof b.amount_twd === "number" && isFinite(b.amount_twd) && b.amount_twd > 0 ? Math.round(b.amount_twd) : null, reason: b.purchase_reason || null };
+    // 照實刷的原值(同 libBbCharged:非整數售價不四捨五入,要跟錢包那筆對得上)
+    return { kind: "part", amount: typeof b.amount_twd === "number" && isFinite(b.amount_twd) && b.amount_twd > 0 ? b.amount_twd : null, reason: b.purchase_reason || null };
   }
   if (status === 429) return { kind: "rate" };
   const code = b ? b.error_code : null;
@@ -490,15 +497,17 @@ const LIB = { bags: { local: libNewBag(), cloud: libNewBag() }, data: null, load
   // bbRestart = 上一張付款頁還開著的那幾支(下次帶 restart);bbTop = 結果那支已不在清單(下架),句子放清單頂
   bbWait: null, bbRes: new Map(), bbRestart: new Set(), bbTop: null, bbResumed: false, bbTimer: null, bbBusy: false,
   bal: null, bbOk: null,   // bal:錢包餘額(TWD 數字,讀不到 null),判斷要不要直接出綁卡框;bbOk:剛買成、重拉中的那支
-  planBlock: null, loginGo: null, loginDirect: null };   // planBlock:報價說開不了方案的原因碼(帳號層級,換帳號／作廢就清);loginGo:訪客鈕登入回來要接下一步的那支(只接一次)
+  planBlock: null, loginGo: null, loginDirect: null, loginFrom: null, loginGoing: false };   // planBlock:報價說開不了方案的原因碼(帳號層級,換帳號／作廢就清);loginGo:訪客鈕登入回來要接下一步的那支(只接一次)
 const LIB_CLOUD_WAIT_MS = 3 * 60 * 1000;   // 回合結束後等雲端清單跟上的上限(主機的回報器有延遲);過了就不再認新出現的那支是這次下載的
 function libNewBag() { return { open: false, detail: null, mkt: "all", sort: "reco", scroll: 0, row: null }; }
 const libEnv = () => (typeof ENV !== "undefined" && ENV.cur === "cloud" ? "cloud" : "local");
 const libBag = (env) => LIB.bags[(env || libEnv()) === "cloud" ? "cloud" : "local"];
 const libWhere = () => t(libEnv() === "cloud" ? "lib.where.cloud" : "lib.where.local");
 const libFx = () => Number(t("lib.fxRate")) !== 1;
-const libPriceText = (s) => libAmount(s.price, t("lib.fxRate"), t("lib.currency"), LANG, true);
-const libBalanceText = (v) => libAmount(v, t("lib.fxRate"), t("lib.currency"), LANG, false) || "—";
+// 策略售價:外語面跟錢包付那個框同一個數(libWalletPrice,同網頁 amount 無條件進位);zh 照舊原值 TWD
+const libPriceText = (s) => (libFx() ? (typeof s.price === "number" && isFinite(s.price) ? libWalletPrice(s.price) : null) : libAmount(s.price, t("lib.fxRate"), t("lib.currency"), LANG, true));
+// 錢包類:外語面同設定頁 fxWallet(1 位小數);zh 照舊
+const libBalanceText = (v) => (libFx() && typeof fxWallet === "function" && typeof v === "number" && isFinite(v) ? fxWallet(v) + " " + t("lib.currency") : libAmount(v, t("lib.fxRate"), t("lib.currency"), LANG, false)) || "—";
 // 兩句接起來:zh 全形句號後不留空格、en 留一個(brand 全形標點);不在字串表裡塞空格
 function libJoin(a, b) { return b ? a + (LANG === "zh" ? "" : " ") + b : a; }
 function libTrack(name) { try { if (window.blave && typeof window.blave.trackFeature === "function") window.blave.trackFeature(name); } catch (_) { } }   // 追蹤永遠不擋功能
@@ -636,7 +645,7 @@ async function libOpen(o) {
 function libLeave(env) {
   const B = libBag(env);
   if (!B.open) return;
-  B.open = false; LIB.noNew = null; LIB.dlFail = null; LIB.gone = false; LIB.ctaFocus = null; LIB.bbTop = null;
+  B.open = false; LIB.noNew = null; LIB.dlFail = null; LIB.gone = false; LIB.ctaFocus = null; LIB.loginGo = null; LIB.bbTop = null;
   if (B === libBag()) { libSortClose(false); libMktClose(false); $("lib").hidden = true; $("lib-nav").removeAttribute("aria-current"); libChartDrop(); }
 }
 /* envShowMain(trade.js)的最後一步:策略庫開著就蓋掉其餘視圖。gate = 雲端沒主機可看(開通頁),那時側欄入口也藏著 */
@@ -986,15 +995,36 @@ function libSignInBtn(key, cls, label, direct) {
   b.addEventListener("click", () => libSignIn(b, !!label, direct));
   return b;
 }
+async function libAgain() { if (await oauthAgain()) libTrack("login_lib_again"); }
+// 等待中主鈕(取消等待)旁的〔重開授權頁〕:同側欄膠囊再按。重畫(libPaintCta)與等待旗標變了(app.js againPaint)都走這裡
+function libAgainSync() {
+  const box = $("lib-cta"); if (!box) return;
+  const main = box.querySelector("button[data-signin]"), has = box.querySelector(".lib-again");
+  // 主鈕還寫著登入(別處開始的登入在等、這顆沒重畫):它自己按下就是重開,不再放一顆同義的
+  if (!main || !planLoginBusy || main.textContent !== t("oauth.cancel")) {
+    if (!has) return;
+    const had = document.activeElement === has;
+    has.remove(); if (had && main) main.focus();
+    return;
+  }
+  if (has) return;
+  const b = libEl("button", "btn-quiet hit44 lib-again", t("oauth.again")); b.type = "button";
+  b.addEventListener("click", libAgain);
+  main.after(b);
+}
 // direct:鈕上寫的金額,登入後報價對得上才可跳過框;只有訪客 C 帶
-async function libSignIn(b, go, direct) {
+// from:從哪個入口開始的("welcome" = 歡迎頁卡),登入後接著裝的那次送出照它記 wcard_use
+async function libSignIn(b, go, direct, from) {
+  if ((planLoginBusy || oauthPending) && b.textContent !== t("oauth.cancel")) { libAgain(); return; }   // 別處(側欄、聊天失效卡)開始的登入在等,這顆還寫著登入:重開同一頁,不取消、不重來
   const id = libBag().detail, env = libEnv(), was = LIB.dlFail && LIB.dlFail.id === id ? LIB.dlFail : null;
   if (!planLoginBusy && !oauthPending) libTrack("login_lib");   // 等待中再按是取消,不算一次登入
   if (was && was.kind === "signinFailed") { LIB.dlFail = was.relogin ? { id, kind: "signin" } : null; libClearFail(); }   // 上一次沒成的那句活不過這一次;key 被撤的那句留著
-  const r = await planSignIn(b);
+  const p = planSignIn(b);
+  libAgainSync();   // 鈕字這時才換成取消等待
+  const r = await p;
   if (!r) return;   // 這一按是取消:結果由開始登入那一按收
   const here = () => !$("lib").hidden && libEnv() === env && libBag().detail === id;
-  if (r.ok) { LIB.ctaFocus = id; LIB.loginGo = go ? id : null; LIB.loginDirect = go && direct ? direct : null; if (LIB.loading) b.disabled = true; else libCtaFocusNow(); return; }   // 清單還在路上:這顆舊鈕再按會又登入一次
+  if (r.ok) { LIB.ctaFocus = id; LIB.loginGo = go ? id : null; LIB.loginDirect = go && direct ? direct : null; LIB.loginFrom = from || null; if (LIB.loading) b.disabled = true; else libCtaFocusNow(); return; }   // 清單還在路上:這顆舊鈕再按會又登入一次
   if (!here()) return;
   if (!oauthGaveUp(r.code)) LIB.dlFail = { id, kind: "signinFailed", relogin: !!(was && (was.kind === "signin" || was.relogin)) };
   libSync();
@@ -1009,15 +1039,19 @@ function libCtaFocusNow() {
   const id = LIB.ctaFocus, go = LIB.loginGo === id, direct = go ? LIB.loginDirect : null;
   if (id === null) return;
   LIB.ctaFocus = null; LIB.loginGo = null; LIB.loginDirect = null;
-  if ($("lib").hidden || libBag().detail !== id) return;
+  if ($("lib").hidden || libBag().detail !== id) { libLoginEnd(); return; }
   libSync();
   const m = libCtaMain(); if (m && libFocusFree()) m.focus();
-  if (go) libLoginGo(id, direct);
+  if (!go) { libLoginEnd(); return; }
+  LIB.loginGoing = true;   // 接回在路上(讀錢包、重拉清單):第一次對話框不彈(intro.js introInputs);libSend 在同一個 tick 就記進 LIB.pending,中間沒有空窗
+  Promise.resolve(libLoginGo(id, direct)).finally(libLoginEnd);
 }
+function libLoginEnd() { LIB.loginGoing = false; if (typeof introSync === "function") introSync(); }
 /* 訪客鈕登入回來接一次(spec §2.3):先讀錢包(卡與帳號狀態 planLogin 已等過),照重算的主鈕走它本來會走的那條——付費一律出框、
    不用資料或已買的直接代下載、有試用資格沒卡的要資料免費策略開網站綁卡頁。中途離開這支、換視角就不接。
    唯一不出框的:C(不用資料的付費策略)沒卡、錢包不夠,報價是一次性、金額等於鈕上(direct) → 直接開付款頁(Wei 11-09;spec §2.3 第 90 行) */
 async function libLoginGo(id, direct) {
+  const from = LIB.loginFrom;   // 同 loginGo 一次登入寫一次,讀的是這一次的
   if (libEnv() !== "local") return;
   await libBalLoad();
   // 清單那一份的帳號狀態若剛好沒讀到(dataAccess null、why unknown),重拉一次再判:這裡決定的是付錢那條路
@@ -1027,7 +1061,7 @@ async function libLoginGo(id, direct) {
   const c = libCtaOf(s), next = libLoginNext(c, libPlanMo()), m = libCtaMain();
   const dir = next === "box" && c.state === "paid" && c.short && libNeeds(s) === "none" && direct ? direct : null;
   try { window.blave.trackEvent("lib_login_go", { next: dir ? "pay_direct" : next }); } catch (_) { }   // pay = 開網站綁卡頁;pay_direct = 開藍新付款頁
-  if (next === "install") libSend(s);
+  if (next === "install") libSend(s, from ? { from } : undefined);
   else if (next === "pay") bindGo("bind_lib");
   else if (next === "box" && c.state === "planBuy") libPlanBuy(s, m);
   else if (next === "box") { if (c.short || c.state === "noData") libBindBuy(s, m, dir ? { direct: dir } : undefined); else libBuyBox(s, "confirm", m, {}); }   // noData = 付費、沒卡有試用:報價出框 1
@@ -1058,7 +1092,7 @@ function libShowDetail(id) {
 }
 function libBack() {
   const B = libBag();
-  B.detail = null; LIB.noNew = null; LIB.dlFail = null; LIB.gone = false; LIB.ctaFocus = null;
+  B.detail = null; LIB.noNew = null; LIB.dlFail = null; LIB.gone = false; LIB.ctaFocus = null; LIB.loginGo = null;
   libPaint();
   const r = $("lib-body").querySelector('.lib-row[data-id="' + B.row + '"]');   // 主段或(展開著的)社群段
   if (r) r.focus(); else $("lib-h").focus();
@@ -1164,7 +1198,7 @@ function libReportApply(rep, s) {
 function libCtaMain() { const c = $("lib-cta"); return c ? c.querySelector(".btn-fill, .btn-out") : null; }
 function libPaintCta(s) {
   const box = $("lib-cta"); if (!box) return;
-  const hadFocus = box.contains(document.activeElement);   // 重畫前焦點在鈕上:畫完還給新的主鈕(§3 末,同 libPurchase)
+  const hadFocus = box.contains(document.activeElement), hadAgain = hadFocus && document.activeElement.classList.contains("lib-again");   // 重畫前焦點在鈕上:畫完還給新的主鈕(§3 末,同 libPurchase)
   box.textContent = "";
   const c = libCtaOf(s), row = libEl("div", "row"), note = libEl("p", "note"); note.id = "lib-cta-note";
   const under = [];   // 直接開付款頁的鈕下那一行續扣,跟著鈕、不佔訊息槽
@@ -1181,7 +1215,7 @@ function libPaintCta(s) {
       const key = libSignedOutKey(s, c.paid);
       // C(不用資料的付費策略):登入後沒卡、報價金額等於鈕上就直接開付款頁(沒有續扣)。換算幣(en 價格寫 USD)一律出框,同網頁與已登入那條
       const dc = key === "lib.bb.loginBuy" && !libFx() && libNeeds(s) === "none" && Number.isInteger(s.price) && s.price > 0;
-      row.appendChild(libSignInBtn(null, null, t(key, { p: key === "lib.bb.loginBuy" ? libTwd(s.price) : "" }), dc ? s.price : undefined));
+      row.appendChild(libSignInBtn(null, null, t(key, { p: key === "lib.bb.loginBuy" ? (libFx() ? libPriceText(s) : libTwd(s.price)) : "" }), dc ? s.price : undefined));
       break;
     }
     case "noData": row.appendChild(libGateBtn(c.why)); note.classList.add("up"); note.textContent = libNoDataText(s, c.why); break;
@@ -1190,12 +1224,12 @@ function libPaintCta(s) {
     case "planBuy": {
       const x = libCtx(), total = (c.paid ? s.price : 0) + x.planTwd, direct = x.noCard === true && typeof x.bal === "number" && x.bal < total;
       row.appendChild(btn("btn-fill", t(c.paid ? "lib.bb.planD" : "lib.bb.planB", { p: libTwd(total) }), (b) => libPlanBuy(s, b, direct ? { direct: total } : undefined)));
-      under.push(libEl("p", "note", c.paid ? t("lib.bb.renewNote", { p: libTwd(x.planTwd) }) : t("lib.bb.cancelNote")));
+      under.push(libEl("p", "note", c.paid ? t("lib.bb.renewNote", { p: libTwd(x.planTwd), fx: libFxPlan(x.planTwd) }) : t("lib.bb.cancelNote")));
       break;
     }
     // 名下有主機:方案在主機那邊,到網站恢復;句子只講原因(設計稽核 web-one-step #5)
     // 鈕會開瀏覽器離開 app:用設定頁同一顆〔到網站恢復方案〕(設計稽核 desktop-one-step #3)
-    case "planResume": row.appendChild(btn("btn-fill", t("plan.resumeWeb"), () => planWebGo())); note.textContent = t("lib.bb.hasServer"); break;
+    case "planResume": row.appendChild(btn("btn-fill", t("plan.resumeWeb"), () => planHostGo())); note.textContent = t("lib.bb.hasServer"); break;
     case "planWait": note.textContent = t("lib.bb.unsettled"); break;   // 上一筆方案扣款還在確認:叫人等,不給鈕
     case "stopped": case "stale": row.appendChild(dis(c.paid ? buyLabel() : t("lib.use"))); note.textContent = t(c.state === "stopped" ? "ho.gate.stopped" : "ho.gate.stale"); break;
     case "pending": row.appendChild(dis(t("lib.pending"))); break;   // 鈕本身說了進行中,鈕下不再補「進度在右邊的對話」(Wei 10-17)
@@ -1220,7 +1254,7 @@ function libPaintCta(s) {
       const pb = btn("btn-fill", buyLabel(), (b) => c.short ? libBindBuy(s, b, ok ? { direct: s.price, trial: tr || undefined } : undefined) : libBuyBox(s, "confirm", b, {}));
       if (LIB.buyRead === s.id) { const sp = libEl("span", "spin16"); sp.setAttribute("aria-hidden", "true"); pb.prepend(sp); pb.disabled = true; }   // 開框前讀餘額:鈕字不換
       row.appendChild(pb);
-      if (tr) under.push(libEl("p", "note", t("lib.bb.trialRenewNote", { t: String(tr.t), p: libTwd(tr.p) })));   // KOL 也只換天數:刪除線與小標只在報價框(稽核 11-24)
+      if (tr) under.push(libEl("p", "note", t("lib.bb.trialRenewNote", { t: String(tr.t), p: libTwd(tr.p), fx: libFxPlan(tr.p) })));   // KOL 也只換天數:刪除線與小標只在報價框(稽核 11-24)
       break;
     }
     case "owned": row.appendChild(btn("btn-fill", t("lib.use"), (b) => libAsk(s, b))); break;
@@ -1251,14 +1285,15 @@ function libPaintCta(s) {
   /* 付款頁回來、這次同時綁了卡:自動儲值預設開著,在這裡講一次(詳情頁鈕下不講)。電腦版沒有讀／改自動儲值的端點,
      用設定頁同一句(plan.topupShort,「可在網頁關閉」);數字讀不到就不出 */
   const tb = bb && bb.bound ? libBbTopup(typeof pub !== "undefined" && pub ? pub.trial : null) : null;
-  if (tb) { const p = libEl("p", "note", t("plan.topupShort", { a: tb.lo, b: tb.a })); p.id = "lib-cta-topup"; box.appendChild(p); }
+  if (tb) { const p = libEl("p", "note", t("plan.topupShort", { a: tb.lo, b: tb.a, fx: tb.fx })); p.id = "lib-cta-topup"; box.appendChild(p); }
   if (c.err) { const e = libEl("p", "err"), m = libEl("span", "fault-mark"); m.setAttribute("aria-hidden", "true"); e.append(m, libEl("span", "", t("lib.err.noNew"))); box.appendChild(e); }
   // key 被撤(signin):鈕字〔重新登入 Blave〕已經講了,不另寫一句(中欄 480 會把標題區擠壞;設計稽核 v045)
   if (LIB.dlFail && LIB.dlFail.id === s.id && c.state !== "pending" && LIB.dlFail.kind !== "signin") {
     const e = libEl("p", "err"), m = libEl("span", "fault-mark"); m.setAttribute("aria-hidden", "true"); e.setAttribute("role", "status");
     e.append(m, libEl("span", "", t(libDlKey(LIB.dlFail.kind)))); box.appendChild(e);
   }
-  if (hadFocus) { const b = box.querySelector("button:not(:disabled)"); if (b) b.focus(); }   // 停用的(下載中)接不了焦點:那條路由 libSend 自己還
+  libAgainSync();
+  if (hadFocus) { const b = (hadAgain && box.querySelector(".lib-again")) || box.querySelector("button:not(:disabled)"); if (b) b.focus(); }   // 停用的(下載中)接不了焦點:那條路由 libSend 自己還
 }
 
 
@@ -1363,12 +1398,11 @@ function libBuyBox(s, stage, opener, o) {
     const extra = document.createDocumentFragment();
     extra.appendChild(libEl("p", "cf-note", t("lib.buy.lead")));
     if (libFeeLine(libEnv(), LIB.data ? LIB.data.dataAccess : null, libNeeds(s))) extra.appendChild(libEl("p", "cf-note", t("lib.note.billed")));   // 條件同 libAsk:雲端的資料費已併進主機費
-    if (libFx()) extra.appendChild(libEl("p", "cf-note", t("lib.fxNote")));   // fx 註是註,不跟價格同一階
     // 失敗行不寫「沒有扣款」:網路類失敗無法確定;重按由 api 的 already-purchased 擋重複扣款
     if (o.failed) { const e = libEl("p", "plan-err is-calm"), m = libEl("span", "fault-mark"); m.setAttribute("aria-hidden", "true"); e.setAttribute("role", "status"); e.append(m, libEl("span", "", t("lib.buy.failed"))); extra.appendChild(e); }
     confirmBox({ title, lines, extra, ok: t("lib.buy.ok"), opener, onOk: () => libPurchase(s, o.confirmTopup === true) });
   } else if (stage === "topup") {
-    confirmBox({ title, lines: [t("lib.buy.topup", { balance: libBalanceText(o.balance), price })], ok: t("lib.buy.charge"), opener, onOk: () => libPurchase(s, true) });
+    confirmBox({ title, lines: [t("lib.buy.topup", { balance: libBalanceText(o.balance), price, p: libTwd(s.price), fx: libFxRate(s.price) })], ok: t("lib.buy.charge"), opener, onOk: () => libPurchase(s, true) });
   } else if (stage === "noCard") {
     confirmBox({ title, lines: [t("lib.buy.noCard")], ok: t("acct.addCard"), opener, onOk: () => { libTrack("bind_lib"); planOpen(); } });
   } else {
@@ -1441,8 +1475,11 @@ const LIB_PB_MSG = { changed: "lib.pb.changed", failed: "lib.buy.failed", inProg
 function libBuyOneBox(s, q, opener) {
   const extra = document.createDocumentFragment();
   extra.appendChild(libEl("p", "lib-pb-nm", s.title));
-  const dl = libEl("dl", "cf-rows lib-pb-rows"), row = (k, v, cls, ddCls) => { const r = libEl("div", "cf-row" + (cls ? " " + cls : "")); r.append(libEl("dt", "", k), libEl("dd", ddCls || "", v)); dl.appendChild(r); };
-  row(t("lib.pb.price"), libTwd(q.price), "lead");
+  const dl = libEl("dl", "cf-rows lib-pb-rows"), row = (k, v, cls, ddCls) => { const r = libEl("div", "cf-row" + (cls ? " " + cls : "")), dd = libEl("dd", ddCls || "", v); r.append(libEl("dt", "", k), dd); dl.appendChild(r); return dd; };
+  // 外語面:從錢包付寫外幣(同列表價,無條件進位到 0.1);刷卡是那一筆 TWD,換算掛在售價那格底下
+  const wal = q.source === "wallet" && libFx(), amt = wal ? libWalletPrice(q.price) : libTwd(q.price);
+  const priceDd = row(t("lib.pb.price"), amt, "lead");
+  if (!wal && q.msg !== "negative") libFxUnder(priceDd, libByRate(q.price));
   row(t("lib.pb.pay"), q.source === "wallet" ? t("lib.pb.wallet") : LIB.last4 ? t("lib.pb.card", { l: "••" + LIB.last4 }) : t("lib.pb.cardAny"), "", "sans");
   extra.appendChild(dl);
   if (q.msg !== "negative") extra.appendChild(libEl("p", "lib-pb-fine", t("lib.pb.once")));   // 負餘額這一態不付錢
@@ -1451,9 +1488,9 @@ function libBuyOneBox(s, q, opener) {
   const msg = LIB_PB_MSG[q.msg], bad = q.msg === "failed" || q.msg === "negative";
   if (msg) { const e = libEl("p", "plan-err lib-pb-err" + (bad ? "" : " is-calm")), m = libEl("span", "fault-mark"); m.setAttribute("aria-hidden", "true"); e.setAttribute("role", "status"); e.append(m, libEl("span", "", t(msg))); extra.appendChild(e); }
   if (q.msg === "inProgress") confirmBox({ title: t("lib.pb.title"), lines: [], extra, ok: t("cdel.gotIt"), single: true, opener, onOk: () => {} });
-  // 負餘額:給一條去補的路(設計複稽核 r2 §2),同設定頁方案卡的〔前往儲值〕(app.js plan.err.credit);另留取消
+  // 負餘額:給一條去補的路(設計複稽核 r2 §2),同設定頁 none 那格的〔前往儲值〕(fault.noCreditBtn → bindGo topup_set);另留取消
   else if (q.msg === "negative") confirmBox({ title: t("lib.pb.title"), lines: [], extra, ok: t("plan.addCredit"), opener, onOk: () => bindGo("topup_set") });
-  else confirmBox({ title: t("lib.pb.title"), lines: [], extra, ok: t("lib.bb.pay", { p: libTwd(q.price) }), opener, stay: true, onOk: () => libBuyOneGo(s, q, opener) });
+  else confirmBox({ title: t("lib.pb.title"), lines: [], extra, ok: t("lib.bb.pay", { p: amt }), opener, stay: true, onOk: () => libBuyOneGo(s, q, opener) });
   $("del-title").title = $("del-title").textContent;
 }
 async function libBuyOneGo(s, q, opener) {
@@ -1507,12 +1544,40 @@ async function libBuyOneGo(s, q, opener) {
 }
 
 /* ── 綁卡即購買(spec library-buy-with-bind-2026-11-06;原型 prototype-library-buy-with-bind):沒卡又錢包不夠 → 報價 → 框 1／2／3 →
-   瀏覽器付款 → 輪詢結果,放主鈕下方;回 app 不自動安裝。金額一律從 api 讀;卡刷的是 TWD,en 也照 TWD 寫(不換算) ── */
+   瀏覽器付款 → 輪詢結果,放主鈕下方;回 app 不自動安裝。金額一律從 api 讀;卡刷的是 TWD,外語面照 TWD 寫、句子另接換算括號 {fx}(canon pricing §2.2;鈕不接) ── */
 const LIB_BB_POLL_MS = 5000;   // 電腦版查結果每分鐘 30 次上限,這裡 12 次
 const LIB_BB_WAIT_MS = 30 * 60 * 1000;   // 付款單效期(§3.6);過了還沒結果就停,主鈕回原樣
-function libTwd(n) { return new Intl.NumberFormat(LANG === "zh" ? "zh-TW" : "en-US", { maximumFractionDigits: 0 }).format(n) + " TWD"; }
+// 售價不是整數時照實寫到 2 位小數(api 照售價原值刷卡,不能印成四捨五入後的整數)
+function libTwd(n) { return new Intl.NumberFormat(LANG === "zh" ? "zh-TW" : "en-US", { maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n) + " TWD"; }
+/* 策略售價的外幣寫法(外語面):跟網頁 library_rules.js amount(…, true) 逐字同一套——無條件進位到 0.1(不報低於實扣的 TWD)、整數不帶 .0。
+   列表、詳情鈕、登入購買、錢包付的框與付完那句都用這一支(Wei 11-30:同一支策略各表面同一個數)。餘額與門檻照舊 fxWallet */
+function libWalletPrice(n) {
+  const v = Math.ceil((n / fxRate()) * 10 - 1e-9) / 10;
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(v) + " " + t("lib.currency");
+}
 // 一句結果的字(純文字,進 .err 的 <p>):{p} 金額、{d} 試用到期日
-function libBbText(l) { return t(l.key, { p: l.p != null ? libTwd(l.p) : "", d: l.d || "" }); }
+// 外語面:從錢包付的那筆是錢包類(÷ 匯率、外幣);其餘是刷卡那一筆(TWD＋{fx}),含方案那一期的讀手訂價
+function libBbText(l) {
+  const n = l.p, wal = l.key === "lib.pb.doneWallet" && libFx();
+  const fx = n == null || wal ? "" : libBbFx(n, l);
+  return t(l.key, { p: n == null ? "" : wal ? libWalletPrice(n) : libTwd(n), fx, d: l.d || "" });
+}
+/* 方案單結果句那一筆的換算。l.parts = 錢包裡留下哪幾段(libBbLines 照這一單的結果給):策略 ÷ 匯率、方案那一期讀手訂價(表上沒有就不出),
+   幾段相加(同 libPlanBox)。不是方案單、或幾段加起來對不上那筆(api 金額不符那種),當一般刷卡 ÷ 匯率 */
+function libBbFx(n, l) {
+  const parts = l && Array.isArray(l.parts) ? l.parts : null, plan = l ? l.plan : null, price = l && typeof l.price === "number" ? l.price : 0;
+  if (!parts || !plan) return libFxRate(n);
+  const sum = parts.reduce((a, k) => a + (k === "plan" ? plan : price), 0);
+  if (sum !== n) return libFxRate(n);
+  if (!parts.includes("plan")) return libFxRate(n);
+  const ph = typeof p3Hand === "function" ? p3Hand(plan) : null;
+  return ph && typeof fxParen === "function" ? fxParen(ph + (parts.includes("price") ? libByRate(price) || 0 : 0)) : "";
+}
+// 外語面幣別的 helper 在 i18n.js／planv3.js;zh 都回空字串
+function libByRate(n) { return typeof fxByRate === "function" ? fxByRate(n) : null; }
+function libFxRate(n) { return typeof fxParen === "function" ? fxParen(libByRate(n)) : ""; }
+function libFxPlan(n) { return typeof p3FxHand === "function" ? p3FxHand(n) : ""; }
+function libFxUnder(dd, usd) { const s = typeof fxLine === "function" ? fxLine(usd) : ""; if (s) dd.appendChild(libEl("span", "cf-fx", s)); }
 function libBbTrack(step) { try { window.blave.trackEvent("lib_bindbuy", { step }); } catch (_) { } }
 function libBpTrack(step) { try { if (step) window.blave.trackEvent("lib_bindplan", { step }); } catch (_) { } }
 function libCpTrack(step) { try { window.blave.trackEvent("lib_cardplan", { step }); } catch (_) { } }
@@ -1537,22 +1602,22 @@ function libBindBuyBox(s, q, opener) {
   if (q.kind === "has_card") { libBuyBox(s, "confirm", opener, {}); return; }
   if (q.kind === "owned") { s.purchased = true; LIB.stale = true; libSync(); libRefresh(); return; }
   if (q.kind === "rate" || q.kind === "open") { libBbNote(s.id, q.kind === "rate" ? "lib.bb.rate" : "lib.bb.open"); return; }
-  const lede = (key, n) => { const p = libEl("p", "cf-lede"); p.appendChild(libRich(key, { p: libMono(libTwd(n)) })); return p; };
+  const lede = (key, n, fx) => { const p = libEl("p", "cf-lede"); p.appendChild(libRich(key, { p: libMono(libTwd(n)), fx })); return p; };
   const extra = document.createDocumentFragment(), tu = libBbTopup(typeof pub !== "undefined" && pub ? pub.trial : null);
   if (q.kind === "plan") {   // 決定 2:沒試用資格又沒方案、這支要資料:不給買,開方案頁
-    extra.appendChild(lede("lib.bb.needPlan", q.planMonthly));
+    extra.appendChild(lede("lib.bb.needPlan", q.planMonthly, libFxPlan(q.planMonthly)));
     confirmBox({ title, lines: [], extra, ok: t("lib.bb.planBtn"), opener, onOk: () => { libTrack("plan_lib"); planOpen(); } });
   } else if ((q.kind === "trial" || q.kind === "plain") && !tu) { libBuyBox(s, "noCard", opener, {}); return;   // 自動儲值的數字讀不到:不在沒講清楚的情況下讓人綁卡,退回舊框(同網頁)
   } else if (q.kind === "trial" || q.kind === "plain") {
     if (q.kind === "trial") {   // 決定 1:這支要資料、現在沒資料權限、有試用資格 → 順便開試用
-      const dl = libEl("dl", "cf-rows bb"), row = (k, v, cls, ddCls) => { const r = libEl("div", "cf-row" + (cls ? " " + cls : "")), dt = libEl("dt"); dt.append(k); r.append(dt, libEl("dd", ddCls || "", v)); dl.appendChild(r); };
-      row(t("lib.bb.today"), libTwd(q.price), "lead");
+      const dl = libEl("dl", "cf-rows bb"), row = (k, v, cls, ddCls) => { const r = libEl("div", "cf-row" + (cls ? " " + cls : "")), dt = libEl("dt"), dd = libEl("dd", ddCls || "", v); dt.append(k); r.append(dt, dd); dl.appendChild(r); return dd; };
+      libFxUnder(row(t("lib.bb.today"), libTwd(q.price), "lead"), libByRate(q.price));
       if (q.trialDays) row(libTrialRow(q), t("lib.free"), "", "sans");
       if (q.planMonthly) row(t("lib.bb.after"), libTwd(q.planMonthly));
       extra.appendChild(dl);
-    } else extra.appendChild(lede("lib.bb.plain", q.price));
+    } else extra.appendChild(lede("lib.bb.plain", q.price, libFxRate(q.price)));
     // 欠費句緊貼「今天刷多少」:同一張卡今天會多刷的錢(稽核 ⑦)
-    if (q.due) { const p = libEl("p", "cf-due"); p.appendChild(libRich("lib.bb.due", { p: libMono(libTwd(q.due)) })); extra.appendChild(p); }
+    if (q.due) { const p = libEl("p", "cf-due"); p.appendChild(libRich("lib.bb.due", { p: libMono(libTwd(q.due)), fx: libFxPlan(q.due) })); extra.appendChild(p); }
     if (q.kind === "trial") extra.appendChild(libEl("p", "", t("lib.bb.trialNote")));
     // 有方案、沒綁卡的人(api 報價的 plan_renews_card):這張卡之後也會被方案續期用到(Wei 11-07)
     if (q.renew) extra.appendChild(libEl("p", "", t("lib.bb.renew")));
@@ -1737,9 +1802,11 @@ function libPlanBox(s, q, opener) {
   if (pay && !tu) { libTrack("plan_lib"); planOpen(); return; }   // 自動儲值的數字讀不到:不在沒講清楚的情況下讓人綁卡,退回方案頁(同 0.1.49 框 1／2 的退法)
   const n0 = (v) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(v);
   const extra = document.createDocumentFragment(), dl = libEl("dl", "cf-rows bb");
-  const row = (k, v, cls) => { const r = libEl("div", "cf-row" + (cls ? " " + cls : "")); r.append(libEl("dt", "", k), libEl("dd", "", v)); dl.appendChild(r); };
+  const row = (k, v, cls) => { const r = libEl("div", "cf-row" + (cls ? " " + cls : "")), dd = libEl("dd", "", v); r.append(libEl("dt", "", k), dd); dl.appendChild(r); return dd; };
   if (q.changed) extra.appendChild(libEl("p", "cf-due", t("lib.bb.srcChanged")));   // 錢包剛變了、來源不同了:講為什麼框又出現一次
-  row(paid ? t("lib.bb.planToday", { a: n0(q.plan), p: n0(q.price) }) : t(pay ? "lib.bb.todayCard" : "lib.bb.todayPay"), libTwd(q.total), "lead");
+  const todayDd = row(paid ? t("lib.bb.planToday", { a: n0(q.plan), p: n0(q.price) }) : t(pay ? "lib.bb.todayCard" : "lib.bb.todayPay"), libTwd(q.total), "lead");
+  // 今天合計的換算掛在合計那格底下(放在續扣列下面會讀成續扣的換算);方案那一期讀手訂價、策略 ÷ 匯率,方案沒有手訂價就不出。續扣列同網頁不換算
+  { const ph = typeof p3Hand === "function" ? p3Hand(q.plan) : null; if (ph) libFxUnder(todayDd, ph + (paid ? libByRate(q.price) || 0 : 0)); }
   row(q.renewsOn ? t("lib.bb.planRenew", { d: q.renewsOn }) : t("lib.bb.after"), libTwd(q.plan));
   extra.appendChild(dl);
   const src = pay ? null : libPbSrc(q);

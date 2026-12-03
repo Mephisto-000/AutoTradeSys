@@ -1308,18 +1308,28 @@ def _cut_for(idx, cut, ref):
     return max(c for c, _ in cands)
 
 
+USERDATA_SOURCE = 'userdata'   # _feed_source's key for fetch_userdata: indexed by known_at already
+
+
 def _cut_by_availability(obj, cut, source):
     """A recorded lib.data feed (a FEED_TIMING source) cut to the rows PUBLISHED by `cut`
     rather than the rows STAMPED before it: a row stamped D 00:00 but published D 20:00 did
     not exist at a D 10:00 cut, so a strategy that let a D 09:00 bar read it shows up as a
     look-ahead. `cut` is the first removed bar's label = the last kept bar's close; a naive
     cut takes the later of its UTC / feed-tz readings (cutting late hides, never invents).
+    The user's own data (USERDATA_SOURCE) is cut the same way by its known_at index — not by
+    _cut_for, which would pick the Taipei reading for naive UTC daily bars and invent a leak.
     None when the frame's times cannot be computed — the caller falls back to stamps."""
     try:
-        from lib.data import FEED_TIMING, feed_available_at
-        avail = feed_available_at(obj, source)
+        if source == USERDATA_SOURCE:
+            avail, tz = obj.index, obj.index.tz
+            if tz is None:
+                return None
+        else:
+            from lib.data import FEED_TIMING, feed_available_at
+            avail, tz = feed_available_at(obj, source), FEED_TIMING[source]['tz']
         if cut.tz is None:
-            at = max(cut.tz_localize('UTC'), cut.tz_localize(FEED_TIMING[source]['tz']))
+            at = max(cut.tz_localize('UTC'), cut.tz_localize(tz))
         else:
             at = cut
         return obj.loc[np.asarray(avail <= at)].copy()
@@ -1354,7 +1364,10 @@ def _truncate(obj, cut, ref=None, source=None):
 
 
 def _feed_source(fetcher_name):
-    """lib.data fetcher name → its FEED_TIMING key, or None for price / snapshot fetchers."""
+    """lib.data fetcher name → its FEED_TIMING key (USERDATA_SOURCE for fetch_userdata), or None
+    for price / snapshot fetchers."""
+    if fetcher_name == 'fetch_userdata':
+        return USERDATA_SOURCE
     try:
         from lib.data import FEED_TIMING
     except ImportError:
@@ -1369,12 +1382,66 @@ class _Raised:
         self.exc = exc
 
 
+def _counted_fetchers():
+    """The public lib.data fetchers a strategy's data may come from (quality_check's two lists,
+    fetch_* only), or None on a lib without them — the no-lib-data check is then off.
+    fetch_userdata is not one: the user's own numbers are never trading prices, so they neither
+    count as lib data nor join the price pool the nomatch check compares against."""
+    try:
+        from lib.quality_check import _DESKTOP_PUBLIC_DATA, _BLAVE_DATA
+    except ImportError:
+        return None
+    return frozenset(n for n in _DESKTOP_PUBLIC_DATA | _BLAVE_DATA
+                     if n.startswith('fetch_') and n not in _NOT_PRICE_SOURCES)
+
+
+_NOT_PRICE_SOURCES = frozenset({'fetch_userdata'})
+
+
+_LIB_DATA_FILE = os.path.realpath(_REPO_ROOT / 'lib' / 'data.py')
+
+
+def _official_fetcher(fn):
+    """Defined in the workspace's own lib/data.py — not a function a strategy put in its place."""
+    try:
+        return (getattr(fn, '__module__', None) == 'lib.data'
+                and os.path.realpath(fn.__code__.co_filename) == _LIB_DATA_FILE)
+    except (AttributeError, TypeError, OSError):
+        return False
+
+
+def _has_rows(x):
+    if isinstance(x, (pd.DataFrame, pd.Series)):
+        return len(x) > 0
+    if isinstance(x, dict):
+        x = list(x.values())
+    if isinstance(x, (list, tuple)):
+        return any(len(v) > 0 if isinstance(v, (pd.DataFrame, pd.Series)) else v is not None for v in x)
+    return x is not None
+
+
+def _symbol_hint(args, kwargs):
+    v = args[0] if args else kwargs.get('symbol', kwargs.get('stock_id'))
+    return _norm_symbol(v) if isinstance(v, str) else None
+
+
+def _norm_symbol(s):
+    return re.sub(r'[^A-Z0-9]', '', str(s).upper())
+
+
 class _FetchRecorder:
     """Wraps every lib.data fetch_* for the duration of one fetch_data call — and the
     strategy module's own global of the same function, for a top-level
     `from lib.data import fetch_kline`. Records (call → copy of result) on the real run;
     replays truncated copies during the look-ahead check. Top-level calls only: a fetcher
-    calling another fetcher is recorded once, as the outer call."""
+    calling another fetcher is recorded once, as the outer call.
+
+    While recording it also notes whether fetch_data got any data from lib (got_lib): a call
+    counts when it is a public fetcher of the official lib/data.py and returned something
+    non-empty (a BatchIncomplete with a non-empty .partial too). Aliases the wrapping above
+    does not reach (`fetch_kline as get_k`, functools.partial, a helper module in the
+    strategy's folder) are counted through a pass-through wrapper that records nothing, so
+    the look-ahead replay sees exactly what it saw before."""
 
     def __init__(self, config):
         import threading
@@ -1382,6 +1449,26 @@ class _FetchRecorder:
         self.records = {}
         self.usable  = True
         self._depth  = threading.local()
+        self.counted = _counted_fetchers()
+        self.got_lib = False
+        self.lib_calls = []   # (record key or None, symbol hint, BatchIncomplete.partial or None)
+
+    def _note(self, name, fn, out, key, args, kwargs, raised=False):
+        try:
+            if self.counted is None or name not in self.counted or not _official_fetcher(fn):
+                return
+            partial = None
+            if raised:
+                import lib.data as D
+                if not (isinstance(out, getattr(D, 'BatchIncomplete', ())) and _has_rows(getattr(out, 'partial', None))):
+                    return
+                partial = out.partial
+            elif not _has_rows(out):
+                return
+            self.got_lib = True
+            self.lib_calls.append((key, _symbol_hint(args, kwargs), partial))
+        except Exception as e:   # bookkeeping only: never in the way of the fetch
+            logging.warning("lib data note skipped: %s", e)
 
     @staticmethod
     def _key(name, args, kwargs):
@@ -1419,18 +1506,84 @@ class _FetchRecorder:
                 except Exception as e:
                     # a symbol the real run skipped on error must be skipped the same way
                     if depth == 0:
-                        self.records[self._key(name, args, kwargs)] = _Raised(e)
+                        key = self._key(name, args, kwargs)
+                        self.records[key] = _Raised(e)
+                        self._note(name, fn, e, key, args, kwargs, raised=True)
                     raise
                 finally:
                     self._depth.n = depth
                 if depth == 0:
+                    key = self._key(name, args, kwargs)
                     try:
-                        self.records[self._key(name, args, kwargs)] = _truncate(out, None)
+                        self.records[key] = _truncate(out, None)
                     except Exception:
                         self.usable = False
+                        key = None
+                    self._note(name, fn, out, key, args, kwargs)
                 return out
             return wrapper
-        return self._patched(make)
+
+        def counter(name, fn):
+            # Leaves _depth alone: the call goes straight through, so a composite fetcher's inner calls are
+            # recorded at depth 0 exactly as without this wrapper (the look-ahead replay must not change).
+            def wrapper(*args, **kwargs):
+                top = getattr(self._depth, 'n', 0) == 0
+                try:
+                    out = fn(*args, **kwargs)
+                except Exception as e:
+                    if top:
+                        self._note(name, fn, e, None, args, kwargs, raised=True)
+                    raise
+                if top:
+                    self._note(name, fn, out, None, args, kwargs)
+                return out
+            return wrapper
+
+        @contextlib.contextmanager
+        def cm():
+            import lib.data as D
+            originals = {id(f): (n, f) for n, f in vars(D).items() if n.startswith('fetch_') and callable(f)}
+            with self._patched(make):
+                swapped = self._swap_aliases(originals, counter)
+                try:
+                    yield
+                finally:
+                    for d, k, old, new in reversed(swapped):
+                        if d.get(k) is new:
+                            d[k] = old
+        return cm()
+
+    def _swap_aliases(self, originals, counter):
+        """Point the strategy's other names for a lib fetcher at a counting wrapper: its module
+        globals and every module loaded from its folder. Returns (dict, key, old, new) to undo."""
+        import functools
+        spaces = [self.config]
+        folder = _REPO_ROOT / 'strategies' / str(self.config.get('STRATEGY_NAME') or '')
+        try:
+            folder = os.path.realpath(folder) + os.sep
+            for m in list(sys.modules.values()):
+                f = getattr(m, '__file__', None)
+                if f and os.path.realpath(f).startswith(folder) and vars(m) is not self.config:
+                    spaces.append(vars(m))
+        except Exception as e:
+            logging.warning("lib data alias scan skipped: %s", e)
+        swapped = []
+        for d in spaces:
+            for k, v in list(d.items()):
+                try:
+                    if isinstance(v, functools.partial) and id(v.func) in originals:
+                        n, f = originals[id(v.func)]
+                        new = functools.partial(counter(n, f), *v.args, **(v.keywords or {}))
+                    elif callable(v) and id(v) in originals and originals[id(v)][1] is v:
+                        n, f = originals[id(v)]
+                        new = counter(n, f)
+                    else:
+                        continue
+                    d[k] = new
+                    swapped.append((d, k, v, new))
+                except Exception as e:
+                    logging.warning("lib data alias %s skipped: %s", k, e)
+        return swapped
 
     def replaying(self, cut, ref=None):
         import contextlib
@@ -1463,6 +1616,161 @@ class _FetchRecorder:
             finally:
                 requests.Session.request = orig
         return cm()
+
+
+NO_LIB_DATA_LINE = ("⚠️ No lib data: fetch_data did not get any data from a successful lib.data fetch call — "
+                    "if you wrote this strategy, fetch the bars with lib/data.py (references/strategy-code.md › "
+                    "Data a strategy may use); if the user gave you the data, tell them what it means for live trading.")
+NOMATCH_LINE = "⚠️ Data check: some trading prices are not in the lib data this run fetched."
+# references/strategy-code.md › User data: the agent adds a sentence to the report for each
+USERDATA_ASSUMED_LINE = ("ℹ️ User data assumed: {name} rows {start}–{end} are counted as known the day after "
+                         "their date (filled in later; the real time is not known).")
+USERDATA_FORCED_LINE = ("ℹ️ User data forced: {name} rows {start}–{end} were added although they did not match "
+                        "the existing values.")
+NOMATCH_PER_SYMBOL = 200
+NOMATCH_TOTAL = 2000
+
+
+def _userdata_lines(data_mod):
+    """After compute: which of the user's assumed / forced rows this backtest's bars actually used
+    (lib.data.align_userdata notes them) → one fixed line each, with the data set's name and span."""
+    used = getattr(data_mod, '_userdata_used', None) if data_mod is not None else None
+    if data_mod is not None:
+        data_mod._userdata_used = None
+    if not used:
+        return
+    for flag, line in (('assumed', USERDATA_ASSUMED_LINE), ('forced', USERDATA_FORCED_LINE)):
+        for data_id, days in sorted(used.get(flag, {}).items()):
+            if not days:
+                continue
+            name = data_id
+            try:
+                from lib.userdata import read_meta
+                name = read_meta(data_id).get('name') or data_id
+            except Exception as e:
+                logging.warning("user data name not read: %s", e)
+            ds = sorted(days)
+            print(f"  {line.format(name=name, start=ds[0].replace('-', '/'), end=ds[-1].replace('-', '/'))}")
+
+
+def _flag_backtest(why):
+    """One bt_flagged event for this backtest (lib/iterate's turn ledger; the runtime sends it at turn end)."""
+    try:
+        _iterate('flag_backtest', why)
+    except Exception as e:   # an older lib/iterate, or the ledger unwritable: measurement only
+        logging.warning("bt_flagged %s not recorded: %s", why, e)
+
+
+def _sig10(a):
+    """Rounded to 10 significant digits: the same price parsed or copied twice compares equal. A strategy that
+    casts prices to float32 no longer matches lib's float64 and is counted nomatch (known false positive)."""
+    a = np.asarray(a, dtype=float)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        mag = np.floor(np.log10(np.abs(a)))
+    scale = 10.0 ** (9 - np.clip(np.where(np.isfinite(mag), mag, 0.0), -290, 290))
+    return np.round(a * scale) / scale
+
+
+def _priced(a):
+    a = np.asarray(a, dtype=float).ravel()
+    return a[np.isfinite(a) & (a > 0)]
+
+
+def _lib_closes(obj, hint, out, depth=0):
+    """Close prices in one lib return → out {normalised symbol or None: [arrays]}: a 'Close'
+    column (any MultiIndex level), a dict's 'Close' key (a wide table: one column per symbol),
+    a dict keyed by symbol (fetch_kline_batch)."""
+    if depth > 3:
+        return
+    if isinstance(obj, pd.DataFrame):
+        cols = obj.columns
+        if isinstance(cols, pd.MultiIndex):
+            for lvl in range(cols.nlevels):
+                for v in cols.get_level_values(lvl).unique():
+                    if str(v).lower() != 'close':
+                        continue
+                    sub = obj.xs(v, axis=1, level=lvl)
+                    if isinstance(sub, pd.Series):
+                        out.setdefault(hint, []).append(sub.values)
+                    else:
+                        for c in sub.columns:
+                            out.setdefault(_norm_symbol(c), []).append(sub[c].values)
+            return
+        for c in cols:
+            if str(c).lower() == 'close':
+                col = obj[c]
+                out.setdefault(hint, []).append((col.iloc[:, 0] if isinstance(col, pd.DataFrame) else col).values)
+        return
+    if isinstance(obj, pd.Series):
+        if str(obj.name).lower() == 'close':
+            out.setdefault(hint, []).append(obj.values)
+        return
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if str(k).lower() == 'close' and isinstance(v, pd.DataFrame):
+                for c in v.columns:
+                    out.setdefault(_norm_symbol(c), []).append(v[c].values)
+            elif str(k).lower() == 'close' and isinstance(v, pd.Series):
+                out.setdefault(hint, []).append(v.values)
+            else:
+                _lib_closes(v, _norm_symbol(k) if isinstance(k, str) else hint, out, depth + 1)
+        return
+    if isinstance(obj, (list, tuple)):
+        for v in obj:
+            _lib_closes(v, hint, out, depth + 1)
+
+
+def _trading_closes(data, result):
+    """What the backtest books PnL on: Type A → {None: data['Close']}; Type C → {symbol: price_df['close'][symbol]}."""
+    if isinstance(result, pd.Series) or (isinstance(result, tuple) and result and isinstance(result[0], pd.Series)):
+        if isinstance(data, pd.DataFrame) and 'Close' in data.columns:
+            col = data['Close']
+            return {None: (col.iloc[:, 0] if isinstance(col, pd.DataFrame) else col).values}
+        return {}
+    if isinstance(result, tuple) and len(result) >= 2 and isinstance(result[1], pd.DataFrame) \
+            and isinstance(result[1].columns, pd.MultiIndex) and 'close' in result[1].columns.get_level_values(0):
+        close = result[1]['close']
+        return {_norm_symbol(c): close[c].values for c in close.columns}
+    return {}
+
+
+def _sample(a, n):
+    return a[np.unique(np.linspace(0, len(a) - 1, n).astype(int))] if len(a) > n else a
+
+
+def _prices_off_lib(recorder, data, result):
+    """True when a sampled trading price is not among the same symbol's lib closes this run fetched;
+    None when nothing could be compared (no lib Close found, no symbol with a same-name lib column)."""
+    lib = {}
+    for key, hint, partial in recorder.lib_calls:
+        rec = partial if partial is not None else recorder.records.get(key) if key is not None else None
+        if rec is not None and not isinstance(rec, _Raised):
+            _lib_closes(rec, hint, lib)
+    if not lib:
+        return None
+    trade = _trading_closes(data, result)
+    if None in trade:   # Type A, one symbol: every lib Close this run fetched
+        pool = {None: [a for arrs in lib.values() for a in arrs]}
+    else:
+        pool = lib
+    judged = [k for k in sorted(trade, key=str) if pool.get(k)]
+    if not judged:
+        return None
+    per = max(1, min(NOMATCH_PER_SYMBOL, NOMATCH_TOTAL // len(judged)))
+    left = NOMATCH_TOTAL
+    for k in judged:
+        if left <= 0:
+            break
+        want = _sig10(_sample(_priced(trade[k]), min(per, left)))
+        left -= len(want)
+        found = np.zeros(len(want), dtype=bool)
+        for arr in pool[k]:
+            found |= np.isin(want, _sig10(_priced(arr)))
+            if found.all():
+                break
+        if not found.all():
+            return True
+    return False
 
 
 def _lookahead_positions(result, warmup):
@@ -2406,6 +2714,9 @@ def _pick_benchmark(close_df, strategy_name, interval, hdrs):
         if set(price) == {'fetch_okx_kline'}:     # OKX-only: BTC from OKX too
             return (CRYPTO_BENCHMARK, 'BTC_bh', False,
                     lambda s, e: D.fetch_okx_kline(CRYPTO_BENCHMARK, interval, s, e)['Close'])
+        if set(price) == {'fetch_bitunix_kline'}:  # Bitunix-only: BTC from Bitunix too
+            return (CRYPTO_BENCHMARK, 'BTC_bh', False,
+                    lambda s, e: D.fetch_bitunix_kline(CRYPTO_BENCHMARK, interval, s, e)['Close'])
         return (CRYPTO_BENCHMARK, 'BTC_bh', False,
                 lambda s, e: D.fetch_kline(CRYPTO_BENCHMARK, interval, s, e, hdrs)['Close'])
     if markets == {'us'}:
@@ -2602,6 +2913,8 @@ def _run(config, fetch_data_fn, compute_fn, send_telegram_fn=None):
     try:
         import lib.data as _data
         _data._feed_trims = []
+        if mode == 'backtest':
+            _data._userdata_used = {'assumed': {}, 'forced': {}}
     except ImportError:   # half-updated workspace: nothing is recorded
         _data = None
     try:
@@ -2617,15 +2930,33 @@ def _run(config, fetch_data_fn, compute_fn, send_telegram_fn=None):
         fetch_trims = list(getattr(_data, '_feed_trims', None) or []) if _data is not None else None
         if _data is not None:
             _data._feed_trims = None
+    # Data a strategy may use (references/strategy-code.md): measured, never refused, this version
+    no_lib = recorder is not None and recorder.counted is not None and not recorder.got_lib
+    if no_lib:
+        print(f"  {NO_LIB_DATA_LINE}")
+        logging.warning("no lib data: fetch_data made no successful lib.data fetch")
+        _flag_backtest('no_source')
     compute_t0 = time.monotonic()
     try:
         result = compute_fn(data)
     except TypeError as e:
         _raise_if_newer_lib(e)
         raise
+    compute_s = time.monotonic() - compute_t0
     if mode == 'backtest':
-        _enforce_lookahead(config, fetch_data_fn, compute_fn, hdrs, data, result, recorder,
-                           time.monotonic() - compute_t0)
+        _userdata_lines(_data)
+    if recorder is not None and recorder.got_lib and recorder.usable:
+        try:
+            off = _prices_off_lib(recorder, data, result)
+        except Exception as e:
+            logging.warning("lib price check skipped: %s", e)
+            off = None
+        if off:
+            print(f"  {NOMATCH_LINE}")
+            logging.warning("trading prices not in the lib data this run fetched")
+            _flag_backtest('nomatch')
+    if mode == 'backtest':
+        _enforce_lookahead(config, fetch_data_fn, compute_fn, hdrs, data, result, recorder, compute_s)
 
     # Unpack optional exec_at_close for Type A: (signals, exec_at_close) → signals
     exec_at_close_orig = None
@@ -3149,6 +3480,9 @@ def run(config, fetch_data_fn, compute_fn, send_telegram_fn=None):
     # _run() may set BLAVE_MODE=live for an inferred-live run; put it back so a second run() in
     # the same process (param scans, tests) infers its own mode instead of inheriting live
     prior = os.environ.get('BLAVE_MODE')
+    # lib.userdata refuses to write while this is set (here and in anything the strategy starts)
+    prior_run = os.environ.get('BLAVE_STRATEGY_RUN')
+    os.environ['BLAVE_STRATEGY_RUN'] = '1'
     try:
         return _run(config, fetch_data_fn, compute_fn, send_telegram_fn)
     finally:
@@ -3156,6 +3490,10 @@ def run(config, fetch_data_fn, compute_fn, send_telegram_fn=None):
             os.environ.pop('BLAVE_MODE', None)
         else:
             os.environ['BLAVE_MODE'] = prior
+        if prior_run is None:
+            os.environ.pop('BLAVE_STRATEGY_RUN', None)
+        else:
+            os.environ['BLAVE_STRATEGY_RUN'] = prior_run
 
 
 run.__doc__ = _run.__doc__
