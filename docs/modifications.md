@@ -160,4 +160,22 @@
     （workspace VERSION `2026-11-28`），再執行 `tools/sinopac_deploy.py --apply`；App 要用本 fork build 的版本
     （官方 App 0.1.61 起把 `sinopac` 當永豐期貨，`lib/account_sinopac.py` 也會換成期貨讀取器）
 
+- 2026-12-04：同步上游 `main` 至 `db0f4d3e`（電腦版 0.1.65–0.1.69，runtime 1.1.186，VERSION `2026-12-03-a`）
+  - 上游這版：**Bitunix 永續**上架（單向／雙向持倉都驗過，電腦版 0.1.68 連接框開放）、StockCoin 停損停利數量跟著部位重掛
+    （`fixed_qty_stops`）、外匯日線只能回測（`fetch_forex_price`）、現貨與永續 CVD、接資料批 1（`lib/userdata.py`，
+    0.1.69 程式在、總開關預設關）、agent 用側欄資料夾分類策略、方案狀態橫幅與年繳切換、對話錯誤改成卡片、比較框導讀、
+    Codex token 失效認成要重新登入、永豐**期貨**雲端綁定的改金鑰驗證碼等
+  - 衝突 11 個檔，都是上游加 Bitunix 剛好寫在 fork 永豐金那幾行旁，兩邊都保留：`runtime/command_listener.py`
+    （`_LOCAL_KEY_CHECKS` 有 SINOPAC 也有 BITUNIX）、`runtime/local_daemon.py`（SINOPAC 照舊永遠開，BITUNIX 照上游看
+    verified_modes）、`shell/cloudcmd.js`（`CONNECT_VENUES` 兩家都列、匯出合併）、`shell/daemon.js`（`SINOPAC_ENV` 維持七行，
+    可移除名單加 Bitunix）、`shell/renderer/trade.js`（永豐帳戶錯誤那行照舊看旗標，加上游統一／群益停止那行）；
+    `README.md` 保留 fork 版
+  - 永豐金現股維持原樣：`_SINOPAC_MODES = ()`、`SINOPAC_LOCAL_ON` 維持 `false`；上游這版的永豐改動（期貨連接框、開通審核、
+    雲端綁定驗證碼、期貨的英文字句）在 fork 裡走不到
+  - 測試：`check_local_real_key_gate.py`、`check_restart_stop_order_gate.py`、`check_venue_traits.py`、
+    `check_shell_connect_venues.js`、`check_shell_trade.js` 的交易所清單合併（加 Bitunix，永豐維持 fork 股票版）；
+    `check_shell_binance_link.js` 的開閘檢查加上游 Bitunix 那行
+  - 注意：此次同步尚未 build 成 App，也暫不部署到電腦版（`~/Blave/workspace`）。之後要部署需先等 app 更新到 0.1.69
+    （workspace VERSION `2026-12-03-a`），再執行 `tools/sinopac_deploy.py --apply`；App 要用本 fork build 的版本
+
 詳細差異請以 `git log` 與 `git diff upstream/main` 為準。
