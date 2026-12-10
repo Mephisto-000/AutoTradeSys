@@ -7,6 +7,8 @@
 #   (2026-11-20) a leg polled toward its end (_settle_leg) touches the reconciler's progress stamp
 #   (upstream 0.1.57 hang watch: 240 s, sized for ~120 s legs; the 13:25 closing auction and a
 #   pre-09:10 odd lot wait longer) — only in the reconciler process that owns the stamp.
+#   (2026-12-10) the HALT refusals say only the user resumes trading (啟動下單), never the agent —
+#   upstream 0.1.74's wording for every order lib (tests/check_halt_resume_by_user.py).
 # Original work: Copyright 2025-2026 WuChi Technology Company Limited
 # Licensed under the Apache License, Version 2.0
 """
@@ -512,8 +514,8 @@ def _send_order(env, symbol, action, quantity, lot, price_type, price, order_typ
         guard.audit("order_denied_halt", **fields)
         raise guard.Halted(
             f"state/HALT is set ({guard.halt_info()}) — buy order for {symbol} refused "
-            f"before reaching the broker. Trading is paused. Only the user may clear "
-            f"the halt (guard.clear_halt).")
+            f"before reaching the broker. Trading is paused. Only the user resumes trading "
+            f"(啟動下單 on the 自動下單 page); never clear the halt for them.")
     ss.ensure_fresh(env)
     api, account = _get_api(env)
     contract = ss.stock_contract(api, symbol)
@@ -803,7 +805,8 @@ def place_spot_market_order(env, symbol, side, base_qty=None, quote_qty=None,
     if intent == "entry" and guard.entry_blocked():
         guard.audit("order_denied_halt", **fields)
         raise guard.Halted(f"state/HALT is set ({guard.halt_info()}) — {sym} buy refused. "
-                           f"Only the user may clear the halt.")
+                           f"Only the user resumes trading (啟動下單 on the 自動下單 page); "
+                           f"never clear the halt for them.")
     with _exec_lock:   # the session is judged once the lock is ours (another execution may run long)
         if not _session_open(env, ss.now_taipei()):
             raise PaperMarketClosed(f"{sym}: 台股休市中(交易時段 09:00–13:30)— SinoPac order "
