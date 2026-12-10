@@ -178,4 +178,27 @@
   - 注意：此次同步尚未 build 成 App，也暫不部署到電腦版（`~/Blave/workspace`）。之後要部署需先等 app 更新到 0.1.69
     （workspace VERSION `2026-12-03-a`），再執行 `tools/sinopac_deploy.py --apply`；App 要用本 fork build 的版本
 
+- 2026-12-11：同步上游 `main` 至 `d0677778`（電腦版 0.1.70–0.2.0，runtime 1.1.191，VERSION `2026-12-10-b`）
+  - 上游這版：**團隊主機**（0.2.0 打開 `TEAM_ON`，能不能用看 api）、多帳戶的 runtime 一半（`venue_traits.venue_of`，第一版只做
+    Linux 雲端）、**CTPro 送台指期**（`lib/ctpro_route.py`，開關關著、`B_READY = False`）、達錢 TOUCHANCE 行情與上漲／下跌量
+    回補（新增選用依賴 `pyzmq`）、收集腳本（`lib/collect.py`）與資料頁金鑰、等新訊號時放行減倉、**HALT 一律只由用戶按
+    「啟動下單」恢復**（agent 用戶要求也不能解除）、`fetch_supertrend`、Hyperliquid 簽章器、開機自動開啟、第一次裝好引擎後
+    背景預熱、用語「模擬交易」改「模擬帳戶」等
+  - 衝突 7 個檔：`lib/order_sinopac.py` 保留 fork 的永豐金現股（上游改的是期貨版）；`shell/main.js` 選用依賴 us、tc（pyzmq）、
+    sinopac（shioaji）三組都留，上游的鎖原封不動，`WORKSPACE_LOCK_FOR` 照合併後的清單重算為 `e68dbc4eaef2`，並用五個平台
+    `pip --dry-run -c`（清單＋鎖）驗過各解出 63 個、版本與清單和鎖一致；`runtime/agent_turn.py`、`shell/renderer/strings.js`
+    用上游的「模擬帳戶」並保留 fork 的永豐金字串；`shell/cloudcmd.js` 匯出合併
+  - `lib/order_sinopac.py`：永豐金現股兩處 HALT 拒單訊息照上游新句子改成「只有用戶按啟動下單恢復，不要替用戶解除」
+    （上游 `tests/check_halt_resume_by_user.py` 掃 lib/ 全部的 Halted 訊息）
+  - CTPro 只接手「手動接線」的台指期券商（`hand_wired`），fork 的永豐金現股是自動接線，平倉、單一商品平倉、對帳器都不會
+    轉給 CTPro；上游 `tests/check_ctpro_route.py` 的永豐期貨輪在 fork 跳過，群益、統一照測
+  - 永豐金現股維持原樣：`_SINOPAC_MODES = ()`、`SINOPAC_LOCAL_ON` 維持 `false`；上游這版的永豐改動（CTPro 期貨路徑、
+    「永豐期貨」字句、團隊主機擋開通）都在期貨那條路上
+  - `AGENTS.md`：上游新的 `tests/check_agents_md_size.py` 限制 41603 字（每回合都進系統提示），fork 多 460 字其中 426 字是
+    檔頭修改註記；註記縮成一行（238 字，歷程照舊記在本檔），Type B 的永豐金現股那句不動（多 34 字）；fork 的測試上限另加
+    `FORK_EXTRA = 272`，上游自己的 13 字餘裕不變。之後 fork 再加 `AGENTS.md` 的字要同步調高
+  - 測試：`check_shell_engine_setup.js`、`check_usstock_daily.py` 的依賴清單改成 20 個、選用組三組
+  - 注意：此次同步尚未 build 成 App，也暫不部署到電腦版（`~/Blave/workspace`）。之後要部署需先等 app 更新到 0.2.0
+    （workspace VERSION `2026-12-10-b`），再執行 `tools/sinopac_deploy.py --apply`；App 要用本 fork build 的版本
+
 詳細差異請以 `git log` 與 `git diff upstream/main` 為準。
