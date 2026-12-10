@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld("blave", {
   deleteSession: (id) => ipcRenderer.invoke("delete-session", id),
   listStrategies: () => ipcRenderer.invoke("list-strategies"),
   // 側欄偏好(renderer/stratflags.js):這台電腦的策略順序與旗標,存 userData 的 ui-prefs.json(主行程清洗);set 只動有帶的鍵,回清洗後的整份
+  // 開機自動開啟(設定 › 一般):{ supported, on },on 是系統實際狀態
+  autostart: () => ipcRenderer.invoke("autostart"),
+  autostartSet: (on) => ipcRenderer.invoke("autostart-set", on === true),
   keepAwake: () => ipcRenderer.invoke("keep-awake"),
   keepAwakeSet: (on) => ipcRenderer.invoke("keep-awake-set", on === true),
   // 回覆好了通知我(設定 › 一般):開關與「系統通知已關閉」那一行;reply-cue 是回合結束時交給主行程判斷要不要發系統通知
@@ -110,9 +113,11 @@ contextBridge.exposeInMainWorld("blave", {
   reportPdf: (view, id, ver, lang) => ipcRenderer.invoke("report-pdf", view, id, ver, lang),
   onReportPdfSaving: (fn) => ipcRenderer.on("report-pdf-saving", () => fn()),   // 存檔框按了儲存、開始產
   // 雲端寫入:只有指令名與參數過得來(金鑰不走這支,主行程也拒收);requestId = 重試時沿用上一趟那顆
-  cloudSend: (cmd, args, requestId) => ipcRenderer.invoke("cloud-send", cmd, args, requestId),
+  cloudSend: (cmd, args, requestId, configVersion) => ipcRenderer.invoke("cloud-send", cmd, args, requestId, configVersion),
+  team: (op, fields) => ipcRenderer.invoke("team", op, fields),   // 團隊頁(主行程 shell/team.js):{ ok, body } 或 { ok:false, code, quote?, reason?, cause? }
   // 送上雲端／拉回這台電腦(shell/transfer.js):只給策略資料夾名與提議的新名字;檔與金鑰由主行程讀,這裡拿不到
   transferUp: (name, to, requestId) => ipcRenderer.invoke("transfer-up", name, to, requestId),
+  transferUpCheck: (name) => ipcRenderer.invoke("transfer-up-check", name),
   transferDown: (name, to) => ipcRenderer.invoke("transfer-down", name, to),
   // 雲端連交易所:金鑰只走這一支(cloud-send 拒收 credentials);回應只有 { ok, code, detail },沒有金鑰值
   cloudConnect: (a) => ipcRenderer.invoke("cloud-connect", { venue: a && a.venue, apiKey: a && a.apiKey, secret: a && a.secret, passphrase: a && a.passphrase, keyChangeCode: a && a.keyChangeCode, lang: a && a.lang }),
@@ -133,6 +138,8 @@ contextBridge.exposeInMainWorld("blave", {
   presidentStep: (name, o) => ipcRenderer.invoke("president-step", name, o || {}),
   // o = { close: true, requestId }:平倉後解除(close_then_unbind);沒帶 = 原本的直接解除
   presidentUnbind: (o) => ipcRenderer.invoke("president-unbind", o || {}),
+  // 達錢行情連接(touchance_local.js):check／start／stop;結果看回報的 touchance_connect
+  tcStep: (op) => ipcRenderer.invoke("tc-step", op),
   // 群益本機的憑證那一段(capital_local.js):拿得回來的只有代號、張數、到期日
   caplScan: () => ipcRenderer.invoke("capl-scan"),
   caplLocale: () => ipcRenderer.invoke("capl-locale"),
@@ -182,9 +189,10 @@ contextBridge.exposeInMainWorld("blave", {
   trackFeature: (name) => ipcRenderer.send("track-feature", name),   // 功能被使用:只有白名單裡的名字會落表(主行程驗)
   trackEvent: (ev, props) => ipcRenderer.send("track-event", ev, props),   // 卡在哪一步:事件與屬性值都由主行程對白名單驗
   featureFlags: () => ipcRenderer.invoke("feature-flags"),
-  // 自帶資料來源:金鑰的值只經過 dataSrcSave 一次;其餘三支只有名稱
+  // 自帶資料來源:金鑰的值只經過 dataSrcSave／dataSrcSaveMany 一次;其餘三支只有名稱
   dataSrcList: () => ipcRenderer.invoke("datasrc-list"),
   dataSrcSave: (input) => ipcRenderer.invoke("datasrc-save", input),
+  dataSrcSaveMany: (inputs) => ipcRenderer.invoke("datasrc-save-many", inputs),
   dataSrcBlockers: (name) => ipcRenderer.invoke("datasrc-blockers", name),
   dataSrcRemove: (name) => ipcRenderer.invoke("datasrc-remove", name),
   // 資料頁(手動更新＋補歷史):寫入一律經主行程交 lib/userdata.py;補歷史只交檔案的位元組,不交路徑
@@ -204,6 +212,18 @@ contextBridge.exposeInMainWorld("blave", {
   udTurnRows: (snap, sid) => ipcRenderer.invoke("ud-turn-rows", snap, sid),
   udStale: (names) => ipcRenderer.invoke("ud-stale", names),
   udTradeStale: () => ipcRenderer.invoke("ud-trade-stale"),
+  // 收集腳本:畫面只送草稿 id、資料 id 與用戶的選擇(名稱、排程選項、發布延遲);雜湊與金鑰對應留在主行程
+  scTry: (cd) => ipcRenderer.invoke("ud-sc-try", cd),
+  scCards: (sid) => ipcRenderer.invoke("ud-sc-cards", sid),
+  scTarget: (cd) => ipcRenderer.invoke("ud-sc-target", cd),
+  scDrafts: () => ipcRenderer.invoke("ud-sc-drafts"),
+  scDiscard: (cd) => ipcRenderer.invoke("ud-sc-discard", cd),
+  scEnable: (cd, choice) => ipcRenderer.invoke("ud-sc-enable", cd, choice),
+  scReconfirm: (id, cd, choice) => ipcRenderer.invoke("ud-sc-reconfirm", id, cd, choice),
+  scRun: (id) => ipcRenderer.invoke("ud-sc-run", id),
+  scPause: (id) => ipcRenderer.invoke("ud-sc-pause", id),
+  scResume: (id) => ipcRenderer.invoke("ud-sc-resume", id),
+  scLog: (id) => ipcRenderer.invoke("ud-sc-log", id),
   // 設定 › Agent 規則:這台電腦的常駐規則與回覆語言。存檔回的是本機 daemon 的結果
   rulesState: () => ipcRenderer.invoke("rules-state"),
   rulesSave: (rules, base) => ipcRenderer.invoke("rules-save", { rules, base }),

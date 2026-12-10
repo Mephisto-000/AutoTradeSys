@@ -3,7 +3,7 @@
 //  ① main.js 的 codeHash 跟 lib 同一個定義(tests/fixtures/code_hash_name.json),舊的整檔 hash 也認;〔改名〕的能力看 lib 的 STRATEGY_RENAME
 //  ② rename_strategy:daemon 只收 {name, display_name}、雲端兩份白名單都有、埋點白名單有 strat_rename
 //  ③ 名稱規則三常數 = lib.strategy(NAME_MAX、不收的字、包在 [ ] 裡);同名比對 NFKC + 小寫、不比自己;打到 60 字是提示不是錯
-//  ④ 錯誤碼對應的 key 兩語都在;選單:〔改名〕在第一條線下第一項、移到資料夾上面不再有線;編輯列擋重建、回合結束照失焦收
+//  ④ 錯誤碼對應的 key 兩語都在;選單:〔改名〕在第一條線下第一項、移到資料夾上面不再有線、旗標鈕開的不出送上雲端與移到資料夾;編輯列擋重建、回合結束照失焦收
 // 跑法:node tests/check_shell_strategy_rename.js
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const ROOT = path.join(__dirname, ".."), SH = path.join(ROOT, "shell"), R = path.join(SH, "renderer");
@@ -71,6 +71,58 @@ ok("④ 用到的 key 兩語都有", keys.every((k) => S.en[k] && S.zh[k]), keys
 ok("④ {c}／{name} 佔位在兩語都在", S.zh["strat.nameBad"].includes("{c}") && S.en["strat.nameBad"].includes("{c}") && S.en["strat.menu"].includes("{name}") && S.zh["strat.renamed"].includes("{name}"));
 const flags = read(path.join(R, "stratflags.js")), build = fnOf(flags, "sfPopBuild");
 ok("④ 選單順序:旗標 — 改名、移除旗標、送上雲端／拉回、移到資料夾 — 移到垃圾桶(最多兩條線:搬家與移到資料夾上面都沒有線)", /sfPop\.append\(d1, rn, rm, ho, moves, d2, del, why\)/.test(build) && !/const dm = sep\(\)/.test(build) && !/const dh = sep\(\)/.test(build) && /hidden = !\(canRn \|\| cur \|\| hoDir \|\| mv\)/.test(fnOf(flags, "sfPopOpen")));
+// 旗標鈕開的只有色塊、〔改名〕與「移除旗標」;送上雲端／拉回、移到資料夾只在右鍵(Wei 12-10)。真的 sfPopBuild + sfPopOpen 跑在假 DOM 上,照畫面順序列出看得到的項
+{ const mk = (tag) => { const e = { tagName: tag, cls: new Set(), dataset: {}, attrs: {}, hidden: false, children: [], style: {}, id: "",
+    get className() { return [...this.cls].join(" "); }, set className(v) { this.cls = new Set(String(v).split(/\s+/).filter(Boolean)); },
+    get textContent() { return this._t || ""; }, set textContent(v) { this._t = v; this.children = []; },
+    classList: null, setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, removeAttribute(k) { delete this.attrs[k]; },
+    append(...n) { this.children.push(...n); }, appendChild(n) { this.children.push(n); return n; }, addEventListener() {}, focus() {}, contains: () => false,
+    getBoundingClientRect: () => ({ left: 0, right: 24, top: 0, bottom: 24 }), offsetWidth: 120, offsetHeight: 100 };
+    e.classList = { add: (c) => e.cls.add(c), remove: (c) => e.cls.delete(c), toggle: (c, on) => (on ? e.cls.add(c) : e.cls.delete(c)), contains: (c) => e.cls.has(c) };
+    return e; };
+  const all = (e) => e.children.flatMap((c) => [c, ...all(c)]);
+  const match = (e, sel) => { const m = /^([a-z]*)((?:\.[\w-]+)*)((?:\[[\w-]+\])*)$/.exec(sel);
+    return (!m[1] || e.tagName === m[1]) && m[2].split(".").filter(Boolean).every((c) => e.cls.has(c)) && (m[3].match(/[\w-]+/g) || []).every((a) => a.slice(5) in e.dataset); };
+  const deco = (e) => { e.querySelectorAll = (sel) => all(e).filter((n) => match(n, sel)); e.querySelector = (sel) => e.querySelectorAll(sel)[0] || null; return e; };
+  const body = deco(mk("body"));
+  const env = { document: { createElement: (t) => deco(mk(t)), body, activeElement: null }, window: { innerWidth: 1280, innerHeight: 800 }, requestAnimationFrame: () => 0, t: (k) => k,
+    $: (id) => all(body).find((n) => n.id === id), srnAvailable: () => true, srnLockKey: () => null, hoMenuDir: (cloud) => (cloud ? "down" : "up"),
+    sgMoveFill: (box) => { box.textContent = ""; const b = deco(mk("button")); b.cls.add("item"); b.textContent = "sg.moveTo"; box.appendChild(b); return true; } };
+  const src = ["SF", "SF_COLORS"].map((k) => lineOf(flags, new RegExp("^const " + k + " = [^\\n]*", "m"))).join("").replace(/^const SF = .*\n/m, "const SF = {};\n")
+    + "let sfPop = null; const SF_LOCAL = {}, SF_CLOUD = {};\n" + ["sfFlagId", "sfPopPlace", "sfPopBuild", "sfPopText", "sfPopOpen", "sfPopClose"].map((k) => fnOf(flags, k)).join("\n")
+    + "\nreturn { open: sfPopOpen, pop: () => sfPop, SF_LOCAL, SF_CLOUD };";
+  const P = new Function(...Object.keys(env), src)(...Object.values(env));
+  const shown = (pop) => { const out = []; const walk = (e) => { for (const c of e.children) { if (c.hidden) continue;
+      if (c.cls.has("swcell")) out.push("swatch"); else if (c.cls.has("divider")) out.push("—"); else if (c.cls.has("sr-only")) continue; else if (c.tagName === "button") out.push(c.textContent); else walk(c); } };
+    walk(pop); return out; };
+  const buttons = () => all(P.pop()).filter((b) => b.tagName === "button");
+  const local = Object.assign(P.SF_LOCAL, { flags: () => ({ f: 2 }), delLabel: () => "del" });
+  const wrap = deco(mk("div")), cs = deco(mk("button")); cs.cls.add("cs-del"); wrap.appendChild(cs);
+  P.open(wrap, mk("button"), { name: "f" }, true, local);
+  const ctxItems = shown(P.pop());
+  P.open(wrap, mk("button"), { name: "f" }, false, local);
+  const flagItems = shown(P.pop()), stale = buttons().filter((b) => !b.hidden && !b.cls.has("swcell") && !["strat.rename", "side.flagRemove", "del"].includes(b.textContent));
+  ok("④ 旗標鈕開的:只有三個色塊、一條線、〔改名〕、「移除旗標」", JSON.stringify(flagItems) === JSON.stringify(["swatch", "swatch", "swatch", "—", "strat.rename", "side.flagRemove"]), flagItems);
+  ok("④ 旗標鈕開的:上次右鍵填的「移到…」清掉了,方向鍵(不看父層 hidden)走不到它們", stale.length === 0, stale.map((b) => b.textContent));
+  ok("④ 右鍵照舊:送上雲端、移到資料夾、移到垃圾桶都在", JSON.stringify(ctxItems) === JSON.stringify(["swatch", "swatch", "swatch", "—", "strat.rename", "side.flagRemove", "ho.up.btn", "sg.moveTo", "—", "del"]), ctxItems);
+  env.srnAvailable = () => false; local.flags = () => ({});
+  const P2 = new Function(...Object.keys(env), src)(...Object.values(env)); Object.assign(P2.SF_LOCAL, local);
+  P2.open(wrap, mk("button"), { name: "f" }, false, P2.SF_LOCAL);
+  const bare = shown(P2.pop());
+  ok("④ 旗標鈕開的、沒旗標又不能改名:只剩色塊,線一起收", JSON.stringify(bare) === JSON.stringify(["swatch", "swatch", "swatch"]), bare);
+  P2.open(wrap, mk("button"), { name: "f" }, true, P2.SF_LOCAL);
+  const ctxBare = shown(P2.pop());
+  ok("④ 右鍵開的、沒旗標又不能改名:底下還有送上雲端與移到資料夾,第一條線照出", JSON.stringify(ctxBare) === JSON.stringify(["swatch", "swatch", "swatch", "—", "ho.up.btn", "sg.moveTo", "—", "del"]), ctxBare);
+  env.hoMenuDir = () => null;
+  const P3 = new Function(...Object.keys(env), src)(...Object.values(env)); Object.assign(P3.SF_LOCAL, local);
+  P3.open(wrap, mk("button"), { name: "f" }, true, P3.SF_LOCAL);
+  const mvOnly = shown(P3.pop());
+  ok("④ 右鍵開的、底下只有移到資料夾:第一條線照出", JSON.stringify(mvOnly) === JSON.stringify(["swatch", "swatch", "swatch", "—", "sg.moveTo", "—", "del"]), mvOnly);
+  env.hoMenuDir = () => "up"; env.sgMoveFill = (box) => { box.textContent = ""; return false; };
+  const P4 = new Function(...Object.keys(env), src)(...Object.values(env)); Object.assign(P4.SF_LOCAL, local);
+  P4.open(wrap, mk("button"), { name: "f" }, true, P4.SF_LOCAL);
+  const hoOnly = shown(P4.pop());
+  ok("④ 右鍵開的、底下只有送上雲端:第一條線照出", JSON.stringify(hoOnly) === JSON.stringify(["swatch", "swatch", "swatch", "—", "ho.up.btn", "—", "del"]), hoOnly); }
 ok("④ 選單 aria-label 用 strat.menu", /t\("strat\.menu", \{ name: x\.displayName \|\| x\.name \}\)/.test(fnOf(flags, "sfPopText")));
 ok("④ 停用 = aria-disabled、按了只念原因不開編輯列;機器不會改名就不出", /rn\.getAttribute\("aria-disabled"\) === "true"\) \{ if \(why\.textContent && typeof srSay === "function"\) srSay\(why\.textContent\); return; \}/.test(build) && /rn\.hidden = !canRn/.test(fnOf(flags, "sfPopOpen")));
 // 停用一定講原因(Wei 11-06:回合中別支的〔改名〕也灰,滑過去沒說為什麼):srnLockKey 回哪一句,選單項 title 與 sr-only #sf-rn-why 就寫那一句
@@ -88,7 +140,7 @@ ok("④ 停用 = aria-disabled、按了只念原因不開編輯列;機器不會�
     && /\$\("sf-rn-why"\)\.textContent = rnWhy \? t\(rnWhy\) : "";/.test(open) && /why\.id = "sf-rn-why"; why\.className = "sr-only";/.test(build));
   ok("④ 兩句原因兩語都有、zh ≤ 40 字", ["strat.renameLockTurn", "strat.renameLockJob"].every((k) => S.en[k] && S.zh[k] && Array.from(S.zh[k]).length <= 40)); }
 ok("④ 改名列開著時擋住清單重建(sgEditing 看 SRN.edit)", /SRN\.edit/.test(lineOf(flags, /^const sgEditing = [^\n]*/m)));
-ok("④ 回合結束與開資料夾編輯列都先照失焦收", /srnCommit\(\)/.test(read(path.join(R, "app.js"))) && /srnCommit\(\)/.test(fnOf(read(path.join(R, "stratgroups.js")), "sgEditOpen")));
+ok("④ 回合結束(srnCommit(true):焦點還在框裡就不收,tests/check_shell_strat_agent_edit.js ⑤)與開資料夾編輯列(一律收)都照失焦收", /srnCommit\(true\)/.test(read(path.join(R, "app.js"))) && /srnCommit\(\)/.test(fnOf(read(path.join(R, "stratgroups.js")), "sgEditOpen")));
 ok("④ 輸入法組字中的 Enter／Esc 不算", /e\.isComposing \|\| e\.keyCode === 229\) return/.test(rn));
 const html = read(path.join(R, "index.html"));
 ok("④ index.html 在 stratgroups.js 之後載入 stratrename.js", html.indexOf('src="stratrename.js"') > html.indexOf('src="stratgroups.js"') && html.indexOf('src="stratgroups.js"') > 0);

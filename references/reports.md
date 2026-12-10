@@ -194,7 +194,7 @@ questions*): that probe decides whether there is a report at all.
    `liq_map(symbol)` — a coin's liquidation profile over a continuous price axis (`bar_chart`
    variant `profile`, contract 1.5): solid bars = force orders that happened in the last 24 h
    (each bucket keeps both sides — `neg` = long liquidations/red, `pos` = shorts/green, never
-   netted; extrapolated to a market-wide estimate), dashed line = the model-estimated exposure —
+   netted; a Blave-built estimate for the whole market), dashed line = the model-estimated exposure —
    an estimate, never real orders, and the caption says so. Use it when the story is leverage,
    liquidations or a cascade; any other brick works too (`price_chart` of a Taiwan
    stock, `tw_institutional(symbol=…)`). **At most 3 extras, each one fetch**; at least one of them
@@ -1457,7 +1457,7 @@ chat, and it leads with the **title**, the **lead**, the **first item of the fir
   - *Placebo*: the same method on randomly drawn dates (or a matched unrelated series);
     the real effect has to stand clear of that distribution. State the number of draws and
     report it as "beats N of M random dates". It is not MCPT, so never label it a p-value
-    from MCPT (AGENTS.md › MCPT).
+    from MCPT (AGENTS.md › Shared Library (lib/), the "MCPT" bullet).
   - *Another source or another definition*: re-measure the same claim from a second data
     source, or with a second way of computing the figure (another smoothing, another
     bucketing of the same raw series). Only a same-direction result counts as a pass.

@@ -55,7 +55,9 @@ const EVENTS = {
   // 0.1.39 起 Codex 引擎隨包(shell/codexpkg.js)沒裝好也記在這(codex_ 前綴;我們自己收掉的不送),成功記 feature_used codex_pkg_done
   // first_abort(0.1.52):第一次安裝裝到一半用戶結束 app,主行程 before-quit 送(main.js quitTelemetry,跟 app_quit 共用那段等待)
   engine_setup: { result: ["first_done", "first_net", "first_other", "first_timeout", "upd_done", "upd_net", "upd_other", "upd_timeout", "first_abort"] },
-  engine_opt_fail: { result: ["us_net", "us_other", "us_timeout", "codex_net", "codex_disk", "codex_checksum", "codex_other", "codex_http"] },
+  engine_opt_fail: { result: ["us_net", "us_other", "us_timeout", "codex_net", "codex_disk", "codex_checksum", "codex_other", "codex_http",
+    // 0.1.70 達錢行情的選用組(main.js OPTIONAL_DEPS tc = pyzmq;api 白名單要先上)
+    "tc_net", "tc_other", "tc_timeout"] },
   // 策略庫轉換(0.1.13;spec-0.1.13-library-conversion §8,renderer 送):本機「用這支」回合跑起來時那支的資料需求(未標 = unknown;雲端不送)、
   // 找點子框送出成功時從哪個入口來。匿名使用不加屬性:看 user_id 有無、同一 install_id 之後有沒有 login_done
   lib_pick: { data: ["none", "required", "unknown"] },
@@ -86,7 +88,7 @@ const EVENTS = {
   free_low_shown: null,
   ai_credit_line: { kind: ["low_trial", "low_period", "used_up", "topped"] },
   // plan_box 的 acct = 預檢卡／402 卡的〔綁卡〕(app.js acctAction 走 p3Route)
-  plan_box: { from: ["data", "free", "low", "side", "welcome", "set", "cloud", "unlaunched", "retry", "model", "lib", "acct", "banner"] },
+  plan_box: { from: ["data", "free", "low", "side", "welcome", "set", "cloud", "unlaunched", "retry", "model", "lib", "acct", "banner", "ud"] },   // ud = 資料頁(Blave 那一列、補歷史擋下的框)開的
   // cycle = 這張單的週期(spec desktop-trial-annual §4;api 收在 EXTRA_PROPS、只進去重鍵);plan_cycle_toggle = 方案框或加購框切月繳／年繳,值真的變了才送,
   // box = 哪個框(spec desktop-addon-annual-0166 §4;0.1.65 不帶 = agent);addon_res 的 cycle = 加購框送出的週期
   plan_box_res: { step: ["trial_page", "pay_page", "paid_card", "paid_wallet", "repriced", "src_changed", "charge_fail", "busy", "net", "rate", "active"], cycle: ["monthly", "annual"] },
@@ -167,6 +169,7 @@ const EVENTS = {
   // api 每安裝每 name 每 UTC 日去重——回答「誰、哪天、用過哪些功能」,不做逐點擊計數。library_* 的送出點在 renderer/library.js(libTrack),
   // reports_* 在 renderer/reports.js、strategy_new 在 renderer/newstrategy.js(都經 libTrack)。
   // library_comm:0.1.6 起沒有送出點(社群段平鋪了),但 0.1.5 舊外殼還在送、api 端要繼續收,兩端順序又要一致——等 0.1.5 退場再拿掉
+  // settings_datasrc:0.1.71 起停送(設定 › 資料來源那一類拿掉,金鑰搬進資料頁);0.1.70 以前的外殼還在送,同 library_comm 留著
   feature_used: { name: ["report_backtest", "report_trades", "report_scan", "report_code", "scan_requested",
     "trade_overview", "trade_positions", "trade_assets", "trade_history", "trade_settings", "strategy_picker",
     "handoff_cloud", "handoff_pull", "view_cloud", "chat_sent", "chat_stop", "settings_datasrc", "settings_plan", "library_open", "library_use", "library_comm",
@@ -226,7 +229,8 @@ const EVENTS = {
     // 關於第二行「更新雲端主機」(0.1.15;renderer/app.js upCloudUpdate / upCloudSend):按下(含投資組合被鎖那一行的雲端入口)、
     // 確認或直接送出且回合真的跑起來、確認框沒按主鈕就收掉
     "cloud_upd_open", "cloud_upd_ok", "cloud_upd_cancel",
-    // 缺資料來源金鑰(0.1.15;renderer/app.js rpGoDataSrc):按策略頁缺金鑰那一格的「去資料來源」,不帶來源名
+    // 缺資料來源金鑰(0.1.15;renderer/app.js rpGoDataSrc):按策略頁缺金鑰那一格(與送上雲端缺金鑰那一行)的鈕,不帶來源名。
+    // 0.1.70 以前 = 開 設定 › 資料來源;0.1.71 起 = 就地開加金鑰框(跟 ud_key_saved from=strat|handoff 一除就是開框到存好)
     "missing_key_go",
     // 自帶 API 金鑰(0.1.16;renderer/apikey.js):按 API 金鑰那一列的「設定」(連結畫面或設定 › 模型接入)。測試成功 = connect_done kind=apikey
     "apikey_setup",
@@ -473,12 +477,59 @@ const EVENTS = {
     // 0.1.69 接資料批 1(spec agent-data-sources-2026-12-03 §13;api 白名單要先上,順序同 api):side_menu_data = 左下選單「資料」真的開了資料頁(同 side_menu_rpt);
     // ud_add_manual = 新增手動更新存成功、ud_fill_ok = 補歷史寫進去(含照樣補)、ud_fill_forced = 照樣補進去成功、ud_fill_reject = 重算的摘要判定拒收(這三個主行程送);
     // ud_chat_write = 回合結束時找到這一輪寫入的列、畫出結果卡;ud_stale_go = 舊資料句旁的〔看資料〕。不帶資料名、數值或日期
-    "side_menu_data", "ud_add_manual", "ud_fill_ok", "ud_fill_forced", "ud_fill_reject", "ud_chat_write", "ud_stale_go"] },
+    "side_menu_data", "ud_add_manual", "ud_fill_ok", "ud_fill_forced", "ud_fill_reject", "ud_chat_write", "ud_stale_go",
+    // 0.1.70 資料頁的登入／方案出口(設計 data-sources-batch1 gates.md §4):login_ud／bind_ud／plan_ud／topup_ud = Blave 那一列與補歷史擋下的框上按的;
+    // ud_fill_gate = 按〔補歷史〕時 Blave AI 跑不動、開了確認框
+    "login_ud", "bind_ud", "plan_ud", "topup_ud", "ud_fill_gate",
+    // 0.1.70 收集腳本(spec data-sources-scripts-2026-12-03 §16;api 白名單要先上):ud_add_script = 確認框按啟用且 enable 成功、ud_sc_reconfirm = 重新確認成功、
+    // ud_sc_pause／ud_sc_resume = 暫停／繼續成功(這四個主行程送);ud_sc_run_now = 按「現在跑一次」、ud_sc_err_view = 按「看錯誤」、ud_sc_fix = 「請 agent 修」送出觸發句(renderer)
+    "ud_add_script", "ud_sc_reconfirm", "ud_sc_run_now", "ud_sc_pause", "ud_sc_resume", "ud_sc_err_view", "ud_sc_fix",
+    // 0.1.70 達錢行情(renderer/touchance.js;spec touchance-live-tail §9.1;api 白名單要先上)。tc_check = 三項檢查真的開始跑(含重新檢查),
+    // 是 tc_fail_*、tc_match_* 的分母——那幾個是「檢查結果」不是「用了功能」,放這裡是為了不動 connect_failed「連不上 AI」的定義;
+    // tc_connected = 按了連接後 worker 第一次寫出 ok;tc_disconnect = 解除連接成功
+    "tc_check", "tc_connected", "tc_disconnect", "tc_fail_absent", "tc_fail_refused", "tc_fail_noquote", "tc_fail_nolib",
+    "tc_match_bad", "tc_match_skip",
+    // 0.1.70 開機自動開啟(spec desktop-autostart-2026-12-03;主行程送,api 白名單先上):auto = 真錢啟動下單時替他打開且系統接受、
+    // fail = 系統沒接受(Mac 要核准、找不到 app)、on／off = 設定 › 一般切了而且狀態真的變了、boot = 這次是開機自動啟動、
+    // notif = 開機後提醒「自動下單還沒恢復」真的交給系統、nclick = 點了那則提醒
+    "autostart_auto", "autostart_fail", "autostart_on", "autostart_off", "autostart_boot", "autostart_notif", "autostart_nclick",
+    // 0.1.70 事件列「策略執行失敗」的〔請 agent 查原因〕(spec SPEC-0170-event-merge §3;renderer/trade.js 送,api 白名單先上):提示詞填進輸入框才算、不送出
+    "ev_fail_ask",
+    // 0.1.71 留存 P1(spec retention-p1-2026-12-04 埋點總表;api 白名單先上,順序同 api):start_sig_fail = 啟動框原因行換成策略報錯／權限句、start_fail_ask = 那顆〔請 agent 查原因〕;
+    // bt_vs_lib = 回測數據分頁「比策略庫多算了上架後…」那句畫出來;pick_stale = 選擇策略開框時有要重跑回測的列、pick_stale_ask = 列尾〔請 agent 重跑〕;
+    // save_stale = 存檔被 STALE_BACKTEST 擋下、save_stale_ask = 那句後面的〔請 agent 重跑〕;tray_open = 選單列或 Dock 選單打開(主行程送)。都只帶名字
+    "start_sig_fail", "start_fail_ask", "bt_vs_lib", "pick_stale", "pick_stale_ask", "save_stale", "save_stale_ask", "tray_open",
+    // 0.1.72 自動下單空清單〔新增策略〕卡在雲端視角也出(onb-new-cloud-spec;api 白名單先上):本機照舊 trade_onb_new／trade_onb_cx,雲端視角換這兩個名字
+    "trade_onb_new_c", "trade_onb_cx_c",
+    // 0.1.74 資料頁待啟用列(設計 data-page-pending-draft-2026-12-06 §9;api 白名單先上):ud_sc_draft_go = 點清單的待啟用列(renderer)、
+    // ud_sc_discard = 設定卡〔刪除〕確認且草稿真的刪掉(主行程)
+    "ud_sc_draft_go", "ud_sc_discard"] },
   // 0.1.69 舊資料句真的進到視窗(策略頁 rpt、自動下單頁 trade;renderer 送,每安裝每值每 UTC 日一則;api 先上)。曝光事件獨立,不放 feature_used
-  ud_stale_shown: { at: ["rpt", "trade"] },
+  // 0.1.70 k = 手動 man／腳本 sc
+  ud_stale_shown: { at: ["rpt", "trade"], k: ["man", "sc"] },
+  // 0.1.70 收集腳本(spec data-sources-scripts §16):回合結束畫出「啟用」卡;詳情頁出事那一句真的畫出來;一次執行的結果(主行程掃 runs.jsonl,游標在外殼 state);
+  // 送上雲端被用戶資料擋下、那一句畫出來
+  ud_sc_card_shown: null,
+  ud_sc_bad_shown: { why: ["fail", "empty", "blocked", "changed", "gate", "nokey"] },   // gate = 過不了新版檢查(設計定稿 M5,跟 changed 分開);nokey = 只因缺金鑰沒抓到(0.1.71)
+  ud_sc_run: { st: ["ok", "empty", "failed", "timeout", "blocked", "changed", "gate"], t: ["sched", "catchup", "first", "now"] },
+  ud_xfer_blocked: null,
+  // 加金鑰框存成功(主行程回 ok 之後 renderer 送;設計 data-keys-in-data-page-2026-12-04 §8;api 先上)。from = 從哪個入口:
+  // page = 資料頁〔新增金鑰〕、miss = 金鑰區缺金鑰列、edit = 〔修改〕(含腳本詳情 kv)、script = 收集腳本的卡／設定卡／詳情缺金鑰句、
+  // strat = 策略頁缺金鑰那一格、handoff = 送上雲端缺金鑰那一行。0.1.70 只有收集腳本那一個入口、送的是 miss(= 0.1.71 的 script)。
+  // 不帶名稱、欄名、值、數量
+  ud_key_saved: { from: ["page", "miss", "edit", "script", "strat", "handoff"] },
   // 0.1.69 agent 改這台電腦的側欄資料夾(spec agent-strat-folders-2026-12-03 §6;主行程 stratagent.js 送,api 白名單先上):寫成、資料夾滿了、
   // 歸類滿了、用戶同時動了資料夾而拒收。雲端分頁不送(api 那筆 strat_groups_agent via=desktop 已涵蓋)。不帶資料夾名、策略名
   sfolder_agent: { r: ["ok", "folders_full", "map_full", "conflict"] },
+  // 資料頁 Blave 那一列畫出登入／方案鈕(頁面真的看得到才記;每安裝 × 每值 × 每天一列):plan_box from=ud 的分母
+  ud_gate_shown: { state: ["out", "relogin", "trial", "plan", "repay", "card", "topup"] },
+  // 0.2.0 團隊主機(spec team-shared-host-mvp-2026-12-08 §13a;renderer/team.js 送,寫入成功才送;不帶團隊名、人名、金額;api 白名單要先上)。
+  // team_action 同網頁 pnl_action 的做法:團隊頁每個操作一個值。開關 TEAM_ON 關著時主行程不轉送(main.js teamTmName)
+  team_action: { action: ["create", "rename", "invite_copy", "invite_reset", "leave", "dissolve", "approve", "reject",
+    "host_on", "host_off", "audit", "lock_release", "cfg_reload"] },
+  team_join_confirmed: { action: ["start", "schedule", "resume", "retry"] },   // 同意入隊或〔確認並開放〕付款確認成功;action = api 報價的動作
+  team_member_removed: { evicted: ["y", "n"] },   // y = 團隊主機開著時移除(會斷線、換憑證);n = 只是每日損益的團隊
+  team_ai_payer_empty: null,   // 成員看到 TEAM_PAYER_EMPTY 那張對話卡
 };
 // `claude auth status` 的 authMethod 原值 → cli_auth 的 how(隨包 CLI 2.1.281 的 auth status 只會給這六個)。唯一的一份:
 // 主行程 detectAgents 算好放進 out.claude.how,畫面與主行程都讀那一欄。null／缺 = none,表外 = other
@@ -490,7 +541,7 @@ const ONCE = ["app_first_open", "first_backtest_done", "first_reply_done", "ab_f
 const DAILY = ["feature_used", "acct_card_shown", "acct_card_click", "acct_card_back", "turn_failed", "connect_failed",
   "plan_start_res", "update_failed", "lib_blocked", "heartbeat", "engine_setup", "engine_opt_fail", "lib_pick", "idea_sent", "detect_fail",
   "device_type", "reply_notif", "auth_fail", "cli_auth", "key_verify", "lib_sort", "lib_bindbuy", "lib_bindplan", "lib_cardplan", "lib_login_go",
-  "data_card_shown", "app_quit", "app_crash", "engine_fail", "turn_fail_why", "lib_buy_result", "mkt_q", "mkt_set", "acct_card_alt", "acct_card_alt_click", "free_low_shown", "ai_credit_line", "plan_box", "plan_box_res", "plan_bind_res", "addon_res", "addon_pick", "auto_resume", "auto_iter_done", "auto_iter_rounds", "bt_flagged", "answer_shown", "answer_sent", "answer_missed", "answer_undo", "lib_mkt", "lib_use_mkt", "wd_mkt", "plan_cycle_toggle", "fault_shown", "fault_act", "fault_again", "fault_recover", "pbn_shown", "pbn_click", "pbn_close", "ud_stale_shown", "sfolder_agent"];
+  "data_card_shown", "app_quit", "app_crash", "engine_fail", "turn_fail_why", "lib_buy_result", "mkt_q", "mkt_set", "acct_card_alt", "acct_card_alt_click", "free_low_shown", "ai_credit_line", "plan_box", "plan_box_res", "plan_bind_res", "addon_res", "addon_pick", "auto_resume", "auto_iter_done", "auto_iter_rounds", "bt_flagged", "answer_shown", "answer_sent", "answer_missed", "answer_undo", "lib_mkt", "lib_use_mkt", "wd_mkt", "plan_cycle_toggle", "fault_shown", "fault_act", "fault_again", "fault_recover", "pbn_shown", "pbn_click", "pbn_close", "ud_stale_shown", "ud_gate_shown", "ud_sc_card_shown", "ud_sc_bad_shown", "ud_sc_run", "ud_xfer_blocked", "ud_key_saved", "sfolder_agent"];
 // 每日一則、不分屬性值:心跳一天只要一列(live 記當天第一次送出那一刻的),下單中途開關不多送
 const DAILY_ONE = ["heartbeat"];
 const HEARTBEAT_MS = 10 * 60 * 1000;   // 啟動後 10 分鐘起每 10 分鐘看一次;當天送過就不出門(啟動當天另有 app_open)
@@ -511,7 +562,7 @@ const EXTRA = { update_failed: { loc: ["apps", "volume", "translocated", "other_
 const SID_RE = /^[0-9a-f]{16}$/;
 const SID_KEY_RE = /^[0-9a-f]{64}$/;
 // 畫面(track-event)只准送這幾個;里程碑(app_first_open、login_done…)與主行程自己判的(plan_start_res、update_failed)不收
-const FROM_RENDERER = ["acct_card_shown", "acct_card_click", "acct_card_back", "turn_failed", "connect_failed", "first_reply_done", "lib_blocked", "lib_pick", "idea_sent", "detect_fail", "auth_fail", "cli_auth", "key_verify", "lib_sort", "lib_bindbuy", "lib_bindplan", "lib_cardplan", "lib_login_go", "data_card_shown", "turn_fail_why", "lib_buy_result", "mkt_q", "mkt_set", "acct_card_alt", "acct_card_alt_click", "free_low_shown", "ai_credit_line", "plan_box", "plan_box_res", "plan_bind_res", "addon_res", "addon_pick", "auto_resume", "answer_shown", "answer_sent", "answer_missed", "answer_undo", "lib_mkt", "lib_use_mkt", "wd_mkt", "plan_cycle_toggle", "fault_shown", "fault_act", "fault_again", "fault_recover", "ab_first_reply", "pbn_shown", "pbn_click", "pbn_close", "ud_stale_shown"];
+const FROM_RENDERER = ["acct_card_shown", "acct_card_click", "acct_card_back", "turn_failed", "connect_failed", "first_reply_done", "lib_blocked", "lib_pick", "idea_sent", "detect_fail", "auth_fail", "cli_auth", "key_verify", "lib_sort", "lib_bindbuy", "lib_bindplan", "lib_cardplan", "lib_login_go", "data_card_shown", "turn_fail_why", "lib_buy_result", "mkt_q", "mkt_set", "acct_card_alt", "acct_card_alt_click", "free_low_shown", "ai_credit_line", "plan_box", "plan_box_res", "plan_bind_res", "addon_res", "addon_pick", "auto_resume", "answer_shown", "answer_sent", "answer_missed", "answer_undo", "lib_mkt", "lib_use_mkt", "wd_mkt", "plan_cycle_toggle", "fault_shown", "fault_act", "fault_again", "fault_recover", "ab_first_reply", "pbn_shown", "pbn_click", "pbn_close", "ud_stale_shown", "ud_gate_shown", "ud_sc_card_shown", "ud_sc_bad_shown", "ud_xfer_blocked", "ud_key_saved", "team_action", "team_join_confirmed", "team_member_removed", "team_ai_payer_empty"];
 const DAY_RE = /^[0-9]{8}$/;
 const DEFAULT_ON = true;   // Wei 2026-09-21:預設開、照實告知、可關
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

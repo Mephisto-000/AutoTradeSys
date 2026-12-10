@@ -2959,11 +2959,12 @@ def _report_ledger_adoption():
 # ── signal gate (啟動,等新訊號才進場 — resume_wait) ─────────────────────────
 # state/signal_gate.json = {strategy: position_value_recorded_at_resume}.
 # Written by the runtime's resume_wait command right before it clears HALT.
-# While a funded strategy's CURRENT state.json position equals its recorded
-# value, that strategy has "no new signal yet": its symbol is excluded from
-# reconciling entirely — no catch-up entry, and no close-on-removal against
-# whatever the ledger/book already holds. The moment the position value
-# differs, the gate lifts PERMANENTLY (removed from the file) and the strategy
+# While a funded strategy's CURRENT state.json position keeps its recorded
+# direction, that strategy has "no new signal yet": its symbol is excluded from
+# reconciling — no catch-up entry, and no close-on-removal against whatever the
+# ledger/book already holds — except a reduce once its signal shrank (Wei
+# 2026-12-04, reconcile's reduce_ok). The moment the direction changes (0
+# included), the gate lifts PERMANENTLY (removed from the file) and the strategy
 # trades normally from then on. MultiCharts-style: the start button never
 # places orders; only a signal change does.
 _SIGNAL_GATE_PATH = 'state/signal_gate.json'
@@ -2986,6 +2987,219 @@ def _save_signal_gate(gate):
         atomic_replace(tmp, _SIGNAL_GATE_PATH)
     except OSError as e:
         logging.warning(f'signal_gate persist failed: {e}')
+
+
+# ── what a waiting strategy is judged against (Wei 2026-12-04) ──────────────
+# Only the reconciler writes the record below; it starts over when the state is
+# `fresh` — a new reconciler process (every 啟動下單 restarts it) or a round
+# under HALT — so an amount changed while stopped is never chased.
+# state/signal_gate_amounts.json = {strategy: amount when the wait started}: a
+# lowered amount is a reduce like a shrunk signal (Wei 2026-12-04)
+_GATE_AMOUNTS_PATH = 'state/signal_gate_amounts.json'
+# a signal must be at least this much under its recorded size before the wait
+# reduces (Wei 2026-12-04): a vol-scaled signal wobbling around its record would
+# otherwise send a small reduce on every dip and never buy it back
+WAIT_REDUCE_MIN_SHRINK = 0.10
+# state/signal_gate_books.json = {key: {book, members: {strategy: {wp, wa, released, left, late}}}} or
+# {key: {blocked: true}}. What a waiting key may reduce (Wei 2026-12-05, 12-06) is kept per gated
+# strategy: each one's own shrink since its start (wa × wp → amount × signal now, the shrunk ones only)
+# less what was already released for it; the key's cap is their sum. A release is booked to the
+# strategies by the book's fall (fills, not orders): first to this round's room (left) in proportion,
+# then to releases still out from earlier rounds (late) — each of those counts the fall as its own,
+# since whose order filled is unknown (sells less, never twice); a book that grows books nothing
+# and forgets nothing. A neighbour's held reduce and another waiting strategy's surplus never enter it. When a strategy's start is re-recorded (the
+# amounts at a new process or under HALT, the signal at another 啟動，等新訊號), its part held stays
+# what it was: released = new start − min(part held, exposure now), never below 0 — a shrink it had
+# not released by then counts as used (Wei 12-06 B-1d), one it had released never goes out again, an
+# older release of one strategy never eats another's (re-audit r4 B-1h, B-1i). A strategy with no
+# record starts at 0 (a new wait). A broken file is kept as .corrupt and every key waiting then is
+# blocked until it stops waiting; a malformed entry blocks only its key (B-1g).
+_GATE_BOOKS_PATH = 'state/signal_gate_books.json'
+_wait_state_loaded = False
+
+
+def _load_dict(path):
+    try:
+        d = load_json(path)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _write_dict(path, d):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump(d, f, indent=2)
+        atomic_replace(tmp, path)
+    except OSError as e:
+        logging.warning(f'{path} persist failed: {e}')
+
+
+def _load_gate_amounts():
+    return {str(k): float(v) for k, v in (_load_dict(_GATE_AMOUNTS_PATH) or {}).items() if _finite(v)}
+
+
+def _wait_member_ok(m):
+    return (isinstance(m, dict) and all(_finite(m.get(f)) for f in ('wp', 'wa', 'released', 'left'))
+            and ('late' not in m or _finite(m['late']))
+            and all(float(m.get(f, 0.0)) >= 0 for f in ('released', 'left', 'late')))
+
+
+def _wait_entry_ok(v):
+    if isinstance(v, dict) and v.get('blocked') is True:
+        return True
+    return (isinstance(v, dict) and _finite(v.get('book')) and isinstance(v.get('members'), dict)
+            and all(_wait_member_ok(m) for m in v['members'].values()))
+
+
+def _wait_book_any(members, fell):
+    # a fall read from the book (not this round's own fills): this round's room (left, whether or not its order went
+    # out) takes it in proportion, once in total, as _wait_book; whose earlier release filled is unknown, so each
+    # member with one still out (late) also counts the rest of the fall it did not take through left, up to its own
+    # late — sells less, never twice (re-audit r9 P2-P, r10)
+    total = sum(m.get('left', 0.0) for m in members.values())
+    share = min(1.0, fell / total) if fell > 0 and total > 0 else 0.0
+    for n, m in members.items():
+        gl = m.get('left', 0.0) * share
+        gt = min(m.get('late', 0.0), fell - gl) if fell > 0 else 0.0
+        if gl > 0 or gt > 0:
+            members[n] = dict(m, released=m['released'] + gl + gt, left=m.get('left', 0.0) - gl, late=m.get('late', 0.0) - gt)
+
+
+def _wait_book(members, fell):
+    """Book a fall of the key's book to the members: first in proportion to this round's room (left), what
+    is over to an older release that has not filled yet (late) — never past either (re-audit r6 P2-A:
+    a room never sent must not take another strategy's fill)."""
+    for f in ('left', 'late'):
+        total = sum(m.get(f, 0.0) for m in members.values())
+        if fell <= 0 or total <= 0:
+            continue
+        if f == 'late':
+            # whose older release filled is unknown: each one with a release still out counts it (sells less, never
+            # twice; re-audit r8 P2-M)
+            for n, m in members.items():
+                if m.get(f, 0.0) > 0:
+                    got = min(m[f], fell)
+                    members[n] = dict(m, released=m['released'] + got, late=m[f] - got)
+            continue
+        share = min(1.0, fell / total)
+        for n, m in members.items():
+            if m.get(f, 0.0) > 0:
+                members[n] = dict(m, released=m['released'] + m[f] * share, **{f: m[f] * (1 - share)})
+        fell -= total * share
+
+
+def _wait_write(keep):
+    os.makedirs(os.path.dirname(_GATE_BOOKS_PATH), exist_ok=True)
+    tmp = _GATE_BOOKS_PATH + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(keep, f, indent=2)
+    atomic_replace(tmp, _GATE_BOOKS_PATH)
+
+
+def _wait_books(target, gated_keys, book):
+    """({key: {strategy: room}}, {key: {strategy: released}}) for the gated keys (room = its own shrink
+    since its start − released for it; {} = blocked), the records brought up to this round's book and
+    starts (see _GATE_BOOKS_PATH). Raises when the record cannot be read for the moment or written: the
+    caller releases nothing that round."""
+    stored, broken = {}, False
+    if os.path.exists(_GATE_BOOKS_PATH):
+        try:
+            stored = load_json(_GATE_BOOKS_PATH, encoding='utf-8')
+        except ValueError:
+            stored = None
+        # an OSError (locked by a scanner for a moment) propagates: this round releases nothing, the record stays
+        if not isinstance(stored, dict):
+            # nothing in it can be trusted: kept for a look (an earlier copy too); every key waiting now
+            # holds as before the cap
+            atomic_replace(_GATE_BOOKS_PATH, f"{_GATE_BOOKS_PATH}.corrupt-{time.strftime('%Y%m%d%H%M%S')}")
+            stored, broken = {k: {'blocked': True} for k in gated_keys}, True
+    keep, rooms, released = {}, {}, {}
+    for k in sorted(gated_keys):
+        old = stored.get(k)
+        if old is not None and (not _wait_entry_ok(old) or old.get('blocked')):
+            keep[k], rooms[k] = {'blocked': True}, {}
+            continue
+        now_book = _signed_size(book.get(k))
+        members = {n: dict(m) for n, m in old['members'].items()} if old else {}
+        if old:
+            # what the book did since the last round's own fills were booked (_wait_settle): a fall is a
+            # late or async fill of a release, or the user's own cut — booked; a growth is not ours — ignored
+            ob = float(old['book'])
+            _wait_book_any(members, abs(ob) if ob * now_book <= 0 else max(0.0, abs(ob) - abs(now_book)))
+        cur = {}
+        for c in target[k].get('contributors') or []:
+            if 'wait_position' not in c:
+                continue   # NaN this round: its record waits as it is
+            wp, wa = float(c['wait_position']), float(c['wait_amount'])
+            start, now = abs(wa * wp), abs(float(c['amount']) * float(c['position']))
+            m = members.get(c['strategy'])
+            if m is None:
+                m = {'wp': wp, 'wa': wa, 'released': 0.0, 'left': 0.0}
+            elif (m['wp'], m['wa']) != (wp, wa):
+                # a new start: the part it holds stays; a shrink it had not released counts as used (B-1d)
+                held = abs(m['wa'] * m['wp']) - m['released'] if m['wp'] * wp > 0 else start
+                m = {'wp': wp, 'wa': wa, 'released': max(0.0, start - min(held, now)), 'left': m['left'], 'late': m.get('late', 0.0)}
+            cur[c['strategy']] = float(c.get('wait_shrink') or 0)
+            members[c['strategy']] = m
+        rooms[k] = {}
+        for n, m in members.items():
+            room = max(0.0, cur[n] - m['released']) if n in cur else 0.0
+            # this round's room is booked first; what was booked-to before and is over this room waits in late
+            # for a release that fills after its strategy is back within 10% or reads NaN (re-audit r5 P2-1)
+            members[n] = dict(m, left=room, late=max(0.0, m['left'] + m.get('late', 0.0) - room))
+            if n in cur:
+                rooms[k][n] = room
+        keep[k] = {'book': now_book, 'members': members}
+        released[k] = {n: m['released'] for n, m in members.items()}
+    if broken or keep != stored:
+        _wait_write(keep)
+    return rooms, released
+
+
+def _wait_settle(fills):
+    """This round's own fills on the keys that released ({key: signed fill}): booked to the members now, so
+    a growth arriving with them next round (a late fill of something else) cannot hide them. A failure
+    leaves them to next round's fall (_wait_books)."""
+    if not fills:
+        return
+    try:
+        stored = load_json(_GATE_BOOKS_PATH, encoding='utf-8')
+        for k, f in fills.items():
+            e = stored.get(k)
+            if not f or not _wait_entry_ok(e) or e.get('blocked'):
+                continue
+            ob = float(e['book'])
+            nb = ob + f
+            members = {n: dict(m) for n, m in e['members'].items()}
+            _wait_book(members, abs(ob) if ob * nb <= 0 else max(0.0, abs(ob) - abs(nb)))
+            stored[k] = {'book': nb, 'members': members}
+        _wait_write(stored)
+    except Exception as e:  # the next round books it from the book's fall
+        logging.warning(f"[reconcile] wait fills not booked ({type(e).__name__}: {e}) — next round reads them from the book")
+
+
+def _wait_reduce_cap(row, signed_book, room):
+    """The target a waiting key may reduce to this round: toward its net target, by at most room (what
+    the shrunk gated members have left, _wait_books)."""
+    a, t = signed_book, _signed_size(row)
+    if native_units(row.get('asset_spec'), row.get('exchange')):
+        room = math.floor(room + 1e-9)   # whole lots, never past the shrink
+    step = min(abs(a) - abs(t), room)
+    return _signed_target_row(row, a - math.copysign(step, a)) if step > 0 else None
+
+
+def _refresh_gate_amounts(fresh):
+    """Record each gated strategy's amount the first round it waits; drop the ones that left."""
+    stored = _load_dict(_GATE_AMOUNTS_PATH)
+    have = {} if fresh else _load_gate_amounts()
+    amounts = strategy_amounts(load_portfolio_config())
+    keep = {n: have[n] if n in have else float(amounts[n])
+            for n in _load_signal_gate() if _finite(amounts.get(n))}
+    if keep != stored:
+        _write_dict(_GATE_AMOUNTS_PATH, keep)
 
 
 # ── market dimension (spot vs swap) ─────────────────────────────────────────
@@ -3793,7 +4007,8 @@ def _stale_share_targets(target, book, skip_roots=(), stale_keys=None):
     out, changed = dict(target), False
     for key, row in target.items():
         names = sorted(set(row.get('stale_target') or ()))
-        if not names or row.get('gated') or row.get('awaiting'):
+        # a waiting key (wait_reduce) stays out even in a round it reduces: no share anchored under the gate
+        if not names or row.get('gated') or row.get('awaiting') or row.get('wait_reduce'):
             continue
         wake = sorted(set(row.get('wake_hold') or ()) & set(names))
         sym, market = split_key(key)
@@ -4161,6 +4376,7 @@ def aggregate_portfolio():
     states        = load_all_states()
     totals        = {}
     gate          = _load_signal_gate()
+    gate_amounts  = _load_gate_amounts()
     lifted        = set()
 
     def _add(key, market, exchange, asset_spec, contribution, contributor, gated):
@@ -4215,6 +4431,8 @@ def aggregate_portfolio():
                      {'strategy': name, 'position': w, 'amount': amount,
                       'contribution': round(amount * w, 4), 'portfolio': True,
                       **({'gated': True} if gated else {})}, gated)
+                if gated:
+                    totals[key]['hold'] = True
             continue
 
         symbol     = state.get('symbol')
@@ -4231,11 +4449,12 @@ def aggregate_portfolio():
         if not symbol or not exchange or amount == 0:
             continue
 
-        # signal gate (resume_wait): the strategy's signal hasn't changed
+        # signal gate (resume_wait): the strategy's signal kept its direction
         # since the user started with 「等新訊號才進場」 — mark it; the moment
-        # the value differs the gate lifts PERMANENTLY. Checked only for
+        # the direction changes the gate lifts PERMANENTLY. Checked only for
         # funded strategies (the ones that could trade at all).
-        gated = False
+        gated = hold = False
+        resized = 0
         if not math.isfinite(position):
             # A Type B state.json can carry NaN / Infinity (json round-trips
             # them). Held like a gated symbol: no order either way on this key,
@@ -4243,14 +4462,19 @@ def aggregate_portfolio():
             # the position, left in it would raise for the whole machine.
             logging.warning(f"[portfolio] {name}: position {position} is not a number — "
                             f"{symbol} held as is, no orders until the strategy writes a valid one")
-            position, gated = 0.0, True
+            position, gated, hold = 0.0, True, True
         elif name in gate:
             # "new signal" = the DIRECTION changed (enter, exit, or flip —
             # sign including zero), not any value change: a vol-scaled
             # strategy re-computing 0.5→0.52 same-direction is a sizing
-            # adjustment, not a new trading decision, and must not lift the
-            # wait (audit #6, Wei 2026-08-20). For ±1/0 strategies this is
-            # identical to exact-value comparison.
+            # adjustment and must not lift the wait (audit #6, Wei 2026-08-20).
+            # A same-direction SHRINK may still reduce what is held (Wei
+            # 2026-12-04): `resized` tells reconcile, the gate stays. Judged
+            # against the start (recorded signal × amount then), not the last
+            # round: a shrink is a signal at least WAIT_REDUCE_MIN_SHRINK under
+            # its record, or an amount the user lowered; either way the
+            # exposure must come out smaller. More exposure than at the start
+            # is growth, held.
             def _sign(x):
                 return 1 if x > 0 else (-1 if x < 0 else 0)
             if _sign(position) != _sign(gate[name]):
@@ -4259,6 +4483,12 @@ def aggregate_portfolio():
                 lifted.add(name)
             else:
                 gated = True
+                start = gate_amounts.get(name, amount)
+                now, then = abs(amount * position), abs(start * gate[name])
+                shrunk = (abs(position) <= (1 - WAIT_REDUCE_MIN_SHRINK) * abs(gate[name]) + 1e-12
+                          or amount < start)
+                resized = 1 if now > then + 1e-9 else (-1 if shrunk and now < then - 1e-9 else 0)
+                shrink = then - now if resized == -1 else 0.0
 
         contribution = amount * position
         if contribution < 0 and _tw_spot_venue(exchange) and _tw_stock(symbol):
@@ -4281,13 +4511,21 @@ def aggregate_portfolio():
         # gating, trading the un-gated part would immediately "correct" the
         # gated strategy's absent contribution, defeating the wait
         totals[key]['gated'] = totals[key]['gated'] or gated
+        totals[key]['hold'] = totals[key].get('hold', False) or hold
+        if resized:
+            totals[key]['resized'] = totals[key].get('resized', set()) | {resized}
+        if gated and not hold and resized == -1:
+            totals[key]['shrink'] = totals[key].get('shrink', 0.0) + shrink
         totals[key]['contributors'].append({
             'strategy':          name,
             'position':          position,
             'amount':            amount,
             'contribution': round(contribution, 4),
-            # only when set: a gated key places no order, so orders.jsonl rows never carry it
+            # only when set; a waiting key trades only in a round it reduces, so orders.jsonl rows seldom carry it
             **({'gated': True} if gated else {}),
+            # what the wait is judged against (the save dialog predicts with the same rule)
+            **({'wait_position': gate[name], 'wait_amount': gate_amounts.get(name, amount), 'wait_shrink': round(shrink, 6)}
+               if gated and not hold else {}),
         })
 
     result = {}
@@ -4317,6 +4555,16 @@ def aggregate_portfolio():
             'contributors': data['contributors'],
             'gated':        data['gated'],
         }
+        if data['gated']:
+            # what the gated members that shrank gave up, also in a round a member grew or another
+            # holds the key: a record retaken that round counts it as used (_wait_books)
+            result[key]['wait_shrink'] = round(data.get('shrink', 0.0), 6)
+        if data['gated'] and not data.get('hold'):
+            # held by signal gates alone: adds wait, a reduce goes out (reconcile
+            # checks it against the book) once a gated signal shrank and none grew
+            result[key]['wait_reduce'] = True
+            if data.get('resized') == {-1}:
+                result[key]['wait_shrunk'] = True
     stale = {}
     for name in {c['strategy'] for row in result.values() for c in row['contributors']}:
         try:
@@ -4379,6 +4627,8 @@ def aggregate_portfolio():
             row = result[key] = {'side': None, 'size': 0.0, 'exchange': '', 'asset_spec': asset_specs.get(name),
                                  'market': split_key(key)[1], 'contributors': [], 'gated': True}
         row['gated'] = True
+        row.pop('wait_reduce', None)
+        row.pop('wait_shrunk', None)
         row['unrouted'] = sorted(set(row.get('unrouted') or []) | {name})
         held_unrouted.setdefault(name, []).append(key)
     for name, keys in held_unrouted.items():
@@ -4407,6 +4657,8 @@ def aggregate_portfolio():
                 # gate on the key keeps it held as is
                 row['gated'] = row['first_signal_hold'] = True
             row['awaiting'] = dict(row.get('awaiting') or {}, **{name: round(until)})
+            row.pop('wait_reduce', None)
+            row.pop('wait_shrunk', None)
         logging.info(f"[portfolio] {name}: no first signal yet — what it replaces on {keys} is "
                      f"held (at most {round(until - time.time())}s more)")
     if lifted:
@@ -4901,6 +5153,11 @@ def _signed_target_row(row, signed):
     return row
 
 
+def _wait_reduces(target_row, book_row):
+    t, a = _signed_size(target_row), _signed_size(book_row)
+    return t * a > 0 and abs(t) < abs(a)
+
+
 def _order_phase(order, book):
     """0 = shrinks a held position only, 1 = a flip (close leg first), 2 = adds."""
     a = _signed_row(book.get(order['symbol']))
@@ -4978,6 +5235,15 @@ def reconcile(get_positions_fn, place_order_fn, threshold=RECONCILE_THRESHOLD, s
     # an order the venue took without a known outcome holds its symbol's entries, never the round
     parked = _settle_parked()
 
+    global _wait_state_loaded
+    wait_fresh = halted_at_start or not _wait_state_loaded
+    _wait_state_loaded = True
+    try:
+        _refresh_gate_amounts(wait_fresh)
+        if wait_fresh and os.path.exists('state/signal_wait_hold.json'):
+            os.remove('state/signal_wait_hold.json')  # left by a 2026-12-04 build that reduced for neighbours
+    except Exception as e:  # without a record every amount reads as the start: nothing more is released
+        logging.error(f"[reconcile] wait records not refreshed ({type(e).__name__}: {e})")
     target = aggregate_portfolio()
     actual = get_positions_fn()
     # Defense in depth: target keys are canonical (dashless uppercase) since
@@ -5087,14 +5353,50 @@ def reconcile(get_positions_fn, place_order_fn, threshold=RECONCILE_THRESHOLD, s
         target = {k: (dict({f: x for f, x in v.items() if f != 'first_signal_hold'}, gated=False)
                       if v.get('first_signal_hold') else v) for k, v in target.items()}
 
-    # signal gate (resume_wait): a gated symbol is excluded from BOTH sides of
-    # the diff — no catch-up entry (absent target would be wrong: it exists,
-    # it's gated), and no close-on-removal against whatever the book already
-    # holds. The gate lifts inside aggregate_portfolio() the moment the
-    # strategy's signal changes; from that round on the symbol diffs normally.
     # a 0.1.53 close-all deferred to the TW open: dropped, never sent (judged on the unfiltered book)
     _drop_tw_deferred(diff_actual_full, halted_at_start, book_known=not (own_only and ledger is None))
+    # signal gate (resume_wait): a gated symbol is excluded from BOTH sides of
+    # the diff — no catch-up entry, and no close-on-removal against whatever the
+    # book holds — except a reduce (Wei 2026-12-04): a gated strategy's shrink
+    # since the start (reduce_ok). Same side, smaller, judged on the book this
+    # round diffs against, never past 0; the last word after compute_diff keeps
+    # only pure reduces. Another strategy's own reduce on a waiting key is held
+    # with it (Wei 2026-12-04), and the reduce is at most the shrunk members' own
+    # shrink (Wei 2026-12-05, _wait_reduce_cap): a neighbour's reduce and another
+    # waiting strategy's surplus stay. The gate lifts inside aggregate_portfolio()
+    # when the direction changes; from that round on the symbol diffs normally.
     gated_symbols = {k for k, v in target.items() if v.get('gated')}
+    try:
+        rooms, released = _wait_books(target, gated_symbols, diff_actual)
+    except Exception as e:  # no usable record: nothing is released this round
+        logging.error(f"[reconcile] wait books not refreshed ({type(e).__name__}: {e}) — no wait reduce this round")
+        rooms, released = {}, {}
+    capped = {}
+    for k in sorted(rooms):
+        # the save dialog predicts per strategy: max(0, shrink − wait_released) summed (wait_used: older shells,
+        # pooled). Blocked = everything used
+        cs = target[k].get('contributors') or []
+        rel = released.get(k) or {}
+        blocked = not rooms[k]
+        cs = [dict(c, wait_released=round(abs(float(c.get('wait_amount') or 0) * float(c.get('wait_position') or 0))
+                                          if blocked else rel.get(c['strategy'], 0.0), 6))
+              if 'wait_position' in c else c for c in cs]
+        sh = sum(float(c.get('wait_shrink') or 0) for c in cs)
+        target[k] = dict(target[k], contributors=cs,
+                         wait_used=round(sum(abs(float(c.get('wait_amount') or 0) * float(c.get('wait_position') or 0)) for c in cs)
+                                         if blocked else sh - sum(rooms[k].values()), 6))
+    for k in gated_symbols:
+        if (k in rooms and target[k].get('wait_shrunk')
+                and _wait_reduces(target[k], diff_actual.get(k))):
+            row = _wait_reduce_cap(target[k], _signed_size(diff_actual.get(k)), sum(rooms[k].values()))
+            if row is not None and _wait_reduces(row, diff_actual.get(k)):
+                capped[k] = row
+    reduce_ok = set(capped)
+    if reduce_ok:
+        logging.info(f"[reconcile] waiting for a new signal, its signal shrank — reduces: "
+                     f"{ {k: round(capped[k]['size'], 4) for k in sorted(reduce_ok)} }")
+        target = {k: dict(capped[k], gated=False) if k in reduce_ok else v for k, v in target.items()}
+        gated_symbols -= reduce_ok
     full_target = target  # snapshot keeps gated rows (flagged 'gated': True)
     absent = [k for k, v in target.items() if v.get('diff_absent')]
     if absent:
@@ -5172,6 +5474,14 @@ def reconcile(get_positions_fn, place_order_fn, threshold=RECONCILE_THRESHOLD, s
     entry_gates = {}
     orders = compute_diff(target, diff_actual, threshold, gates=entry_gates,
                           drift_band=None if own_only else drift_band)
+    # last word on a key released from the wait: only a pure reduce (phase 0) goes out, whatever
+    # changed the target after it was judged (stale share, any later step)
+    released = {k for k, v in target.items() if v.get('wait_reduce') and not v.get('gated')}
+    dropped = [o for o in orders if o['symbol'] in released and _order_phase(o, diff_actual) != 0]
+    if dropped:
+        logging.warning(f"[reconcile] waiting key: dropped a leg that is not a pure reduce: "
+                        f"{[(o['symbol'], o['signed_diff']) for o in dropped]}")
+        orders = [o for o in orders if o not in dropped]
 
     # Never configured = read-only (Wei 2026-09-23). With no config the target
     # is empty and every position on the account — the user's own manual ones
@@ -5269,6 +5579,7 @@ def reconcile(get_positions_fn, place_order_fn, threshold=RECONCILE_THRESHOLD, s
         return place_order_fn(symbol, sub_diff, asset_spec)
 
     ledger_venue = book_venue() if ledger is not None else None
+    wait_fills = {}  # waiting keys' own reduce fills this round (_wait_settle)
     executed = []  # orders with ≥1 confirmed fill — the return value
     try:  # a lib.execute from before market markers: no marker, as before
         from lib.execute import (_remove_inflight_marker as unmark_inflight,
@@ -5642,6 +5953,8 @@ def reconcile(get_positions_fn, place_order_fn, threshold=RECONCILE_THRESHOLD, s
                     except (TypeError, ValueError):
                         pass
             legs.append(leg)
+            if symbol in reduce_ok:   # what filled, for _wait_settle
+                wait_fills[symbol] = wait_fills.get(symbol, 0.0) + float(leg.get('signed_diff') or 0)
             if writeoff:
                 # the zero row's timestamp is a cutoff: this close must be in
                 # the log before it, and a flip's entry leg after it
@@ -5697,4 +6010,5 @@ def reconcile(get_positions_fn, place_order_fn, threshold=RECONCILE_THRESHOLD, s
             _notify(key, default, **kw)
 
     backoff.finish()
+    _wait_settle(wait_fills)
     return executed

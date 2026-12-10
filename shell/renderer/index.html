@@ -39,6 +39,7 @@
 <link rel="stylesheet" href="intro.css">
 <link rel="stylesheet" href="errreport.css">
 <link rel="stylesheet" href="userdata.css">
+<link rel="stylesheet" href="team.css">
 </head><body>
 
 <!-- ============ 連結畫面(獨立畫面,不是 modal) ============ -->
@@ -305,11 +306,7 @@
                 <div class="ct-menu lib-mkt-menu" id="lib-sort-menu" role="menu" data-i18n-aria="lib.sort.aria" hidden>
                   <button type="button" class="ct-mi" role="menuitemradio" aria-checked="true" tabindex="-1" data-sort="reco"><span class="l" data-i18n="lib.sort.reco"></span></button>
                   <button type="button" class="ct-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="installs"><span class="l" data-i18n="lib.sort.installs"></span></button>
-                  <button type="button" class="ct-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="sample"><span class="l" data-i18n="lib.sort.sample"></span></button>
-                  <button type="button" class="ct-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="sharpe"><span class="l" data-i18n="lib.sort.sharpe"></span></button>
-                  <button type="button" class="ct-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="mdd"><span class="l" data-i18n="lib.sort.mdd"></span></button>
                   <button type="button" class="ct-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="annual"><span class="l" data-i18n="lib.sort.annual"></span></button>
-                  <button type="button" class="ct-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="newest"><span class="l" data-i18n="lib.sort.newest"></span></button>
                 </div>
               </div>
             </div>
@@ -571,13 +568,16 @@
         <button type="button" class="set-cat" data-set-cat="model" data-i18n="set.cat.model"></button>
         <!-- Agent:回覆語言 + 常駐規則 + 內建瀏覽器(排在「模型接入」後面)。內容由 rules.js 畫;規則只管這台電腦那一份 -->
         <button type="button" class="set-cat" data-set-cat="rules" data-i18n="set.cat.rules"></button>
-        <!-- 資料來源:自帶資料商的金鑰(排在「AI 接入」後面)。內容由 datasrc.js 的 srcPaint 畫 -->
-        <button type="button" class="set-cat" data-set-cat="src" data-i18n="src.title"></button>
+        <!-- 資料來源:自帶資料商的金鑰。金鑰在資料頁底下一區,這一類只在總開關(USER_DATA_ON)關著、資料頁不存在時出現
+             (userdata.js udWire 照 feature-flags 打開);內容是同一區金鑰,由 datasrc.js 的 srcPaint 畫 -->
+        <button type="button" class="set-cat" data-set-cat="src" data-i18n="src.title" hidden></button>
         <!-- 連結:手機 App 查看。平台還沒開放手機查看(發佈層級的旗標)時整顆不出,由 app.js 的 connectCatSync 決定;內容由 connectPaint 畫 -->
         <button type="button" class="set-cat" data-set-cat="connect" data-i18n="set.cat.connect" hidden></button>
         <!-- 帳號與方案(原本「資料與雲端方案」與「帳號」兩類併成一類;id 留 plan,舊的 acct 由 setCat 轉過來)。
              聊天裡的情境卡、策略庫、分享的「去登入」都直接開到這裡;「公開連結」是這一類裡的一個區段(舊的 shares 由 setCat 轉過來) -->
         <button type="button" class="set-cat" data-set-cat="plan" data-i18n="set.cat.plan"></button>
+        <!-- 團隊(電腦版 0.2.0 團隊主機;排在帳號與方案與隱私之間)。總開關 main.js TEAM_ON 開著、登入了、而且 api 說這個帳號 eligible 才出(team.js teamCatSync);內容由 team.js 的 teamPaint 畫 -->
+        <button type="button" class="set-cat" data-set-cat="team" data-i18n="team.cat" hidden></button>
         <!-- 隱私:使用資料的開關與「會收 / 不收」(排最後;與視角無關)。內容由 app.js 的 privPaint 畫 -->
         <button type="button" class="set-cat" data-set-cat="priv" data-i18n="set.cat.priv"></button>
       </nav>
@@ -639,6 +639,10 @@
             <div class="sw-row"><label class="sw-l" for="set-awake-sw"><span class="set-tipl" id="set-awake-l" data-i18n="set.awake"></span><span class="tip" id="set-awake-tip" role="tooltip"></span></label><button type="button" class="sw" id="set-awake-sw" role="switch" aria-checked="true" aria-labelledby="set-awake-l" aria-describedby="set-awake-tip"></button></div>
             <p class="priv-lead" id="set-awake-lead" hidden></p>
           </div>
+          <!-- 開機自動開啟 Blave(spec desktop-autostart-2026-12-03;主行程 autostart.js,開關畫的是系統實際狀態)。開發版、Mac 不在應用程式資料夾時整行不出(app.js asPaint) -->
+          <div class="set-as" id="set-as" hidden>
+            <div class="sw-row"><label class="sw-l" for="set-as-sw"><span class="set-tipl" id="set-as-l" data-i18n="set.autostart"></span><span class="tip" id="set-as-tip" role="tooltip" data-i18n="set.autostart.tip"></span></label><button type="button" class="sw" id="set-as-sw" role="switch" aria-checked="false" aria-labelledby="set-as-l" aria-describedby="set-as-tip"></button></div>
+          </div>
           <!-- 關於(這一頁最下面;版本唯一出現處):第一行「Blave {app} · 已是最新版」+ 文字連結(檢查更新 / 重新啟動以完成更新),只管電腦版;
                第二行「雲端主機 {ws} · 有新版 {lv}」+「更新雲端主機」,只在主機在跑或停機時出現。字與連結由 app.js 的 upPaint 依 upPlan 畫 -->
           <div class="set-about" id="set-up">
@@ -677,6 +681,7 @@
           <div id="set-plan-main"></div>
           <div id="set-shares"></div>
         </div>
+        <div class="set-pane tm-pane" data-set-cat="team" id="set-team" hidden></div>
         <div class="set-pane" data-set-cat="priv" id="set-priv" hidden></div>
       </div>
     </div>
@@ -982,6 +987,7 @@
 <script src="suggest.js"></script>
 <script src="planv3.js"></script>
 <script src="planbanner.js"></script>
+<script src="team.js"></script>
 <script src="form.js"></script>
 <script src="answers.js"></script>
 <script src="rules.js"></script>
@@ -995,6 +1001,7 @@
 <script src="stratflags.js"></script>
 <script src="stratgroups.js"></script>
 <script src="stratrename.js"></script>
+<script src="touchance.js"></script>
 <script src="errreport.js"></script>
 <script src="userdata.js"></script>
 <script src="welcome.js"></script>

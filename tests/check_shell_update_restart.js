@@ -45,7 +45,7 @@ function rig(o) {
     updater: () => ({ state: () => ({ phase, version: "0.1.36" }), install: () => { const res = o.installRes || (phase !== "ready" && phase !== "blocked" ? { ok: false, error: "NOT_READY" } : child ? { ok: false, error: "TRADING" } : { ok: true }); log.push("install:" + (res.ok ? "ok" : res.error)); if (o.installThrows) throw new Error("boom"); return res; } }),
     app: { quit: () => log.push("app.quit") },
     _tradeHost: { status: () => ({ report: { venues: o.venues || { binance: READY } } }), noteQuit: () => { log.push("noteQuit"); if (o.noteQuitThrows) throw new Error("note"); },
-      stop: () => { log.push("stop:start"); return new Promise((ok) => setTimeout(() => { child = false; log.push("stop:done"); ok(); }, 30)); } },
+      stop: () => { log.push("stop:start"); if (o.stopThrows) return Promise.reject(new Error("stop")); return new Promise((ok) => setTimeout(() => { child = false; log.push("stop:done"); ok(); }, 30)); } },
     console: { error: () => {} },
     // 0.1.12:背景安裝的 pip 在跑時要先收掉(稽核 0.1.12 P1-1);沒在裝時是立刻回來的 no-op,不進 log
     engineAbort: () => (o.installing ? new Promise((ok) => setTimeout(() => { log.push("engineAbort"); ok(true); }, 10)) : Promise.resolve(false)),
@@ -143,6 +143,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     t("收工後 install 不管回什麼錯(TRADING 也一樣):一律 app.quit()", r.log.slice(-2).join() === "install:TRADING,app.quit" && res.quit === true, r.log); }
   { const r = rig({ trading: true, go: true, noteQuitThrows: true }); let threw = false, res = null; try { res = await r.run(); } catch (_) { threw = true; }
     t("確認後整段拋例外(noteQuit 炸了):不往外拋,改走 app.quit()", !threw && res && res.quit === true && r.log.slice(-1)[0] === "app.quit", r.log); }
+  for (const k of ["noteQuitThrows", "stopThrows"]) { const r = rig({ trading: true, go: true, installing: true, [k]: true }); let threw = false; try { await r.run(); } catch (_) { threw = true; }
+    t("…" + k + ":改走 app.quit() 之前照樣收掉背景編譯／預熱(installing 時 before-quit 不看 compiling(),這裡不收會留孤兒;稽核 rel-020 P3-B)",
+      !threw && r.log.slice(-2).join() === "engineAbort,app.quit" && r.ctx.restarting === "installing", r.log); }
   { const r = rig({ trading: true, go: true, installThrows: true }); let threw = false; try { await r.run(); } catch (_) { threw = true; }
     t("install 拋例外:同上,app.quit()", !threw && r.log.slice(-1)[0] === "app.quit", r.log); }
   { const r = rig({ trading: true, asking: true }), res = await r.run();
@@ -592,7 +595,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     t("隱藏啟動:沒裝上(舊版被打開)、標記過期、未來時間、其他平台、壞標記 → 視窗照常", [[{ v: "0.1.45", at: 1e12 }, HB], [{ v: "0.1.46", at: 1e12 - HIDDEN_BOOT_MAX_MS }, HB], [{ v: "0.1.46", at: 1e12 + 1 }, HB], [{ v: "0.1.46", at: 1e12 }, { ...HB, platform: "linux" }], [null, HB], [{ v: "0.1.46" }, HB], ["x", HB]].every(([m, c]) => hiddenBoot(m, c) === false));
     const ok6 = { now: AT(14, 0), on: true, phase: "ready", version: "1", idleSec: 9999, reports: { running: false, next_due_at: null }, dirty: false, uiBusy: false };
     t("schedPlan:background 只免時間窗與鍵鼠閒置,其餘條件一條都不少", schedPlan(ok6).why === "window" && schedPlan({ ...ok6, background: true }).go === true && ["trading", "turn", "twHeld", "asking", "engineBusy", "backtesting", "optimizing", "exectesting", "refreshing", "rerunning", "closing"].every((k) => schedPlan({ ...ok6, background: true, [k]: true }).go === false) && schedPlan({ ...ok6, background: true, on: false }).go === false && schedPlan({ ...ok6, background: true, idleSec: 0 }).go === true);
-    { const BOOT = cut(src, "function bgBootCheck(");
+    { const BOOT = cut(src, "function bgBootCheck(") + "\n" + cut(src, "function enterHiddenBoot(");   // 0.1.70 藏窗那幾行抽成 enterHiddenBoot,開機自動開啟共用
       const go = (prefs, o = {}) => { const log = [], cur = { ...prefs }; const ctx = { app: { hasSingleInstanceLock: () => o.lock !== false, getVersion: () => "0.1.46", hide: () => log.push("hide") }, fs: { readFileSync: () => { if (o.noFile) throw new Error("ENOENT"); return JSON.stringify(cur); } }, uiPrefsPath: () => "x", uiPrefsPatch: (p) => { Object.assign(cur, p); log.push("patch"); }, process: { platform: "darwin" }, require: (m) => require(path.join(SHELL, m)), bgBoot: false, bgHidden: false, moveChecked: false, bgBootQuietUntil: 0, BG_BOOT_QUIET_MS: 5000, Date };
         new Function("ctx", "with (ctx) {" + BOOT + "\nbgBootCheck(); }")(ctx); return { ctx, log, cur }; };
       const fresh = go({ updHiddenBoot: { v: "0.1.46", at: Date.now() } });

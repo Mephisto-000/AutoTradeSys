@@ -63,13 +63,13 @@ msgid "cn.detecting"
 msgstr "偵測中…"
 
 msgid "cn.connect"
-msgstr "連結"
+msgstr "連接"
 
 msgid "cn.use"
 msgstr "使用"
 
 msgid "cn.foot"
-msgstr "連結後可以隨時更換。"
+msgstr "連接後可以隨時更換。"
 
 msgid "cn.mkt.step"
 msgstr "最後一步"
@@ -435,13 +435,13 @@ msgid "turn.engineFailed"
 msgstr "引擎準備失敗：{msg}"
 
 msgid "AGENT_BIN_MISSING"
-msgstr "還沒下載 Codex 引擎，到連結畫面按〔連結〕"
+msgstr "還沒下載 Codex 引擎。到 設定 › 模型接入 的 Codex 那一列按「登入」。"
 
 msgid "AGENT_BIN_DOWNLOADING"
 msgstr "這一輪沒送出：正在下載 Codex 引擎，好了再送一次。"
 
 msgid "AGENT_BIN_BROKEN"
-msgstr "Codex 引擎無法啟動，到連結畫面按〔再試一次〕"
+msgstr "Codex 引擎無法啟動。到 設定 › 模型接入 的 Codex 那一列按「再試一次」。"
 
 msgid "fault.authInvalid"
 msgstr "這台電腦的 Blave 登入已失效，這一輪沒有跑。"
@@ -1615,10 +1615,10 @@ msgid "tr.exec.sino"
 msgstr "永豐金沒有追價用的限價單介面，「限價追價」會改用市價，所以不列出。"
 
 msgid "cx.paper"
-msgstr "模擬交易（免金鑰）"
+msgstr "模擬帳戶（免金鑰）"
 
 msgid "cx.paperShort"
-msgstr "模擬交易"
+msgstr "模擬帳戶"
 
 msgid "cx.connect"
 msgstr "連接帳戶"
@@ -1984,10 +1984,10 @@ msgid "tr.opt.wait"
 msgstr "等新訊號"
 
 msgid "tr.opt.waitDesc"
-msgstr "現在不下單，等下一個訊號才動。"
+msgstr "現在不下單。之後只減不加，訊號換方向才恢復。"
 
 msgid "tr.opt.waitStranded"
-msgstr "有 {n} 筆部位策略已經想平：選「等新訊號」的話，這些部位會一直開著，直到策略的訊號再改變。"
+msgstr "有 {n} 筆部位策略已經想平。選「等新訊號」會留著，直到訊號再改變。"
 
 # 「只調整 Blave 自己那一份」跟著帳本基準分三種說法(只給真錢):讀不到 / 還沒建(第一次對帳會收編同方向的部位)/ 已建。
 # 三句同一個開頭與句號(設計師定稿);意思由後端依對帳邏輯定
@@ -2116,6 +2116,12 @@ msgstr "電腦睡著時，自動下單停止。"
 msgid "set.awake.leadOffWin"
 msgstr "電腦睡著時，自動下單停止。統一、群益有部位時，電腦仍不會自動睡眠。"
 
+msgid "set.autostart"
+msgstr "開機時開啟 Blave"
+
+msgid "set.autostart.tip"
+msgstr "開機後在背景執行。下單不會自動恢復，上次在用真錢下單時會發通知提醒。"
+
 # {broker} = 綁的那家台灣期貨券商全名(cap.venue / pres.venue)
 msgid "tr.quote.live"
 msgstr "實盤行情：{broker}"
@@ -2154,6 +2160,32 @@ msgstr "換月日先不用{b}的行情"
 
 msgid "tr.quote.why.connLimit"
 msgstr "{b}的行情連線數已滿"
+
+# 達錢 TOUCHANCE(Windows 電腦版本機的實盤行情,排在券商前面;spec touchance-live-tail §6.2、§7.5)。{b} 用 short,{broker} 用 venue
+msgid "tr.quote.short.touchance"
+msgstr "達錢"
+
+msgid "tr.quote.venue.touchance"
+msgstr "達錢"
+
+# 達錢沒用上、改用券商行情時:{broker} = 券商全名、{why} = 達錢沒用上的原因
+msgid "tr.quote.liveWhy"
+msgstr "實盤行情：{broker}（{why}）"
+
+# TC_NOT_RUNNING:達錢沒開,或開著沒登入(M6 量完可能拆開)
+msgid "tr.quote.why.tcClosed"
+msgstr "達錢沒開或還沒登入"
+
+msgid "tr.quote.why.tcRefused"
+msgstr "達錢沒有接受 Blave 的連線"
+
+# TC_NO_QUOTE:達錢沒有營業員,不能沿用 notEnabled 的「找營業員開通」
+msgid "tr.quote.why.tcNoPlan"
+msgstr "達錢帳號沒有 Python API 方案或已到期"
+
+# label_mismatch:任何一家(達錢、統一、群益)跟 Blave 重疊那段的收盤價對不上(lib/data._label_match)
+msgid "tr.quote.why.labelMismatch"
+msgstr "{b}的 K 線跟 Blave 對不上"
 
 msgid "tr.tab.over"
 msgstr "總覽"
@@ -2318,10 +2350,10 @@ msgid "tr.typeCNextHost"
 msgstr "多標的策略要等主機的程式更新後，才能自動下單。"
 
 msgid "tr.pick.twd"
-msgstr "模擬交易要等主機的程式更新後，才能下台股"
+msgstr "模擬帳戶要等主機的程式更新後，才能下台股"
 
 msgid "tr.pick.twdKeep"
-msgstr "模擬交易要等主機的程式更新後才能下台股，取消勾選後不能再加回來"
+msgstr "模擬帳戶要等主機的程式更新後才能下台股，取消勾選後不能再加回來"
 
 msgid "tr.pick.txf"
 msgstr "{venue}只能下台指期（TXF／MXF／TMF）"
@@ -2558,7 +2590,7 @@ msgid "tr.unbindWarn"
 msgstr "登入資料會從這台電腦移除，下單停止。策略組合和金額保留，重新連接後存一次即可。"
 
 msgid "tr.unbindWarnPaper"
-msgstr "重新連接模擬交易後，權益與部位從頭算，成交紀錄保留。策略組合和金額保留，存一次即可。"
+msgstr "重新連接模擬帳戶後，權益與部位從頭算，成交紀錄保留。策略組合和金額保留，存一次即可。"
 
 # 解除綁定確認框(spec unbind-positions-2026-11-05 A 版 §4;混合機器 unbind-consistency §5)。zh 為準,web workspace_pf_ub_* 同字
 msgid "tr.ub.x0"
@@ -2878,7 +2910,7 @@ msgid "tr.spotNoShort"
 msgstr "現貨不放空"
 
 msgid "tr.paperTwNoShort"
-msgstr "模擬盤不放空台股"
+msgstr "模擬帳戶不放空台股"
 
 msgid "tr.ov.evHaltClose"
 msgstr "已暫停下單，並開始關閉部位"
@@ -3063,12 +3095,49 @@ msgstr "修好之前這支策略可能完全不會跑"
 msgid "tr.ov.evStrategyFailed"
 msgstr "策略執行失敗"
 
+# 0.1.70 起畫面不再用這句(SPEC-0170-event-merge §2);留著只為 check_web_desktop_parity 跟網頁逐字比,網頁同一輪換字時兩邊一起刪
 msgid "tr.ov.evStrategyFailedNote"
 msgstr "排程還是照跑，但這一輪沒有產生訊號"
 
-# strategy_failed 的錯誤是 DataAccessError(外殼沒給 Blave 資料 key)時的說明,取代上一句(trade.js trStrategyFailedNoteKey)
+# strategy_failed 只發生一次、錯誤是 DataAccessError(外殼沒給 Blave 資料 key)時的說明(trade.js trStrategyFailedNoteKey;併過的列用 ReasonNoData)
 msgid "tr.ov.evStrategyFailedNoData"
-msgstr "沒有 Blave 資料權限，這一輪沒跑"
+msgstr "沒有 Blave 資料權限"
+
+# 策略執行失敗那列的說明(trade.js trEvFailReason / trEvFailRow;SPEC-0170-event-merge §2):只發生一次只寫原因,併過的寫「{first} 起，{reason}」;{first} 是 HH:MM,{reason} 是下面四句之一(例外原文不上列)
+msgid "tr.ov.evStrategyFailedSpan"
+msgstr "{first} 起，{reason}"
+
+msgid "tr.ov.evStrategyFailedReasonNoData"
+msgstr "沒有 Blave 資料權限"
+
+msgid "tr.ov.evStrategyFailedReasonTransient"
+msgstr "資料源沒回應，會自動再試"
+
+msgid "tr.ov.evStrategyFailedReasonNone"
+msgstr "沒有留下錯誤訊息"
+
+msgid "tr.ov.evStrategyFailedReasonCode"
+msgstr "程式出錯"
+
+# 〔請 agent 查原因〕提示詞裡的 {err}:錯誤輸出遮完還帶遮罩記號時(含金鑰之類的敏感字串),原文不放、叫 agent 自己看 log(稽核 P3-e)
+msgid "tr.ov.evFailAskSensitive"
+msgstr "錯誤訊息含敏感字串，請看 strategy.log"
+
+# 〔請 agent 查原因〕填進輸入框的那句(trade.js trEvFailAsk;不送出):{err} 是遮過的錯誤輸出最後 200 字,遮不到寫「沒有留下錯誤訊息」;只失敗一次用 Once
+msgid "tr.ov.evFailAskPrompt"
+msgstr "策略「{name}」{n} 次執行失敗，最近一次的錯誤：{err}。請查原因並修好，修完重跑回測；先不要自行下單。"
+
+msgid "tr.ov.evFailAskPromptOnce"
+msgstr "策略「{name}」執行失敗，錯誤：{err}。請查原因並修好，修完重跑回測；先不要自行下單。"
+
+msgid "tr.ov.evFailAskPromptCloud"
+msgstr "雲端主機上的策略「{name}」{n} 次執行失敗，最近一次的錯誤：{err}。請用 blave 工具查原因並修好，修完重跑回測；先不要自行下單。"
+
+msgid "tr.ov.evFailAskPromptCloudOnce"
+msgstr "雲端主機上的策略「{name}」執行失敗，錯誤：{err}。請用 blave 工具查原因並修好，修完重跑回測；先不要自行下單。"
+
+msgid "tr.ov.evRecovered"
+msgstr "已恢復"
 
 msgid "tr.ov.evUnreach"
 msgstr "現在讀不到雲端的事件紀錄，稍後會再試。這不代表這段期間沒有發生事情。"
@@ -3104,6 +3173,12 @@ msgstr "手機送來的暫停，結果不明"
 
 msgid "tm.phoneHaltUnsureBody"
 msgstr "多半已經生效。打開 Blave 看一下狀態。"
+
+msgid "tm.loginBoot.title"
+msgstr "自動下單還沒恢復"
+
+msgid "tm.loginBoot.body"
+msgstr "平倉與停損單都不會送出，要到「自動下單」按「啟動下單」。"
 
 msgid "tm.pauseFail"
 msgstr "暫停的指令沒有送到，它可能還在交易。打開 Blave 再按一次「暫停下單」。"
@@ -3397,6 +3472,10 @@ msgstr "雲端主機還在啟動，指令沒有送出。開好後再按一次。
 msgid "tr.cloud.tooSoon"
 msgstr "指令送得太密，這一個沒有送出。等一下再按一次。"
 
+# api 409 TOKEN_ROTATING(feat/team-tok 88ecb1a3):主機連線憑證換新中,綁金鑰(credentials、sinopac_pfx)先擋。字照 api 的 message／message_en,不改寫
+msgid "tr.cloud.tokenRotating"
+msgstr "連線憑證換新中，換完再連接。"
+
 msgid "tr.cloud.tooSoonStop"
 msgstr "剛才已經送過暫停了，這一次沒有送出。等一下再按一次。雲端上的狀態以這一頁為準。"
 
@@ -3603,7 +3682,7 @@ msgid "priv.c.step.2"
 msgstr "app 開著的每一天，含本機自動下單有沒有在跑"
 
 msgid "priv.c.step.3"
-msgstr "完成連結，記哪一種 AI"
+msgstr "完成連接，記哪一種 AI"
 
 msgid "priv.c.step.4"
 msgstr "第一次回測、啟動下單（模擬或真錢）、上雲端運行"
@@ -3926,34 +4005,25 @@ msgstr "這把金鑰沒開現貨權限，現貨策略的單會被 Binance 拒絕
 msgid "cx.ip.copyThis"
 msgstr "複製這個 IP"
 
-# ---- 設定 › 資料來源(自帶資料來源;renderer/datasrc.js) ----
+# ---- 金鑰(自帶資料來源;在資料頁,總開關關著時退回 設定 › 資料來源;renderer/datasrc.js) ----
 
 msgid "src.title"
 msgstr "資料來源"
 
 msgid "src.add"
-msgstr "新增資料來源"
+msgstr "新增金鑰"
 
 msgid "src.name"
-msgstr "名稱（英文字母與數字，之後不能改）"
-
-msgid "src.nameLocked"
 msgstr "名稱"
 
 msgid "src.rowMissing"
-msgstr "還沒有金鑰 · 用到它的策略：{names}"
+msgstr "還沒有金鑰 · 用到它的：{names}"
 
 msgid "src.addMissing"
-msgstr "新增"
-
-msgid "src.fields"
-msgstr "欄位"
+msgstr "加金鑰"
 
 msgid "src.addField"
-msgstr "加一個欄位"
-
-msgid "src.howto"
-msgstr "存在這台電腦，agent 與策略程式讀得到。策略裡用 {vars} 讀它，儲存後不再顯示內容。"
+msgstr "加一欄"
 
 msgid "src.edit"
 msgstr "修改"
@@ -3961,17 +4031,11 @@ msgstr "修改"
 msgid "src.del"
 msgstr "刪除"
 
-msgid "src.back"
-msgstr "資料來源"
-
 msgid "src.fieldName"
-msgstr "欄位名稱"
+msgstr "欄名"
 
 msgid "src.value"
 msgstr "貼上金鑰"
-
-msgid "src.common"
-msgstr "常用欄名"
 
 msgid "src.show"
 msgstr "顯示"
@@ -3995,16 +4059,16 @@ msgid "src.errName"
 msgstr "名稱不能是空的。"
 
 msgid "src.errReserved"
-msgstr "名稱不能用 DATA 開頭（環境變數的前綴已經是 DATA_）。換一個。"
+msgstr "名稱不能用 DATA 開頭，換一個。"
 
 msgid "src.errDup"
-msgstr "已經有一個叫「{name}」的資料來源。要換金鑰，回清單按它的「修改」。"
+msgstr "已經有 {name}。要換金鑰，按它的「修改」。"
 
 msgid "src.errField"
-msgstr "欄位名稱只能用大寫英文字母、數字與底線，以字母開頭。"
+msgstr "欄名只能用英文字母、數字與底線，以字母開頭。"
 
 msgid "src.errFieldDup"
-msgstr "這個來源已經有一個叫 {field} 的欄位。"
+msgstr "已經有一欄叫 {field}。"
 
 msgid "src.errSave"
 msgstr "沒有存成功，什麼都沒有改變。再按一次試試。"
@@ -4016,7 +4080,7 @@ msgid "src.delBody1"
 msgstr "會從這台電腦刪掉 {source} 的金鑰，刪了不能復原，要再用就得重新貼一次。"
 
 msgid "src.delBody2"
-msgstr "用到它的策略：{names}。刪除後它們回測與執行時會抓不到這份資料。"
+msgstr "用到它的：{names}。刪了它們會抓不到資料。"
 
 msgid "src.delBlocked"
 msgstr "{name} 正在下單且用到 {source}，現在不能刪。先到「策略組合」把它的金額設為 0，再回來刪。"
@@ -4024,38 +4088,21 @@ msgstr "{name} 正在下單且用到 {source}，現在不能刪。先到「策�
 msgid "src.gotIt"
 msgstr "知道了"
 
-msgid "src.empty1"
-msgstr "還沒有自帶金鑰的資料來源。"
-
-msgid "src.rowLocal.one"
-msgstr "{n} 個欄位 · 用到它的策略：{names}"
-
-msgid "src.rowLocal.other"
-msgstr "{n} 個欄位 · 用到它的策略：{names}"
-
-msgid "src.rowLocalNone.one"
-msgstr "{n} 個欄位 · 還沒有策略用到"
-
-msgid "src.rowLocalNone.other"
-msgstr "{n} 個欄位 · 還沒有策略用到"
-
 msgid "src.rmField"
 msgstr "拿掉這個欄位"
 
 msgid "src.errValue"
-msgstr "{field} 有不能用的字元（空白、中文、單引號、反斜線或 ${）。確認貼上的是金鑰本身。"
+msgstr "{field} 有不能用的字元。確認貼上的是金鑰本身。"
 
 msgid "src.errFieldReserved"
-msgstr "{field} 這個欄位名稱不能用在這個來源上。換一個，例如 TOKEN。"
+msgstr "{field} 不能用在這個名稱上，換一個，例如 TOKEN。"
 
 msgid "src.errBusy"
-msgstr "工作區的設定檔正在被使用，沒有儲存。等幾秒再試一次。"
+msgstr "金鑰檔正在被寫入，沒有儲存。等幾秒再試。"
 
-msgid "src.cloudLead"
-msgstr "雲端主機上的資料來源，唯讀。"
-
-msgid "src.cloudEmpty"
-msgstr "雲端主機上沒有資料來源。"
+# 金鑰區讀不到清單(.env 讀檔失敗、IPC 丟例外;稽核 key-in-add-data P3-2):區照出,帶這一行
+msgid "src.errLoad"
+msgstr "讀不到金鑰檔，清單可能不完整。"
 
 msgid "ho.up.btn"
 msgstr "送上雲端…"
@@ -4595,7 +4642,7 @@ msgid "rp.btnUpdate"
 msgstr "立即更新"
 
 msgid "rp.missKey.go"
-msgstr "去資料來源"
+msgstr "加金鑰"
 
 msgid "cx.ip.cloudNone"
 msgstr "讀不到雲端主機的 IP"
@@ -4676,6 +4723,10 @@ msgstr "統一"
 
 msgid "tr.ov.brokerSinopac"
 msgstr "永豐"
+
+# tw_feed_fallback 的 venue=touchance(達錢,用戶自己的行情軟體;spec touchance-live-tail §7.6)
+msgid "tr.ov.brokerTouchance"
+msgstr "達錢"
 
 msgid "tr.ov.brokerOther"
 msgstr "這家券商"
@@ -7958,7 +8009,7 @@ msgid "set.cat.rules"
 msgstr "Agent"
 
 msgid "set.cat.connect"
-msgstr "連結"
+msgstr "連接"
 
 msgid "rules.aria"
 msgstr "Agent 常駐規則"
@@ -8058,7 +8109,7 @@ msgid "ak.edit"
 msgstr "修改"
 
 msgid "ak.titleCn"
-msgstr "用 API 金鑰連結"
+msgstr "用 API 金鑰連接"
 
 msgid "ak.titleSet"
 msgstr "API 金鑰"
@@ -8085,7 +8136,7 @@ msgid "ak.ruleWin"
 msgstr "費用由 {p} 直接向你收。金鑰加密存在這台電腦。"
 
 msgid "ak.testConnect"
-msgstr "連結"
+msgstr "連接"
 
 msgid "ak.testSave"
 msgstr "儲存"
@@ -8460,7 +8511,7 @@ msgid "pres.noMove"
 msgstr "這台電腦一直沒有回報進度。再按一次，正在跑的話不會跑兩次。"
 
 msgid "pres.mac.lead"
-msgstr "統一期貨要用 Windows 電腦。Mac 上可以先用模擬交易，或改用 Windows 雲端主機。"
+msgstr "統一期貨要用 Windows 電腦。Mac 上可以先用模擬帳戶，或改用 Windows 雲端主機。"
 
 
 
@@ -9254,10 +9305,10 @@ msgid "po.twShare"
 msgstr "{n} 股"
 
 msgid "po.twSharesTip"
-msgstr "以 {d} 收盤價 {px} 換算，照模擬盤整股成交（不足 1 股捨去）"
+msgstr "以 {d} 收盤價 {px} 換算，照模擬帳戶整股成交（不足 1 股捨去）"
 
 msgid "po.twSharesTipEst"
-msgstr "以 {d} 收盤價 {px} 估算：目標變動那天的價格沒記到。照模擬盤整股成交（不足 1 股捨去）"
+msgstr "以 {d} 收盤價 {px} 估算：目標變動那天的價格沒記到。照模擬帳戶整股成交（不足 1 股捨去）"
 
 msgid "po.twSharesZero"
 msgstr "收盤 {px}，不足 1 股"
@@ -9916,7 +9967,7 @@ msgstr "「{name}」{more}的下單標的在這家交易所沒有對應的股票
 
 # runtime _stale_backtest_refusal(STALE_BACKTEST):策略檔對不上最後一次成功回測出的版本(一次只點名一支,不帶 {more});同網頁 workspace_pf_rej_stale_backtest
 msgid "tr.staleBacktest.rejected"
-msgstr "「{name}」回測後改過程式碼，要回測成功才能自動下單。請 agent 重跑回測，或到「選擇策略」取消勾選後再儲存。"
+msgstr "「{name}」回測後改過程式碼，重跑回測或取消勾選才能儲存。"
 
 # runtime _venue_symbol_refusal(VENUE_SYMBOL):綁的加密交易所沒有這支的下單標的,合約／現貨照原句分兩句。{venue} 是交易所品牌名(runtime 原句的那個),{symbol} 用 wf.listSep 接好(同網頁 workspace_pf_rej_venue_symbol／_spot)
 msgid "tr.venueSymbol.rejected"
@@ -9949,6 +10000,10 @@ msgstr "0 口（不足一口）"
 
 msgid "mg.lotsUnderFoot"
 msgstr "台指期不足一口的部分沒算進去：少投 ≈ {amt}"
+
+# 手動〔重算權重〕／「改跑 N 天」先等更新績效時,工具列下那一行的開頭(後接 mg.waitOne／mg.waitMany)
+msgid "mg.waitPrefixOpt"
+msgstr "重算權重："
 
 # 優化表下:台指期 half-up 進位讓整份組合比計畫總部位多超過 5%(portfolio.js MG_LOTS_OVER_WARN)。pct = 那一支自己比配置多幾 %;只有一支進位用這句
 # 同上,兩支以上台指期成員進位:一支一行、帶策略名
@@ -10177,7 +10232,7 @@ msgstr "金鑰只存在你的雲端主機。"
 
 # 連接框(0.1.52 案一,spec connect-account-plan1):框腳左邊的文字鈕,按了直接綁模擬交易並關框
 msgid "cx.paperFoot"
-msgstr "先用模擬交易"
+msgstr "先用模擬帳戶"
 
 # 選了一家之後頭列名稱旁的文字鈕:回交易所磚
 msgid "cx.change"
@@ -10211,11 +10266,11 @@ msgstr "設了 IP 白名單的話，加進這台電腦的 IP："
 
 # 已綁模擬再打開:交易所磚上方一句
 msgid "cx.replacePaper"
-msgstr "連上真實帳戶會取代模擬交易。"
+msgstr "連上真實帳戶會取代模擬帳戶。"
 
 # 已綁模擬、自動下單正在跑、選了一家:主鈕正上方一句(沒在跑不出)
 msgid "cx.replacePaperRun"
-msgstr "連上後模擬交易停止，自動下單先暫停。"
+msgstr "連上後模擬帳戶停止，自動下單先暫停。"
 
 # Mac 不出期貨磚,「台灣期貨」標籤下這一句,後面接文字鈕 cx.macTwGo(spec p3-0160 §11)
 msgid "cx.macTw"
@@ -10344,7 +10399,7 @@ msgid "capl.found"
 msgstr "這台電腦找到群益憑證，到期 {date}。接著填身分證字號和交易密碼。"
 
 msgid "capl.mac"
-msgstr "群益需要 Windows。可以先用模擬交易，或改用 Windows 雲端主機。"
+msgstr "群益需要 Windows。可以先用模擬帳戶，或改用 Windows 雲端主機。"
 
 # 群益本機帳密表單之後(0.1.28;renderer/capital_local.js)。帳密存在哪(主行程 safeStorage)
 msgid "capl.store"
@@ -11191,7 +11246,7 @@ msgid "ph.err"
 msgstr "沒有開成，請檢查網路後再試。"
 
 msgid "ph.offRelogin"
-msgstr "重新登入後手機對話已關閉，要用請到 設定 › 連結 重新打開。"
+msgstr "重新登入後手機對話已關閉，要用請到 設定 › 連接 重新打開。"
 
 # 0.1.43 設定 › 連結 手機那一組的標籤(取代 ph.group):帳號下配對過的手機,唯讀(mockup-web-only-pairing-2026-11-02 §8)
 msgid "ph.list"
@@ -11582,7 +11637,7 @@ msgid "ho.keys.failedB"
 msgstr "已存成雲端的 {dest}，但資料來源金鑰沒寫進去，所以還沒確認它跑得起來。"
 
 msgid "ho.keys.go"
-msgstr "去資料來源"
+msgstr "加金鑰"
 
 msgid "ho.notrun.order"
 msgstr "已存成{at} {dest}。它會下單，所以沒有試跑，只檢查了程式碼。"
@@ -12038,7 +12093,7 @@ msgid "p3.err.walletShort"
 msgstr "錢包不夠付這一筆。"
 
 msgid "p3.c.paperH"
-msgstr "策略接模擬交易，不用 AI"
+msgstr "策略接模擬帳戶，不用 AI"
 
 msgid "p3.c.recent"
 msgstr "最近一支：{name}"
@@ -12436,7 +12491,7 @@ msgid "tr.acct.twDownCloud"
 msgstr "主機上的{name}下單程式沒有回應。一直這樣就在聊天請 agent 查。"
 
 msgid "sp.acct.readFail"
-msgstr "讀不到永豐帳戶，稍後會自動再讀。"
+msgstr "讀不到永豐期貨帳戶，稍後會自動再讀。"
 
 # 自動下單 › 部位表底:永豐剛送單、部位還在等券商回報(SnapshotLag,ORDER_SETTLE_S 內),帳上與差額寫「—」;不是串接失敗
 msgid "sp.posPending"
@@ -12497,7 +12552,7 @@ msgid "sp.relogin"
 msgstr "重新登入"
 
 msgid "sp.head.stopped"
-msgstr "永豐登入已停止，新單與平倉都送不出去。"
+msgstr "永豐期貨登入已停止，新單與平倉都送不出去。"
 
 msgid "sp.head.retry"
 msgstr "連不到永豐，{time} 自動再試。新單與平倉先停。"
@@ -12536,7 +12591,7 @@ msgid "sp.sim.closedCloud"
 msgstr "雲端主機只能在週一到五 08:00–18:00 送模擬單，下一次是 {when}。"
 
 msgid "sp.head.stoppedHalted"
-msgstr "永豐登入已停止，新單與平倉都送不出去，要重新登入。"
+msgstr "永豐期貨登入已停止，新單與平倉都送不出去，要重新登入。"
 
 msgid "sp.ev.unreachNoteLong"
 msgstr "這段時間永豐策略不下單，也不平倉。要處理部位就直接到永豐下單。"
@@ -12902,9 +12957,9 @@ msgstr "方案提示：有沒有出現、按下或關閉，只記狀態類別，
 msgid "ud.nav"
 msgstr "資料"
 
-# 選單「資料」列尾的灰字(有過期的資料時;做法同「帳號與方案」列尾)
+# 選單「資料」列尾的灰字(資料頁清單上過期或失敗的筆數,兩種都中算一筆;暫停不算;做法同「帳號與方案」列尾;設計 avatar-menu-count-0171)
 msgid "ud.staleTail"
-msgstr "{n} 筆過期"
+msgstr "{n} 筆要處理"
 
 # 資料頁右上描邊鈕,也是新增框的標題(文案密度 #1:框標題同按下去的鈕)
 msgid "ud.add"
@@ -12942,6 +12997,9 @@ msgstr "補歷史"
 # 詳情頁副標:類別＋頻率
 msgid "ud.sub.daily"
 msgstr "手動更新，每天一筆"
+
+msgid "ud.sub.tdays"
+msgstr "手動更新，每個交易日一筆"
 
 msgid "ud.sub.weekly"
 msgstr "手動更新，每週一筆"
@@ -13013,17 +13071,15 @@ msgstr "歷史"
 msgid "ud.sec.users"
 msgstr "用它的策略"
 
-msgid "ud.histSince"
-msgstr "{date} 起。"
+# 詳情頁 kv「歷史」的值(不帶句號)
+msgid "ud.kv.histFrom"
+msgstr "{date} 起"
 
-msgid "ud.histForced"
-msgstr "{start}–{end} 沒對上，你選擇照補。"
+# 詳情頁 kv「歷史」的第二段(--ink-2,不帶句號)
+msgid "ud.kv.histForced"
+msgstr "{start}–{end} 沒對上，你選擇照補"
 
-# 「用它的策略」沒有時寫的值(不是空狀態)
-msgid "ud.none"
-msgstr "沒有"
-
-# 詳情頁最下面的描邊鈕、刪除框的主鈕
+# 詳情頁動作列最右的文字鈕、刪除框與設定卡小確認框的主鈕
 msgid "ud.del"
 msgstr "刪除"
 
@@ -13258,6 +13314,10 @@ msgstr "{name} · 補歷史"
 msgid "ud.del.q"
 msgstr "刪除「{name}」？"
 
+# 讀屏:設定卡〔刪除〕刪掉草稿之後念的(srSay)
+msgid "ud.deleted"
+msgstr "已刪除"
+
 msgid "ud.del.body"
 msgstr "這筆資料的 {n} 筆紀錄會一起刪掉，不能復原。"
 
@@ -13292,7 +13352,7 @@ msgstr "{name} {n} 天沒填，策略照用 {date} 的值。"
 
 # 自動下單頁兩筆以上過期時合成一句
 msgid "ud.staleMany"
-msgstr "{name}等 {n} 筆資料沒填，策略照用舊的值。"
+msgstr "{name}等 {n} 筆資料沒更新，策略照用舊的值。"
 
 # 警示句後面、結果卡上的鈕
 msgid "ud.go"
@@ -13315,7 +13375,7 @@ msgstr "照樣補了 {start}–{end}，共 {n} 筆，不同的日期留原本的
 
 # 設定 › 隱私「用了哪些功能」第 16 行(接資料批 1 的 ud_* 與 ud_stale_shown;canon 登記表語意欄寫這個行號)
 msgid "priv.c.feat.16"
-msgstr "資料頁：新增、補歷史的結果與舊資料提示，不含名稱與數值"
+msgstr "資料頁：新增、補歷史、加金鑰與提示，不含名稱、數值與金鑰"
 
 # 設定 › 隱私「用了哪些功能」第 17 行(agent 改這台電腦側欄資料夾的 sfolder_agent;canon 登記表語意欄寫這個行號)
 msgid "priv.c.feat.17"
@@ -13344,3 +13404,1020 @@ msgstr "{rule}，{date} 之後的 {n} 筆算存的那一刻"
 # 同上,拿不到建立日時的退路
 msgid "ud.h.knownNowAny"
 msgstr "{rule}，其中 {n} 筆算存的那一刻"
+
+# 按〔補歷史〕時沒登入、引擎是 Blave AI:確認框內文(設計 data-sources-batch1 gates.md §3、§5;主鈕〔登入 Blave〕)
+msgid "ud.fillGate.out"
+msgstr "檢查檔案要用 Blave AI。"
+
+# 送上雲端:這支策略用到資料頁的手動資料(雲端主機讀不到),不開確認框、留在這台電腦(同 references/cloud-handoff.md 那一句)
+msgid "ho.err.userdata"
+msgstr "這支策略用到你在這台電腦的資料，雲端主機這版還不能用，先留在這台電腦。"
+
+
+# 收集腳本的清單狀態(spec data-sources-scripts §10.2):失敗、暫停;實心空心同過期,不紅
+msgid "ud.st.fail"
+msgstr "失敗"
+
+msgid "ud.st.paused"
+msgstr "暫停"
+
+# 資料頁清單:agent 試跑過、還沒按啟用的收集腳本那一列的狀態(--ink-3 空心圈;設計 data-page-pending-draft §2.2)
+msgid "ud.st.pending"
+msgstr "待啟用"
+
+# 資料頁清單:收集腳本剛啟用、第一次正在跑(圓環＋字,不帶「…」;設計 collect-detail-redesign §3)
+msgid "ud.st.running"
+msgstr "正在跑"
+
+# 新增資料第一步(資料從哪來?):手動更新／收集腳本兩格;即時行情是批 3 那一格
+msgid "ud.src.q"
+msgstr "資料從哪來？"
+
+msgid "ud.src.manual"
+msgstr "手動更新"
+
+msgid "ud.src.manualD"
+msgstr "自己填，或貼上試算表。"
+
+msgid "ud.src.script"
+msgstr "收集腳本"
+
+msgid "ud.src.scriptD"
+msgstr "agent 寫腳本，定時到網站抓。"
+
+# 新增資料第一步的「即時行情」那一格(達錢定稿 touchance-copy-2026-12-03 M2:三格依序即時行情、收集腳本、手動更新)
+msgid "ud.src.rt"
+msgstr "即時行情"
+
+msgid "ud.src.rtD"
+msgstr "接你電腦上的行情軟體，給實盤用。"
+
+# 新增資料第四格「金鑰」(設計 key-in-add-data-2026-12-05 §1:不是資料、是給腳本和策略用的憑證,放最後;按下去在同一個框裡開新增金鑰)
+msgid "ud.src.key"
+msgstr "金鑰"
+
+msgid "ud.src.keyD"
+msgstr "存資料商的金鑰，給腳本和策略用。"
+
+# 描述框的提示字(mockup sc)
+msgid "sc.desc.ph"
+msgstr "例：每天收盤後抓期交所的外資未平倉。也可以貼程式碼。"
+
+msgid "sc.give"
+msgstr "交給 agent"
+
+# 送給 agent 的開頭(後面接用戶的原話;references/collect-scripts.md)
+msgid "sc.msgWrite"
+msgstr "幫我寫一支收集腳本："
+
+# 請 agent 修的固定句(spec §7.7):只帶名稱與 id
+msgid "sc.msgFix.fail"
+msgstr "資料「{name}」（{id}）的收集腳本沒跑成功，請用 lib.collect log {id} 看錯誤、修好、試跑。"
+
+msgid "sc.msgFix.empty"
+msgstr "資料「{name}」（{id}）的收集腳本跑完沒抓到資料，請用 lib.collect log {id} 看錯誤、修好、試跑。"
+
+msgid "sc.msgFix.changed"
+msgstr "資料「{name}」（{id}）的收集腳本跟確認過的不一樣，請用 lib.collect log {id} 看錯誤、修好、試跑。"
+
+msgid "sc.msgFix.blocked"
+msgstr "資料「{name}」（{id}）的收集腳本要連到沒確認過的網站，請用 lib.collect log {id} 看錯誤、修好、試跑。"
+
+# 對話裡的啟用卡事實列(mockup 對話區第三張)
+msgid "sc.card.facts"
+msgstr "抓{fields}，{human}跑一次。"
+
+msgid "sc.enable"
+msgstr "啟用"
+
+msgid "sc.reconfirm"
+msgstr "重新確認"
+
+# 收集腳本詳情的訊息槽:agent 改好的新版本還沒按重新確認(後面接〔重新確認〕)
+msgid "sc.re.pending"
+msgstr "新版本還沒確認。"
+
+# 設定卡〔刪除〕小確認框的問句(重新確認時):丟掉的是新版本,舊的照跑
+msgid "sc.discard.re"
+msgstr "刪除這個新版本？"
+
+# 設定卡〔刪除〕失敗(不是已經不在):框留著,這句寫在框裡
+msgid "sc.err.discard"
+msgstr "沒有刪除成功，再試一次。"
+
+# 設定卡標題(mockup sc2)
+msgid "sc.setup"
+msgstr "啟用收集腳本"
+
+msgid "sc.trying"
+msgstr "試跑中…"
+
+msgid "sc.f.sched"
+msgstr "多久跑一次"
+
+msgid "sc.f.time"
+msgstr "時間"
+
+# 設定卡排程:時、分兩個下拉的 aria-label(24 小時制;設計 data-page-pending-draft §7.2)
+msgid "sc.f.hour"
+msgstr "時"
+
+msgid "sc.f.min"
+msgstr "分"
+
+msgid "sc.f.dow"
+msgstr "星期"
+
+msgid "sc.f.result"
+msgstr "{fields}"
+
+msgid "sc.f.latest"
+msgstr "{date} {value}"
+
+msgid "sc.f.old"
+msgstr "{n} 筆，當成隔天才知道"
+
+msgid "sc.f.needKey"
+msgstr "缺 {src} 金鑰"
+
+msgid "sc.f.addKey"
+msgstr "加金鑰"
+
+# 排程下拉的選項;時間另一格
+msgid "sc.k.daily"
+msgstr "每天"
+
+msgid "sc.k.tdays"
+msgstr "每個交易日"
+
+msgid "sc.k.weekly"
+msgstr "每週"
+
+# 確認框與詳情「多久一次」的那一句
+msgid "sc.s.daily"
+msgstr "每天 {hm}"
+
+msgid "sc.s.tdays"
+msgstr "每個交易日 {hm}"
+
+msgid "sc.s.hourly"
+msgstr "每小時"
+
+msgid "sc.s.weekly"
+msgstr "每週{d} {hm}"
+
+msgid "sc.dow.0"
+msgstr "日"
+
+msgid "sc.dow.1"
+msgstr "一"
+
+msgid "sc.dow.2"
+msgstr "二"
+
+msgid "sc.dow.3"
+msgstr "三"
+
+msgid "sc.dow.4"
+msgstr "四"
+
+msgid "sc.dow.5"
+msgstr "五"
+
+msgid "sc.dow.6"
+msgstr "六"
+
+# 排程句裡的星期(scHuman):zh 跟下拉同一組字
+msgid "sc.dowL.0"
+msgstr "日"
+
+msgid "sc.dowL.1"
+msgstr "一"
+
+msgid "sc.dowL.2"
+msgstr "二"
+
+msgid "sc.dowL.3"
+msgstr "三"
+
+msgid "sc.dowL.4"
+msgstr "四"
+
+msgid "sc.dowL.5"
+msgstr "五"
+
+msgid "sc.dowL.6"
+msgstr "六"
+
+# 確認框(mockup sc3)
+msgid "sc.cf.title"
+msgstr "啟用「{name}」？"
+
+msgid "sc.cf.when"
+msgstr "Blave 開著時，{sched}抓一次。"
+
+msgid "sc.cf.closed"
+msgstr "關著不抓，下次打開先補抓一次。"
+
+msgid "sc.cf.sites"
+msgstr "只連這些網站：{list}"
+
+msgid "sc.err.changed"
+msgstr "腳本在試跑後被改過，沒有啟用。再按一次「啟用」重新試跑。"
+
+msgid "sc.err.expired"
+msgstr "這支腳本已經清掉了，請 agent 重寫一次。"
+
+msgid "sc.err.try"
+msgstr "試跑沒成功，請 agent 修好再啟用。"
+
+msgid "sc.err.many"
+msgstr "收集腳本最多 20 支，暫停的也算。先刪掉一支。"
+
+msgid "sc.err.keys"
+msgstr "先加金鑰"
+
+msgid "sc.err.generic"
+msgstr "沒有啟用，再試一次。"
+
+# 詳情頁副標(mockup d-sc)
+msgid "sc.sub"
+msgstr "收集腳本"
+
+msgid "sc.kv.what"
+msgstr "抓什麼"
+
+msgid "sc.kv.freq"
+msgstr "多久跑一次"
+
+# 收集腳本詳情副標:剛啟用、第一次正在跑(圓環＋字)
+msgid "sc.st.first"
+msgstr "正在跑第一次"
+
+# 詳情 kv「多久跑一次」的第二段(暫停時不出)
+msgid "sc.kv.nextIn"
+msgstr "下次 {t}"
+
+# 詳情 kv「最近 7 次」的第二段(從沒成功過不出)
+msgid "sc.kv.lastOkIn"
+msgstr "上次成功 {t}"
+
+msgid "sc.kv.recent"
+msgstr "最近 7 次"
+
+msgid "sc.kv.hist"
+msgstr "歷史"
+
+msgid "sc.recentSr"
+msgstr "最近 {n} 次有 {ok} 次成功"
+
+# 詳情頁出事那一句(mockup 腳本的三種出事;spec §10.2)
+msgid "sc.bad.changed"
+msgstr "腳本跟確認過的不一樣，沒有跑。"
+
+msgid "sc.bad.blocked"
+msgstr "腳本要連沒確認過的 {host}，已擋下。"
+
+msgid "sc.bad.blockedNo"
+msgstr "腳本要做沒確認過的事，已擋下。"
+
+msgid "sc.bad.fail"
+msgstr "連續 3 次沒跑成功。"
+
+msgid "sc.bad.empty"
+msgstr "跑完了，沒抓到資料。"
+
+msgid "sc.stale"
+msgstr "{n} 天沒有新資料。"
+
+msgid "sc.runNow"
+msgstr "現在跑一次"
+
+msgid "sc.running"
+msgstr "正在跑…"
+
+msgid "sc.ranOk"
+msgstr "跑完了"
+
+msgid "sc.ranBad"
+msgstr "這次沒跑成功"
+
+msgid "sc.pause"
+msgstr "暫停"
+
+msgid "sc.resume"
+msgstr "繼續"
+
+msgid "sc.viewErr"
+msgstr "看錯誤"
+
+msgid "sc.noLog"
+msgstr "沒有錯誤紀錄。"
+
+msgid "sc.fix"
+msgstr "請 agent 修"
+
+# 報告與自動下單頁的腳本舊資料句(spec §10.4,照手動句的句型;設計師定稿)
+msgid "ud.staleSc"
+msgstr "{name} {n} 天沒更新，策略照用 {date} 的值。"
+
+msgid "ud.failSc"
+msgstr "{name} 抓不到，策略照用 {date} 的值。"
+
+msgid "sc.desc.label"
+msgstr "要抓什麼"
+
+msgid "sc.f.gotK"
+msgstr "試跑抓到"
+
+msgid "sc.f.latestK"
+msgstr "最新一筆"
+
+msgid "sc.f.oldK"
+msgstr "舊資料"
+
+msgid "sc.f.oldAsk"
+msgstr "{n} 筆"
+
+msgid "sc.cf.titleRe"
+msgstr "重新確認「{name}」？"
+
+msgid "sc.cf.key"
+msgstr "{src} 金鑰只送到 {host}。"
+
+msgid "sc.bad.gate"
+msgstr "這支腳本過不了新的檢查，沒有跑。"
+
+msgid "sc.logT"
+msgstr "錯誤紀錄"
+
+msgid "sc.msgFix.gate"
+msgstr "資料「{name}」（{id}）的收集腳本過不了新的檢查，請用 lib.collect log {id} 看錯誤、修好、試跑。"
+# 0.1.70 達錢行情(tc_check、tc_connected、tc_disconnect、tc_fail_*、tc_match_*):只記檢查結果類別與連上、解除,不記價格。
+# 16、17 是 0.1.69 的(資料頁、側欄資料夾);接上 0.1.69 時 app.js PRIV_COLLECT 的 feat 句數改 18。隱私政策附錄那句由 Wei 定稿
+msgid "priv.c.feat.18"
+msgstr "達錢行情：連接檢查的結果類別、連上與解除，不含報價"
+
+# 0.2.0 團隊主機的埋點(team_action／team_join_confirmed／team_member_removed／team_ai_payer_empty);開關 TEAM_ON 關著時不列(app.js privPaint)
+msgid "priv.c.feat.19"
+msgstr "團隊：建立、同意、移除等操作類別，不含人名與金額"
+
+# 0.1.70 達錢 TOUCHANCE 的資料頁(renderer/touchance.js;spec touchance-live-tail §5、§6);字照設計定稿 touchance-copy-2026-12-03
+msgid "tc.name"
+msgstr "達錢 TOUCHANCE"
+
+msgid "tc.off.mac"
+msgstr "達錢只有 Windows 版。在裝了達錢的電腦上開 Blave 就能連。"
+
+msgid "tc.off.cloud"
+msgstr "切到「這台電腦」才能連達錢。"
+
+msgid "tc.conn.title"
+msgstr "連接達錢"
+
+msgid "tc.ck.alive"
+msgstr "達錢開著，已登入"
+
+msgid "tc.ck.quote"
+msgstr "最新一根"
+
+msgid "tc.ck.match"
+msgstr "K 線比對"
+
+# {price} 收盤價、{time} 那一根的時間(台北)
+msgid "tc.ck.price"
+msgstr "台指期 {price}（{time}）"
+
+msgid "tc.fail.absent"
+msgstr "沒偵測到達錢，先開啟並登入。"
+
+msgid "tc.fail.refused"
+msgstr "達錢沒有接受 Blave 的連線。"
+
+msgid "tc.fail.nolib"
+msgstr "連達錢的元件還沒裝好，重開 Blave 再試。"
+
+msgid "tc.fail.noquote"
+msgstr "這個達錢帳號沒有 Python API 方案，或已到期。"
+
+# 詳情頁:達錢開著但連線斷了、worker 正在重連(TC_DOWN;達錢定稿 P2-3,只在詳情頁用)
+msgid "tc.fail.down"
+msgstr "跟達錢的連線斷了，正在重連。"
+
+msgid "tc.match.ok"
+msgstr "跟 Blave 一樣（{n} 根）"
+
+# 只提示、不擋連接(Wei 12-03)
+msgid "tc.match.bad"
+msgstr "跟 Blave 只有 {x}% 一樣"
+
+# ③ 對不上那句的 tooltip(達錢定稿 M6:機制收進 tooltip;連接框與詳情頁同一個)
+msgid "tc.match.badTip"
+msgstr "實盤對不上時，會自動改用券商或 Blave 的行情。"
+
+msgid "tc.match.skip"
+msgstr "沒有 Blave 資料可比"
+
+msgid "tc.recheck"
+msgstr "重新檢查"
+
+msgid "tc.connect"
+msgstr "連接"
+
+msgid "tc.disconnect"
+msgstr "解除連接"
+
+msgid "tc.d.sub"
+msgstr "即時行情"
+
+msgid "tc.st.down"
+msgstr "沒連上"
+
+msgid "tc.st.starting"
+msgstr "連接中"
+
+msgid "tc.d.last"
+msgstr "最新一根"
+
+# 達錢詳情 kv「最新一根」的值;時間是第二段
+msgid "tc.d.lastV"
+msgstr "台指期 {price}"
+
+msgid "tc.d.use"
+msgstr "用在"
+
+msgid "tc.d.useVal"
+msgstr "實盤 K 線、籌碼"
+
+msgid "tc.d.matchAt"
+msgstr "{time} 檢查"
+
+msgid "tc.d.users"
+msgstr "用它的策略"
+
+# 加金鑰框標題(收集腳本只差金鑰;設計 data-keys-in-data-page-2026-12-04 §3、§6)
+msgid "src.tFill"
+msgstr "加 {src} 金鑰"
+
+msgid "src.tFillMany"
+msgstr "加金鑰"
+
+# 只缺一把時那一格的標籤
+msgid "src.keyL"
+msgstr "金鑰"
+
+# 加金鑰框裡唯一講去向的一句(host 來自電腦版自己那次試跑)
+msgid "src.sendTo"
+msgstr "只會送到 {host}。"
+
+msgid "src.saveTry"
+msgstr "儲存並試跑"
+
+# 對話裡的卡:試跑只差金鑰
+msgid "sc.card.needKey"
+msgstr "還缺 {src} 金鑰。"
+
+msgid "sc.card.needKeys"
+msgstr "還缺 {a}、{b} 金鑰。"
+
+# 資料頁金鑰區(設計 data-keys-in-data-page-2026-12-04 §2、§6;renderer/datasrc.js)
+# 區標題(資料表正下方)
+msgid "ud.keys"
+msgstr "金鑰"
+
+# 金鑰區一般列的小字:用到它的策略與收集腳本(名字一律 textContent)
+msgid "src.rowUsed"
+msgstr "用到它的：{names}"
+
+msgid "src.rowNone"
+msgstr "還沒有東西用到"
+
+# 加金鑰框的標題:〔新增金鑰〕／〔修改〕
+msgid "src.tNew"
+msgstr "新增金鑰"
+
+msgid "src.tEdit"
+msgstr "修改 {src} 金鑰"
+
+# placeholder
+msgid "src.namePh"
+msgstr "例：FINMIND"
+
+# placeholder:〔加一欄〕之後新的那一列的欄名
+msgid "src.fieldPh"
+msgstr "例：SECRET"
+
+# 加金鑰框下面那一句(不是收集腳本的時候;收集腳本寫 src.sendTo)
+msgid "src.where"
+msgstr "存在這台電腦，儲存後不再顯示。"
+
+# src.errValue 那句的 title:不能用的字元
+msgid "src.errValueTip"
+msgstr "不能有空白、中文、單引號、反斜線或 ${"
+
+# 收集腳本詳情 kv:這支用到的金鑰(來源名＋〔修改〕)
+msgid "sc.kv.keys"
+msgstr "金鑰"
+
+# 收集腳本詳情狀態句:執行時這台電腦沒有那把金鑰(鈕是〔加金鑰〕)
+msgid "sc.bad.nokey"
+msgstr "缺 {src} 金鑰，抓不到資料。"
+
+# 0.1.71 留存 P1 §1(spec retention-p1-2026-12-04):啟動框〔補齊部位〕等訊號時,組合裡有金額的策略最近一次執行是失敗(trStartFail)。{name} = 顯示名(超過 20 字截尾);後面接〔請 agent 查原因〕(tr.err.ask)
+msgid "tr.opt.catchFailed"
+msgstr "「{name}」執行出錯，算不出訊號。"
+
+# 同上,兩支以上(同 tr.ov.evStratMany):zh {n} = 總支數(「A」等 2 支),en {more} = 其餘幾支(and 1 more)
+msgid "tr.opt.catchFailedMany"
+msgstr "「{name}」等 {n} 支策略執行出錯，算不出訊號。"
+
+# 同上,錯誤是沒有 Blave 資料權限(DataAccessError):後面接資料閘門那顆(dataGateAction("event"))
+msgid "tr.opt.catchNoData"
+msgstr "「{name}」沒有 Blave 資料權限，算不出訊號。"
+
+# §2.1 部位表差額格數字下一行:快照列帶 wait_reduce(等新訊號、只減不加)
+msgid "tr.opt.waitMark"
+msgstr "只減不加"
+
+# §2.1 同一格,舊 lib(gated、沒有 wait_reduce)
+msgid "tr.opt.waitMarkOld"
+msgstr "等新訊號"
+
+# §2.1 差額格 tooltip(wait_reduce 那兩態):回答「要等到什麼時候」
+msgid "tr.opt.waitTip"
+msgstr "等新訊號中，訊號換方向才會加倉。"
+
+# §2.1 差額格 tooltip(舊 lib;= 改版前 tr.opt.waitDesc 那句)
+msgid "tr.opt.waitTipOld"
+msgstr "現在不下單，等下一個訊號才動。"
+
+# §2.2 啟動框「等新訊號」說明,機器的 lib 不會放行減倉時(報告沒有 can_wait_reduce;= 改版前 tr.opt.waitDesc)
+msgid "tr.opt.waitDescOld"
+msgstr "現在不下單，等下一個訊號才動。"
+
+# §3 回測數據分頁 meta 下一行(perf.js btVsLibPaint):{n} = 本機比策略庫多算的日曆天,{pct} = 那段的報酬(+／−、兩位小數)
+msgid "bt.vsLib"
+msgstr "比策略庫多算了上架後 {n} 天，這段 {pct}。"
+
+# §3 同一行的 tooltip
+msgid "bt.vsLibTip"
+msgstr "策略庫的回測停在上架那天，之後的表現在「上架以來」。"
+
+# §4 選擇策略的原因行(報告 stale_backtest,新勾的鎖住)
+msgid "tr.pick.stale"
+msgstr "回測後改過程式碼，要重跑回測"
+
+# §4 同上,已在表裡(不鎖,可以取消勾選)
+msgid "tr.pick.staleKeep"
+msgstr "回測後改過程式碼，重跑或取消勾選才能儲存"
+
+# §4 列尾與存檔被擋那句後面的鈕:提示詞填進輸入框、不送出
+msgid "tr.pick.rerun"
+msgstr "請 agent 重跑"
+
+# §4 那顆鈕填進輸入框的提示詞({name} = 顯示名)
+msgid "tr.pick.rerunPrompt"
+msgstr "重跑「{name}」的回測，不要改程式碼。"
+
+# §5 選單列狀態行尾:當日損益(同總覽 tr.ov.day 那個數;{v} = 帶號數字＋幣別)
+msgid "tm.stDayPnl"
+msgstr "當日損益 {v}"
+
+# §5 同一行:今天的成交筆數(2 筆以上)
+msgid "tm.stFills"
+msgstr "成交 {n} 筆"
+
+# §5 同一行:1 筆
+msgid "tm.stFill"
+msgstr "成交 1 筆"
+
+# §6.1 模擬帳戶的暫停框(沒有交易所、也沒有手動開的單)
+msgid "tr.stopChoicePaper"
+msgstr "平倉與停損停利照常執行。「暫停並關閉部位」會平掉模擬帳戶的所有部位。"
+
+# §6.1 同上,完全凍結(halt.freeze)
+msgid "tr.stopChoicePaperFreeze"
+msgstr "暫停期間什麼單都不送，平倉與停損停利也不執行。"
+
+# §6.1 同上,凍結時另起一行
+msgid "tr.stopChoicePaperFreeze2"
+msgstr "「暫停並關閉部位」會平掉模擬帳戶的所有部位。"
+
+# §6.1 本機 P1 系統通知「重開後停住」,只連模擬帳戶時(不講交易所上的停損單)
+msgid "tm.evRestartStoppedNotePaper"
+msgstr "模擬部位沒人在管，平倉與停損都不執行。到「自動下單」按「啟動下單」繼續。"
+
+# §6.2 解除連接時暫停、現在已重新連接(報告裡有連好的交易所):過去式那組。解除暫停的鈕就在頁首,不寫動作
+msgid "tr.haltUnboundBack"
+msgstr "解除連接時暫停了，現在已重新連接。不開新倉，平倉與停損停利照常執行。"
+
+# §6.2 同上,完全凍結
+msgid "tr.haltUnboundBackFreeze"
+msgstr "解除連接時暫停了，現在已重新連接。什麼單都不送，平倉與停損停利也不執行。"
+
+# §6.2 同上,下單程式沒在跑
+msgid "tr.haltUnboundBackOff"
+msgstr "解除連接時暫停了，現在已重新連接。下單程式沒在跑，什麼單都不下。"
+
+# ── 團隊主機(電腦版 0.2.0;設計 team-mvp-d0-2026-12-08 v2 SPEC §二–§五、spec team-shared-host-mvp-2026-12-08)。
+# Wei 還沒看過設計稿:字句與版面之後可能再調,字都集中在這一段。名字與團隊名是資料,代入後由 team.js 的 teamZs 補中英之間的空格(copy.md 標點 13),.po 裡不手打
+msgid "team.cat"
+msgstr "團隊"
+
+msgid "team.create"
+msgstr "建立團隊"
+
+msgid "team.defName"
+msgstr "{name}的團隊"
+
+msgid "team.rename"
+msgstr "改名"
+
+msgid "team.renameT"
+msgstr "團隊改名"
+
+msgid "team.teamName"
+msgstr "團隊名稱"
+
+msgid "team.save"
+msgstr "儲存"
+
+msgid "team.creator"
+msgstr "建立者"
+
+msgid "team.invite"
+msgstr "邀請連結"
+
+msgid "team.copy"
+msgstr "複製"
+
+msgid "team.copied"
+msgstr "已複製"
+
+msgid "team.reset"
+msgstr "重設"
+
+msgid "team.resetT"
+msgstr "重設邀請連結？"
+
+msgid "team.resetB"
+msgstr "舊連結馬上失效。已經送出的申請還在。"
+
+msgid "team.r.noHost"
+msgstr "有一台 Linux 雲端主機，成員才能共用。"
+
+msgid "team.r.stopped"
+msgstr "主機開機後，成員才能共用。"
+
+msgid "team.r.noReport"
+msgstr "主機一段時間沒有回報，成員還不能共用。過幾分鐘還是這樣，請聯繫我們。"
+
+msgid "team.r.update"
+msgstr "主機程式會自動更新，更新後成員才能共用。"
+
+msgid "team.r.trial"
+msgstr "試用期間只能互看損益，扣第一期後就能共用主機。"
+
+msgid "team.r.card"
+msgstr "綁卡後，成員才能共用主機。"
+
+msgid "team.r.addCard"
+msgstr "綁卡"
+
+msgid "team.r.off"
+msgstr "共用主機暫停開放，現在只能互看損益。"
+
+msgid "team.pending"
+msgstr "待確認"
+
+msgid "team.decline"
+msgstr "拒絕"
+
+msgid "team.approve"
+msgstr "同意"
+
+msgid "team.approveDlg"
+msgstr "同意…"
+
+msgid "team.reqAt"
+msgstr "{d} 申請"
+
+msgid "team.members"
+msgstr "成員"
+
+msgid "team.colAi"
+msgstr "本期 AI"
+
+msgid "team.colAiTip"
+msgstr "{d} 起，占全隊 AI 用量的比例。"
+
+msgid "team.remove"
+msgstr "移除…"
+
+msgid "team.grant"
+msgstr "開放…"
+
+msgid "team.ai"
+msgstr "團隊 AI 額度"
+
+msgid "team.used"
+msgstr "已用 {n}%"
+
+msgid "team.rotating"
+msgstr "連線憑證換新中，換完再連接新金鑰。"
+
+msgid "team.stuck"
+msgstr "連線憑證還沒換完，先別在這台連接新金鑰。"
+
+msgid "team.audit"
+msgstr "檢查主機"
+
+msgid "team.stopShare"
+msgstr "關掉團隊主機…"
+
+msgid "team.disband"
+msgstr "解散團隊…"
+
+msgid "team.leave"
+msgstr "退出團隊…"
+
+msgid "team.loading"
+msgstr "讀取中…"
+
+msgid "team.readFail"
+msgstr "讀不到團隊。"
+
+msgid "team.retry"
+msgstr "重試"
+
+msgid "team.newDot"
+msgstr "團隊主機可以用了"
+
+msgid "team.tb"
+msgstr "團隊主機（{owner}）"
+
+msgid "team.tbOwn"
+msgstr "團隊主機"
+
+msgid "team.editing"
+msgstr "{name}正在修改"
+
+msgid "team.hostStopped"
+msgstr "團隊主機停機中，等{owner}開機。"
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.hostStopped0"
+msgstr "團隊主機停機中，等建立者開機。"
+
+msgid "team.mWait"
+msgstr "等{owner}開放團隊主機。"
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.mWait0"
+msgstr "等建立者開放團隊主機。"
+
+msgid "team.ac.plan"
+msgstr "方案"
+
+msgid "team.ac.planV"
+msgstr "由「{team}」付款"
+
+msgid "team.ac.planS"
+msgstr "{d} 續扣"
+
+msgid "team.ac.ai"
+msgstr "Blave AI"
+
+msgid "team.ac.aiV"
+msgstr "由{owner}付費"
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.ac.aiV0"
+msgstr "由建立者付費"
+
+msgid "team.ac.ok"
+msgstr "團隊額度正常"
+
+msgid "team.ac.low"
+msgstr "團隊額度偏低"
+
+msgid "team.ac.up"
+msgstr "團隊額度用完了"
+
+msgid "team.ac.host"
+msgstr "雲端主機"
+
+msgid "team.ac.hostV"
+msgstr "用的是{owner}的團隊主機"
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.ac.hostV0"
+msgstr "用的是建立者的團隊主機"
+
+msgid "team.ac.hostOwn"
+msgstr "你自己的主機到網站管理"
+
+msgid "team.payerEmpty"
+msgstr "團隊的 Blave AI 額度用完了，這一輪沒有跑。請{owner}儲值。"
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.payerEmpty0"
+msgstr "團隊的 Blave AI 額度用完了，這一輪沒有跑。請建立者儲值。"
+
+# api 503 PAYER_UNAVAILABLE(查不到付款人,不退回扣成員;spec §5.1);字由設計 SPEC §十定稿
+msgid "team.payerNa"
+msgstr "這一輪沒有跑，稍後再送一次。"
+
+msgid "team.j.t"
+msgstr "讓{name}加入？"
+
+msgid "team.j.gt"
+msgstr "讓{name}用團隊主機？"
+
+msgid "team.j.key"
+msgstr "他能操作你的主機、讀得到交易所金鑰原文，AI 用量也由你付。"
+
+msgid "team.j.today"
+msgstr "今天扣"
+
+msgid "team.j.retryToday"
+msgstr "今天補扣"
+
+msgid "team.j.then"
+msgstr "之後每 30 天"
+
+msgid "team.j.first"
+msgstr "首次扣款"
+
+msgid "team.j.every"
+msgstr "每 30 天"
+
+msgid "team.j.hostTier"
+msgstr "含 {tier}主機"
+
+msgid "team.j.sch"
+msgstr "他自己付的這一期到 {d}，期間 AI 用量也由你付。他那一期的額度用不到。"
+
+msgid "team.j.can"
+msgstr "他取消過自己的方案，加入後改由你續扣。"
+
+msgid "team.j.res"
+msgstr "他名下還有一台主機，所以照那台的價格算。可以先請他終止。"
+
+msgid "team.j.ret"
+msgstr "沒補扣到也算加入，之後每天重試。"
+
+msgid "team.j.all"
+msgstr "他方案附的 AI 額度併進團隊額度。每期先扣你的錢包，不夠刷你的卡。"
+
+msgid "team.j.pay"
+msgstr "付 {a} TWD"
+
+msgid "team.j.go"
+msgstr "同意加入"
+
+msgid "team.j.grantGo"
+msgstr "開放"
+
+msgid "team.j.quoteFail"
+msgstr "讀不到金額，稍後再試。"
+
+msgid "team.j.changed"
+msgstr "金額有更新，確認後再按一次。"
+
+msgid "team.j.declined"
+msgstr "你的卡被拒，沒有扣款，他還沒加入。換卡後再試。"
+
+msgid "team.j.short"
+msgstr "錢包不夠這一筆，他還沒加入。儲值後再試。"
+
+msgid "team.j.noFunds"
+msgstr "錢包不夠，也沒有綁卡，他還沒加入。儲值或綁卡後再試。"
+
+msgid "team.j.full"
+msgstr "團隊已滿 {max} 人，先移除成員才能同意。"
+
+msgid "team.j.other"
+msgstr "對方已加入別的團隊。"
+
+msgid "team.rm.t"
+msgstr "移除{name}？"
+
+msgid "team.rm.key"
+msgstr "他在隊時讀得到交易所金鑰原文，請到各交易所換新金鑰。"
+
+msgid "team.rm.1"
+msgstr "他會立刻斷線，主機的連線憑證也會換新。"
+
+msgid "team.rm.2"
+msgstr "他留下的排程或程式可能還在跑。只有重建主機能保證乾淨。"
+
+msgid "team.rm.3"
+msgstr "他這一期用到 {d}，之後要自己開通。"
+
+msgid "team.rm.plain"
+msgstr "對方看不到團隊的損益，你們也看不到對方的。"
+
+msgid "team.rm.go"
+msgstr "移除"
+
+msgid "team.au.cron"
+msgstr "排程"
+
+msgid "team.au.files"
+msgstr "跟官方版不同的檔"
+
+msgid "team.au.noCron"
+msgstr "沒有排程。"
+
+msgid "team.au.noFiles"
+msgstr "都跟官方版一樣。"
+
+msgid "team.au.fail"
+msgstr "讀不到主機，稍後再試。"
+
+msgid "team.cl.t"
+msgstr "關掉團隊主機？"
+
+msgid "team.cl.key"
+msgstr "所有成員立刻斷線，請到各交易所換新金鑰。"
+
+msgid "team.cl.pay"
+msgstr "代付照常，要停請到網站的團隊頁。"
+
+msgid "team.cl.go"
+msgstr "關掉"
+
+msgid "team.lv.t"
+msgstr "退出團隊？"
+
+msgid "team.lv.key"
+msgstr "退出後連不到團隊主機，方案與 Blave AI 改由你自己付。"
+
+msgid "team.lv.plain"
+msgstr "你看不到隊友的損益，隊友也看不到你的。"
+
+msgid "team.lv.go"
+msgstr "退出"
+
+msgid "team.ds.t"
+msgstr "解散「{team}」？"
+
+msgid "team.ds.1"
+msgstr "所有人回到單人，每個人的損益紀錄都留著。"
+
+msgid "team.ds.go"
+msgstr "解散"
+
+msgid "team.err.generic"
+msgstr "沒有完成，稍後再試。"
+
+msgid "team.err.busy"
+msgstr "正在處理，稍後再試。"
+
+# api TEAM_HOST_SSH_NOT_READY(開團隊主機前 SSH 收緊還沒套好;S1 team_join):工程先寫,待設計師核
+msgid "team.err.sshNotReady"
+msgstr "主機還沒準備好共用，沒有扣款。稍後再試。"
+
+msgid "team.err.update"
+msgstr "電腦版版本太舊，更新後再試。"
+
+# api 409 TEAM_HOST_ACCESS_LOST(移除、代付關掉、方案結束後再按;稽核 P2-2):工程先寫,待設計師核
+msgid "team.accessLost"
+msgstr "你已經不能操作這台團隊主機，這一步沒有送出。"
+
+msgid "team.err.hasPending"
+msgstr "你有一筆申請在等確認，先取消再建立。"
+
+msgid "team.lock"
+msgstr "{name}正在修改團隊主機，約 {m} 分鐘後放開。"
+
+msgid "team.lock1"
+msgstr "{name}正在修改團隊主機，1 分鐘內放開。"
+
+# 讀不到拿鎖的人的名字(機器寫 uid、或建立者經接入碼拿的鎖)寫「有人」,不寫「隊友」(設計 SPEC §十 網站補字);跟網站 workspace_pf_lock_anon／_soon_anon 逐字同
+msgid "team.lockAnon"
+msgstr "有人正在修改團隊主機，約 {m} 分鐘後放開。"
+
+msgid "team.lock1Anon"
+msgstr "有人正在修改團隊主機，1 分鐘內放開。"
+
+msgid "team.lock.force"
+msgstr "強制放開"
+
+# 下單方式那一處(沒有確認框、放開後自動重送)才說「並儲存」;金額確認框與策略組合儲存列用 team.lock.force(設計 SPEC §十)
+msgid "team.lock.forceSave"
+msgstr "強制放開並儲存"
+
+msgid "team.chg"
+msgstr "{name}剛改過下單設定，重新載入後再改。"
+
+msgid "team.chg0"
+msgstr "下單設定剛被改過，重新載入後再改。"
+
+# 團隊主機的回報讀不到存檔版本(team_config_version 是 null,機器讀不到設定檔):電腦版不送存檔,旁邊放〔重新載入〕。字由設計 SPEC §十定稿;跟網站 workspace_pf_team_ver_unread 逐字同
+msgid "team.cfgUnread"
+msgstr "讀不到主機上的設定，重新載入後再改。"
+
+msgid "team.chg.reload"
+msgstr "重新載入"

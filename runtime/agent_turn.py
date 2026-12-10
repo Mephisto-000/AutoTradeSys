@@ -48,10 +48,12 @@ import sdk_pin
 sdk = sdk_pin.load()
 
 import atomic_file  # noqa: E402
+import exec_style  # noqa: E402
 import model_prefs  # noqa: E402
 import sched_pack  # noqa: E402
 import session_store as ss  # noqa: E402
 import strategy_reporter  # noqa: E402
+import team_host  # noqa: E402
 import turn_stop  # noqa: E402
 import venue_traits  # noqa: E402
 
@@ -209,6 +211,10 @@ PROTECTED_EDIT_RULES = [
     # Bash goes through iterate_bash_denied; Codex and BYO can still write the workspace (audit M1: misuse only)
     "Edit(/lib/iterate.py)",
     "Edit(/state/iterate/**)",
+    # state/execution/hold.* stops every reconcile round (manager/reconciler._update_hold) while the heartbeat
+    # stays fresh. Edit only: Bash reads there are routine (references point the agent at hang_kill.json,
+    # inflight/), and the CTPro signal-file check runs in the poll before the hold gate.
+    "Edit(/state/execution/**)",
     "Edit(/strategies/**/iterate.json)",
     # 統一 SDK logs (the login id is the national id) lived here before they moved under
     # credentials/; a machine bound before that keeps a copy until the next unbind
@@ -234,10 +240,31 @@ def _abs_rule_path(path):
 # `//`-anchored rule. Edit is denied too — a written "live": true is how production gets
 # switched on. Bash goes through _cred_bash_guard_hooks.
 CREDENTIALS_DIR = os.path.join(os.path.dirname(os.path.abspath(WORKSPACE)), "credentials")
-CREDENTIAL_SECRET_GLOBS = ("*vault*", "*pfx*", "capital_stage/**", "president_logs/**")
+CREDENTIAL_SECRET_GLOBS = ("*vault*", "*pfx*", "capital_stage/**", "president_logs/**", "ctpro_*")
 CREDENTIAL_RULES = [f"{tool}({_abs_rule_path(CREDENTIALS_DIR)}/{g})"
                     for tool in ("Read", "Edit") for g in CREDENTIAL_SECRET_GLOBS]
 PROTECTED_EDIT_RULES.extend(CREDENTIAL_RULES)
+
+# CTPro's signal folder (Windows desktop, lib/ctpro_route): CTPro sends whatever position a file there
+# says, so the agent never reads, writes or lists it. The folder is in <base>/credentials/ctpro_route.json
+# (the runtime writes it; same path as lib/ctpro_route.ROUTE_PATH, tests/check_cred_guard.py pins it).
+CTPRO_ROUTE_PATH = os.path.join(CREDENTIALS_DIR, "ctpro_route.json")
+CTPRO_SIGNAL_RE = re.compile(r"\bBlave_(?:TXF|MXF|TMF)\b", re.IGNORECASE)
+# a wildcard after Blave_ — only where a signal folder is set (BLAVE_* env names are everyday commands)
+CTPRO_WILDCARD_RE = re.compile(r"\bBlave_[A-Z]{0,2}[*?\[]", re.IGNORECASE)
+
+
+def ctpro_folder():
+    try:
+        folder = atomic_file.load_json(CTPRO_ROUTE_PATH, encoding="utf-8").get("folder")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return folder if isinstance(folder, str) and folder.strip() else None
+
+
+_CTPRO_FOLDER = ctpro_folder()
+if _CTPRO_FOLDER:
+    PROTECTED_EDIT_RULES.extend(f"{tool}({_abs_rule_path(_CTPRO_FOLDER)}/**)" for tool in ("Read", "Edit"))
 
 # The frozen code: runtime/secret_code.py (the list, and the shipped-hash check that backs this freeze).
 from secret_code import SECRET_CODE_FILES  # noqa: E402
@@ -774,14 +801,54 @@ def _order_state(workspace, funded, scheduled=(), now=None):
         return "策略組合的金額讀不到,不確定有沒有照金額下單" + own
     if not funded:
         return "沒有策略設金額,不會照金額下單" + own
+    paused, beats, labels = _account_pauses(workspace, os.path.join(st, "heartbeat", "reconciler"))
+    if paused and len(paused) == len(beats):
+        return "每個交易所帳戶都已暫停(" + "、".join(paused) + ";要恢復由用戶按「啟動下單」或帳戶卡的「啟動這個帳戶」)"
+    held = (";這幾個帳戶已暫停、不下單:" + "、".join(paused)) if paused else ""
+    clock = now if now is not None else time.time()
+
+    def age(hb):
+        try:
+            return clock - os.path.getmtime(hb)
+        except OSError:
+            return None
+
+    ages = [a for a in (age(hb) for hb in {os.path.join(st, "heartbeat", "reconciler")} | set(beats.values()))
+            if a is not None]
+    if ages and min(ages) <= _RECONCILER_STALE_S:
+        # one account beating is not every account: a dead one that is not paused is named
+        dead = [labels[a] for a, hb in beats.items() if labels[a] not in paused
+                and (age(hb) is None or age(hb) > _RECONCILER_STALE_S)]
+        return "執行中" + held + ((";這幾個帳戶的自動下單沒在跑:" + "、".join(dead)) if dead else "")
+    return "自動下單沒在跑(照金額下單的策略目前不會下單)" + own + held
+
+
+def _account_pauses(workspace, legacy_beat):
+    """Several exchange accounts (spec multi-account-per-host v3 §5.4): (the names of the accounts whose
+    own pause is on, {account id: its reconciler heartbeat}, {account id: its name}) — ([], {}, {}) on a
+    machine with one. The original account's reconciler beats at `legacy_beat`, as before."""
+    root = os.path.join(workspace, "state", "accounts")
+    rows = _read_state_json(os.path.join(workspace, "manager", "accounts.json")).get("accounts")
+    rows = rows if isinstance(rows, dict) else {}
     try:
-        age = (now if now is not None else time.time()) - os.path.getmtime(
-            os.path.join(st, "heartbeat", "reconciler"))
+        folders = os.listdir(root)
     except OSError:
-        age = None
-    if age is not None and age <= _RECONCILER_STALE_S:
-        return "執行中"
-    return "自動下單沒在跑(照金額下單的策略目前不會下單)" + own
+        folders = []
+    ids = sorted(a for a in set(folders) | set(rows) if _ACCOUNT_DIR_RE.match(str(a)))
+    if not ids:
+        return [], {}, {}
+    beats, paused, labels = {}, [], {}
+    for a in ids:
+        beats[a] = os.path.join(root, a, "heartbeat", "reconciler") if "__a" in a else legacy_beat
+        name = rows.get(a, {}).get("name") if isinstance(rows.get(a), dict) else None
+        name = str(name or "")[:20].translate(_NAME_FOLD)
+        labels[a] = f"{name}({a})" if name and _name_ok(name) else a
+        if os.path.exists(os.path.join(root, a, "HALT")):
+            paused.append(labels[a])
+    return paused, beats, labels
+
+
+_ACCOUNT_DIR_RE = re.compile(r"^[a-z0-9]{2,20}(__a[0-9]{1,3})?$")
 
 
 def _paused_one(workspace, names, funded=()):
@@ -893,10 +960,10 @@ def _deploy_state_line(workspace=None, now=None):
             parts.append("已自動暫停:" + "、".join(map(nm, paused[:15])))
         if notlive:
             parts.append("還沒上線:" + "、".join(notlive))
-        parts.append("模擬交易:" + ("已連接" if paper else "未連接"))
+        parts.append("模擬帳戶:" + ("已連接" if paper else "未連接"))
         # 金額讀不到時「還沒上線」那一列不可信(本來就不列),後半句換成不推斷、請用戶去自動下單頁看(設計稽核 0.1.11 R-P2-3)
-        return ("[上線現況(機器事實,提議前先對照——有金額的策略和「自己排程的策略」都算已上線(真倉或模擬交易都算),不要再建議把它們加進策略組合或設金額;"
-                "在模擬交易上跑穩的,下一步是換真倉小額跑;"
+        return ("[上線現況(機器事實,提議前先對照——有金額的策略和「自己排程的策略」都算已上線(真倉或模擬帳戶都算),不要再建議把它們加進策略組合或設金額;"
+                "在模擬帳戶上跑穩的,下一步是換真倉小額跑;"
                 + ("「還沒上線」裡標了金額 0 的,只建議到「策略組合 › 配置」設金額;" if amounts is not None
                    else "金額讀不到時,不要推斷哪些策略還沒上線,也先不要建議上線;用戶問起,就請他到「策略組合 › 配置」看;")
                 + "講機器狀況時照「下單狀態」講,不是「執行中」就不要說策略正在跑或正在下單):"
@@ -1717,6 +1784,7 @@ CRED_BASH_DENY_RE = re.compile(
     r"|\b(?:president|sinopac)\.pfx\b"
     r"|\bcapital_stage\b|\bpresident_logs\b"
     r"|(?:credentials|creden~\d)[\\/]+[^\s;&|'\"`<>]*(?:[*?\[]|~\d|\.pfx\b)"
+    r"|\bctpro_(?:route|signal)\.json\b|\bctpro_\w+\.lock\b|\bctpro_busy_\w+\.json\b"
     , re.IGNORECASE)
 CRED_BASH_DENY_REASON = (
     "Refused by the Blave runtime — the broker vaults, certificates, upload keys and the 統一 SDK logs "
@@ -1760,6 +1828,69 @@ def _copied_from_credentials(cmd):
 def cred_bash_denied(cmd):
     cmd = cmd or ""
     return bool(CRED_BASH_DENY_RE.search(cmd) or _copied_from_credentials(cmd))
+
+
+CTPRO_DENY_REASON = (
+    "Refused by the Blave runtime — CTPro's signal folder and its Blave_TXF / Blave_MXF / Blave_TMF files "
+    "are never read, written or listed from the agent: CTPro sends a real order for whatever a file there "
+    "says. The target changes only through Blave (the reconciler, 關閉部位, closing one symbol); report what "
+    "the account shows. Do not retry it another way."
+)
+
+
+_ENV_REF_RE = re.compile(r"\$env:([A-Za-z_][A-Za-z0-9_]*)|%([A-Za-z_][A-Za-z0-9_()]*)%|\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?",
+                         re.IGNORECASE)
+
+
+def _expand_refs(cmd):
+    """%VAR%, $env:VAR, $VAR / ${VAR} and a leading ~ replaced by this process's values (Windows names are
+    case-insensitive; $HOME / ~ = the user's home): a path spelled through them reads as itself."""
+    env = {k.upper(): v for k, v in os.environ.items()}
+    env.setdefault("HOME", os.path.expanduser("~"))
+
+    def sub(m):
+        name = (m.group(1) or m.group(2) or m.group(3)).upper()
+        return env.get(name, m.group(0))
+    cmd = _ENV_REF_RE.sub(sub, cmd)
+    return re.sub(r"(?<![\w.~])~(?=[\\/\s'\"]|$)", lambda m: env["HOME"], cmd)
+
+
+def _norm_path(text):
+    """Slashes one way, runs of them one (a Python string's \\\\ is one separator), lower case."""
+    return re.sub(r"/+", "/", text.replace("\\", "/")).lower()
+
+
+def _path_forms(path):
+    """The folder as a command may spell it: C:/x, /c/x, /mnt/c/x, and its 8.3 short name (C:/BLAVE-~1)."""
+    p = _norm_path(path).rstrip("/")
+    forms = {p}
+    m = re.match(r"([a-z]):(/.*)?$", p)
+    if m:
+        forms |= {"/" + m.group(1) + (m.group(2) or ""), "/mnt/" + m.group(1) + (m.group(2) or "")}
+    parent, _, leaf = p.rpartition("/")
+    short = re.sub(r"[\s.]", "", leaf)[:6]
+    if parent and len(re.sub(r"[\s.]", "", leaf)) > 8:
+        forms |= {f + "/" + short + "~" for f in _path_forms(parent) | {parent}}
+    return forms
+
+
+def ctpro_bash_denied(cmd, folder=None):
+    """The command names a CTPro signal file (or a wildcard after Blave_), or the signal folder — any
+    slash, any case, doubled backslashes, /c/ and /mnt/c/, environment references, ~, the 8.3 short name.
+    A speed bump: a name built at run time, a relative path or a cd first is not caught
+    (tests/check_cred_guard.py CTPRO_KNOWN_GAPS). lib/ctpro_route.check_tamper catches such a write — unless
+    the same command also rewrites Blave's record (credentials/ctpro_signal.json, reachable the same way): a
+    known, accepted limit."""
+    cmd = cmd or ""
+    if CTPRO_SIGNAL_RE.search(cmd):
+        return True
+    folder = folder if folder is not None else ctpro_folder()
+    if not folder:
+        return False
+    if CTPRO_WILDCARD_RE.search(cmd):
+        return True
+    flat = _norm_path(_expand_refs(cmd))
+    return any(f and f in flat for f in _path_forms(folder))
 
 
 # Bash that names one of SECRET_CODE_FILES and writes, moves, deletes or replaces something.
@@ -1990,10 +2121,14 @@ def _cred_bash_guard_hooks(options):
     """PreToolUse:Bash／PowerShell,任何回合:讀／抄／改 credentials 底下券商密鑰檔的指令拒絕。"""
     async def guard(input_data, _tool_use_id, _context):
         _, cmd, _ps = _shell_input(input_data)
-        if cmd is None or not cred_bash_denied(cmd):
+        if cmd is None:
+            return {}
+        reason = (CRED_BASH_DENY_REASON if cred_bash_denied(cmd)
+                  else CTPRO_DENY_REASON if ctpro_bash_denied(cmd) else None)
+        if reason is None:
             return {}
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                       "permissionDecisionReason": CRED_BASH_DENY_REASON}}
+                                       "permissionDecisionReason": reason}}
 
     return _add_hook(options, "PreToolUse", SHELL_TOOL_MATCHER, guard)
 
@@ -2027,6 +2162,24 @@ def _bg_guard_hooks(options):
     return _add_hook(options, "PreToolUse", SHELL_TOOL_MATCHER, guard)
 
 
+_DEPLOY_LOCK_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|" + SHELL_TOOL_MATCHER
+
+
+def _deploy_lock_hooks(options):
+    """PreToolUse,團隊主機的回合(只有建立者開):寫 strategies/、manager/ 或跑 manager.py --apply 前以建立者拿部署鎖,
+    被成員拿著就拒絕(runtime/team_host.turn_lock_denial)。"""
+    async def guard(input_data, _tool_use_id, _context):
+        tool_input, cmd, _ps = _shell_input(input_data)
+        reason = team_host.turn_lock_denial(os.path.join(WORKSPACE, "state"), WORKSPACE,
+                                            (input_data or {}).get("tool_name"), tool_input, cmd)
+        if not reason:
+            return {}
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": reason}}
+
+    return _add_hook(options, "PreToolUse", _DEPLOY_LOCK_MATCHER, guard)
+
+
 def _mount_turn_hooks(options, sink, lang_msg=None, reply_lang=None):
     # 不分 sink:雲端 blave-agent-web.service 是 KillMode=process,脫離的程序同樣活得過回合,
     # 承諾回報同樣沒人兌現。機隊的 hook 通道以排程回合那道為先例,發版前在 29026 跑一個真實回合確認(runtime/CHANGELOG)。
@@ -2035,6 +2188,8 @@ def _mount_turn_hooks(options, sink, lang_msg=None, reply_lang=None):
     _cred_bash_guard_hooks(options)
     _secret_code_bash_guard_hooks(options)
     _stdlib_shadow_edit_hooks(options)
+    if team_host.team_mode(os.path.join(WORKSPACE, "state")) is not None:
+        _deploy_lock_hooks(options)
     if isinstance(sink, LocalSink):
         # 語言與排程器兩道只在電腦版(實測過本機 CLI);機隊另外驗過再開
         _lang_hooks(options, lang_reminder(lang_msg, reply_lang))
@@ -2328,6 +2483,14 @@ def iterate_turn_end(sink, turn_id, stop, env):
     if isinstance(sink, WebSink):
         for chunk in flagged:
             sink._send(dict(chunk))
+    # 這一輪沒開過任何場(只聊天):close-turn 只會印 [],不起它。它 import pandas,剛裝好的電腦版第一次載入
+    # 原生庫卡在 dyld(實測 27–53 秒、CPU 不到 1 秒,推測是 macOS 逐檔掃描),回覆存檔與 done 都排在它後面。帳讀不到照舊交給 lib 收
+    try:
+        led = atomic_file.load_json(os.path.join(WORKSPACE, "state", "iterate", turn_id + ".json"), encoding="utf-8")
+    except (OSError, ValueError):
+        led = None
+    if isinstance(led, dict) and led.get("strategies") == []:
+        return flagged
     interp = sys.executable if _desktop_surface(sink) else ("python" if platform.system() == "Windows" else "python3")
     res = {}
 
@@ -2503,7 +2666,7 @@ def build_prompt(summary, recent, message, viewing_strategy=None, viewing_tab=No
         if not desktop and head.startswith(("帶我看", "带我看", "show me how")):
             parts.append(
                 "[導航句:回覆第一行單獨放 <nav>目標</nav>(portfolio.pos=設金額上線、"
-                "portfolio.venue=連接模擬交易或交易所、portfolio.run=啟動/恢復下單,三選一),"
+                "portfolio.venue=連接模擬帳戶或交易所、portfolio.run=啟動/恢復下單,三選一),"
                 "接著才給步驟。]"
             )
         if nav_topic(message):
@@ -2728,7 +2891,7 @@ _NO_NARRATION = (
 _VENUE_NAMES = {
     venue_traits.PRESIDENT: ("統一期貨", "President Futures"),
     venue_traits.CAPITAL: ("群益期貨", "Capital Futures"),
-    "paper": ("模擬交易", "Paper trading"),
+    "paper": ("模擬帳戶", "Paper account"),
     # 永豐金(AutoTradeSys fork):同外殼 sino.venue 的 msgstr;tests/check_sinopac_reporter.py 也釘住
     venue_traits.SINOPAC: ("永豐金證券", "SinoPac Securities"),
 }
@@ -2748,7 +2911,7 @@ _STYLE_RULES = (
     "一般回覆 3–8 行；使用者要細節或分析再展開。\n"
     "- 程式碼一律寫進檔案,不貼在對話裡;片段以 10 行為上限。\n"
     "- 回測結果只報關鍵數字(報酬、Sharpe、最大回撤、勝率這類挑 3–4 個)。\n"
-    "- 回測的 FEE 與 Total Fees 是交易成本(手續費＋稅＋滑價,每邊扣一次):中文寫「交易成本」,不寫「手續費」;英文寫 trading cost。\n"
+    "- 回測的 FEE 與 Cost per side／Total cost paid(舊版 lib 印 Fee Rate／Total Fees)是交易成本(手續費＋稅＋滑價,每邊扣一次):中文寫「交易成本」,不寫「手續費」;英文寫 trading cost。\n"
     "- 不要向使用者敘述內部探索過程或背景任務狀態。\n"
     "- 使用者看不到檔案系統,別對他列目錄或路徑;指涉用「左側策略頁」「回測分頁」。\n"
     "- 提到策略寫 DISPLAY_NAME;沒有就用 # Strategy: 或用戶慣稱;都沒有才用代號。"
@@ -2813,7 +2976,7 @@ _SUGGEST_RULE = (
     "（只管你主動提的建議；用戶自己要求的照做，見 AGENTS.md）；"
     "其他原因 → 挑一個針對它的優化方向\n"
     "- 策略組合裡已有兩支以上策略 → 「幫我跑一次組合優化」或「跑移動窗格回測」\n"
-    "- 已在模擬盤上（上線現況有金額、模擬交易已連接）且穩定跑一段時間、執行無異常 → 不再提「加進策略組合」，依標的分："
+    "- 已在模擬盤上（上線現況有金額、模擬帳戶已連接）且穩定跑一段時間、執行無異常 → 不再提「加進策略組合」，依標的分："
     "加密或台指期 → 「帶我看怎麼把〈策略名〉上小額實盤」；台股（個股、ETF）→ 「到策略組合看〈策略名〉的持股」"
     "（真帳的券商自動下單只接期貨商，股票策略不提實盤、券商）\n"
     "- 想實際跑但還沒綁任何交易所 → 「帶我看怎麼先綁模擬盤帳戶」\n"
@@ -3607,7 +3770,8 @@ def _trading_amounts(workspace):
     自己讀**:那個函式刻意相對 cwd,而 runtime 的 cwd 是 /opt/blave-agent/current,呼叫它永遠
     讀到空,每一次實盤 tick 都會被標成「正在跑回測」。讀法同 lib/portfolio:UI 鏡像
     (manager/amounts.ui.json)有效就以它的 amounts 為準,否則 portfolio_config 的 amounts,
-    再否則舊版 weights(值是權重,只拿來分 >0 與 0)。值讀不懂的當 0。
+    再否則舊版 weights(值是權重,只拿來分 >0 與 0)。值讀不懂的當 0。金額是各帳戶加總:同一份來源的
+    `allocations` 裡非原帳戶(`<venue>__a<n>`)的格子加上去,只分到別的帳戶的策略才算在跑。
     portfolio_config.json 在但讀不出來 → None(「讀不到」≠「沒設」;lib.portfolio 這時會 raise)。"""
     bad = object()
 
@@ -3624,20 +3788,21 @@ def _trading_amounts(workspace):
             return float(v)
         except (TypeError, ValueError):
             return 0.0
-    src = None
+    src, alloc = None, None
     ui = load("amounts.ui.json")
     if isinstance(ui, dict) and isinstance(ui.get("amounts"), dict) and isinstance(ui.get("exchanges"), dict):
-        src = ui["amounts"]
+        src, alloc = ui["amounts"], ui.get("allocations")
     else:
         cfg = load("portfolio_config.json")
         if cfg is bad:
             return None
         if isinstance(cfg, dict):
             if isinstance(cfg.get("amounts"), dict):
-                src = cfg["amounts"]
+                src, alloc = cfg["amounts"], cfg.get("allocations")
             elif isinstance(cfg.get("weights"), dict):
                 src = cfg["weights"]
-    return {str(k): num(v) for k, v in (src or {}).items()}
+    alloc = alloc if isinstance(alloc, dict) else {}
+    return {str(k): num(v) + exec_style._scoped_total(alloc.get(k)) for k, v in (src or {}).items()}
 
 
 def _trading_names(workspace):
@@ -6650,6 +6815,7 @@ def main():
         sink = ReportSink(args.session_id)
     elif args.delivery == "local":
         sink = LocalSink(args.session_id)
+        strategy_reporter._extract_cache_on = False   # desktop workspace: see strategy_reporter
     else:
         sink = TelegramSink(telegram_token, args.telegram_chat_id)
 

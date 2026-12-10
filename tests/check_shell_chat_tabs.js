@@ -26,7 +26,7 @@ const GLOBAL_OK = {
   MV_BUSY: "同上", PRIV_BUSY: "同上", RN: "回覆通知設定", rsCtx: "回覆音 AudioContext", rsLast: "回覆音 2 秒內只響一次(全 app)", composing: "輸入法組字(共用輸入框)",
   attachedFiles: "共用輸入框的附件;切分頁時由 tabShow 換成那個分頁的 composer.files", rpWaitShownAt: "中欄報告", rpcSeq: "中欄雲端報告", rpcOwed: "中欄雲端報告欠的重抓(任何回合結束才補)",
   csItems: "歷史清單", delCtx: "確認框", paneSideAuto: "雲端沒主機時系統代收側欄(整個視窗一個,不分分頁)", csSearched: "歷史搜尋埋點", turnSeq: "全 app 回合流水號(每個分頁另記 turnSeqMine)",
-  thinkFoldSeq: "aria-controls 流水號", stepCharW: "量字寬的快取", loginPending: "本機 AI 登入中", acct: "帳號狀態", acctAt: "同上", acctRetry: "同上", balLast: "餘額",
+  thinkFoldSeq: "aria-controls 流水號", stepCharW: "量字寬的快取", loginPending: "本機 AI 登入中", acct: "帳號狀態", acctAt: "同上", acctRetry: "同上", acctMiss: "同上", balLast: "餘額",
   balSeq: "同上", acctGone: "去瀏覽器綁卡", acctPending: "帳號重查", acctSettled: "同上", taKeyed: "輸入框打過字(帳號卡)", planSlowSaid: "方案開通",
   planErr: "同上", planSince: "同上", planTimer: "同上", planWas: "同上", planDoneSaid: "同上", planDonePending: "方案開好了那句:等眼前分頁閒著才講",
   sideCvGone: "左下角「免費試用」去外面綁卡、回前景要重查一次(全 app 一格)", sideBooted: "同上(開機讀到 token 之前不畫)", pub: "公開資訊", pubAt: "同上", PH: "手機對話設定(主行程 relay.js 的狀態)", PH_BUSY: "同上", PH_WAIT: "同上(這次請求;取消就換掉)", PH_ERR: "同上", PH_PHONES: "同上(帳號下的手機,唯讀)", PH_QUIET: "同上(同步數字變時不念)", PH_ASKED: "同上(配對確認框跳過的那一次)", PH_ASK_BOX: "同上(開著的配對確認框)", PH_NOTICE_KEY: "同上(輸入框上方「剛配對」那一列畫著哪一批;全 app 一列,不跟分頁換)", PH_NOTICE_CLOSED: "同上(剛按掉的那一批)", planLoginBusy: "方案登入", planLastView: "同上", planLoginOut: "同上",
@@ -72,7 +72,8 @@ const topNames = (src) => { const out = []; for (const m of src.matchAll(/^(?:le
     for (const n of topNames(read(f))) if (!(MOD_GLOBAL[f] && n in MOD_GLOBAL[f])) miss.push(f + ":" + n);
   ok("其他 renderer 檔的模組層 let／var 都歸類(沒有每輪狀態藏在全 app 一份裡)", miss.length === 0, miss);
   const appVars = topNames(app).filter((n) => /^var /m.test(app) && new RegExp("^var " + n + "\\b", "m").test(app));
-  ok("app.js 的 var 也在清單(GLOBAL_OK 或 UPD 欄位表)", appVars.every((n) => n in GLOBAL_OK || n === "UPD" || /^UP|^CS_BOOTED$|^INSTALL_ID|^AWAKE$|^THEME$/.test(n)), appVars);
+  // AS_ST(0.1.70):設定 › 一般的開機自動開啟,系統登入項目的實際狀態,整台電腦一份、不分分頁(同 AWAKE 用 var:setCat 可能先叫到)
+  ok("app.js 的 var 也在清單(GLOBAL_OK 或 UPD 欄位表)", appVars.every((n) => n in GLOBAL_OK || n === "UPD" || /^UP|^CS_BOOTED$|^INSTALL_ID|^AWAKE$|^AS_ST$|^THEME$/.test(n)), appVars);
   const fbad = [];
   for (const [O, f] of Object.entries(OBJ_FILE)) {
     const src = read(f), m = src.match(new RegExp("^(?:const|let|var) " + O + " = \\{", "m"));
@@ -125,7 +126,7 @@ const TAB = [   // 眼前這一條(分頁自己的 running;切分頁時整組換
   ["chattabs.js", /\(T === CS\.loaded \? running : T\.st\.running\)/, "載入中那條讀全域、其他讀它自己那份(csAnyTurn／csTurnCount／csTabRunning／tabRun)"],
   ["chattabs.js", /const was = running;/, "withTab:這一條 running 翻面才重畫共用畫面"], ["chattabs.js", /const flipped = running !== was;/, "同上"],
   ["engine.js", /h\.sessionId === sessionId && running\)/, "安裝失敗留著的那句:那條在跑就只重裝"],
-  ["suggest.js", /^\s*if \(running\) return;   \/\/ 停一拍之間又送出了一句/, "托盤:這條又送了一句"], ["suggest.js", /!SUG\.gone && !running && !composing/, "托盤在不在場(眼前這條)"],
+  ["suggest.js", /^\s*if \(running\) return;   \/\/ 停一拍之間又送出了一句/, "托盤:這條又送了一句"], ["suggest.js", /!SUG\.gone && !running && !taComposing\(\)/, "托盤在不在場(眼前這條)"],
 ];
 const ANY = [   // 任何回合(機器層級的鎖;busyOn() = csAnyTurn())
   ["apikey.js", /const cut = cur === "apikey" && busyOn\(\);/, "移除自帶金鑰會中斷回合"],

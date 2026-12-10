@@ -500,11 +500,12 @@ def t_workspace_deps():
     names = [p.split("==")[0] for p in pins]
     need = ["curl_cffi", "lxml", "peewee", "protobuf", "websockets", "beautifulsoup4", "multitasking",
             "platformdirs", "pytz", "yfinance"]
-    # AutoTradeSys fork (2026-10-26): + shioaji (永豐金 SDK, its own optional group) — 19 in all
-    check(all(re.fullmatch(r"[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*", p) for p in pins) and len(pins) == 19
-          and all(n in names for n in need) and names[-1] == "yfinance" and "shioaji" in names,
-          "WORKSPACE_DEPS installs yfinance and the nine it pulls in, every one pinned, yfinance last "
-          "(19 in all with the fork's shioaji, certifi pinned directly since 0.1.37)")
+    # AutoTradeSys fork (2026-10-26): + shioaji (永豐金 SDK, its own optional group) — 20 in all since upstream's pyzmq
+    check(all(re.fullmatch(r"[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*", p) for p in pins) and len(pins) == 20
+          and all(n in names for n in need) and names[-2] == "yfinance" and names[-1] == "pyzmq" and "shioaji" in names,
+          "WORKSPACE_DEPS installs yfinance and the nine it pulls in, every one pinned, yfinance last of that group "
+          "(20 in all: certifi pinned directly since 0.1.37; pyzmq for TOUCHANCE after it since 0.1.70, check_shell_touchance; "
+          "the fork's shioaji)")
 
 
 def main():

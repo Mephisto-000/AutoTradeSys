@@ -1,4 +1,4 @@
-// shell/datasrc.js:自帶資料來源的金鑰(設定 › 資料來源)。
+// shell/datasrc.js:自帶資料來源的金鑰(0.1.71 起在資料頁金鑰區與加金鑰框;總開關關著時在 設定 › 資料來源)。
 // 守的東西:名稱白名單、值進不了第二行(.env 注入)、名字落不進交易所的命名空間(永遠不會拿去下單)、
 // list 不含值、讀-改-寫拿 .env.lock、只動自己那一塊、IPC 只收自家頁面。邏輯壞掉這裡就紅。
 // 一律用暫存 workspace,不碰 repo 根與 ~/Blave。跑法:node tests/check_shell_datasrc.js
@@ -83,6 +83,22 @@ const ds = D.createDataSrc({ envFile: ENVF, lock, strategies: () => STRATS, trad
   t("新增時不能有 null 的值", (await ds.save({ name: "NEWONE", isNew: true, fields: [{ name: "KEY", value: null }] })).error === "BAD_VALUE");
   const ed = await ds.save({ name: "FRED", isNew: false, fields: [{ name: "KEY", value: null }, { name: "TOKEN", value: "tok-1" }] });
   t("修改:KEY 原樣留著、SECRET 拿掉、TOKEN 加上、建立時間不變", ed.ok && new RegExp("^DATA_FRED_KEY='" + SECRET.replace(/[.$#+]/g, "\\$&") + "'$", "m").test(rd()) && !/DATA_FRED_SECRET/.test(rd()) && /^DATA_FRED_TOKEN='tok-1'$/m.test(rd()) && /# source FRED added=1790000000/.test(rd()));
+  { // 加金鑰框的〔修改〕帶 drop(框裡按 ✕ 拿掉的已存欄位):只拿掉這些,框開著時別處(agent)加的欄位照留
+    fs.writeFileSync(ENVF, rd().replace("DATA_FRED_TOKEN='tok-1'\n", "DATA_FRED_TOKEN='tok-1'\nDATA_FRED_AGENT='by-agent'\n"));
+    const dr = await ds.save({ name: "FRED", isNew: false, drop: ["TOKEN"], fields: [{ name: "KEY", value: "key-2" }] });
+    t("修改帶 drop:KEY 換新、TOKEN 拿掉、框外加的 AGENT 照留", dr.ok && /^DATA_FRED_KEY='key-2'$/m.test(rd()) && !/DATA_FRED_TOKEN/.test(rd()) && /^DATA_FRED_AGENT='by-agent'$/m.test(rd()));
+    t("drop 的欄名不合法 / 不是陣列 → 拒收,檔沒動", (await ds.save({ name: "FRED", isNew: false, drop: ["a b"], fields: [{ name: "KEY", value: "k3" }] })).ok === false
+      && (await ds.save({ name: "FRED", isNew: false, drop: "TOKEN", fields: [{ name: "KEY", value: "k3" }] })).error === "BAD_ARGS" && /^DATA_FRED_KEY='key-2'$/m.test(rd()));
+    { const before = rd();
+      const withNew = await ds.save({ name: "NEWD", isNew: true, drop: [], fields: [{ name: "KEY", value: "k4" }] });
+      const withMerge = await ds.save({ name: "FRED", merge: true, drop: ["AGENT"], fields: [{ name: "KEY", value: "k4" }] });
+      t("drop 只給修改用:跟 isNew 或 merge 一起送 → BAD_ARGS,檔沒動", withNew.error === "BAD_ARGS" && withMerge.error === "BAD_ARGS" && rd() === before, { withNew, withMerge });
+      const nine = await ds.save({ name: "FRED", isNew: false, drop: Array.from({ length: 9 }, (_, i) => "D" + i), fields: [{ name: "KEY", value: "k4" }] });
+      const eight = await ds.save({ name: "FRED", isNew: false, drop: Array.from({ length: 8 }, (_, i) => "D" + i), fields: [{ name: "KEY", value: "key-2" }] });
+      t("drop 最多 8 欄(同 MAX_FIELDS):9 欄 → BAD_ARGS、檔沒動;8 欄照收", nine.error === "BAD_ARGS" && eight.ok === true && /^DATA_FRED_AGENT='by-agent'$/m.test(rd()), { nine, eight }); }
+    t("修改帶 drop、來源已被刪掉 → NOT_FOUND(不重建)", (await ds.save({ name: "GONE", isNew: false, drop: [], fields: [{ name: "KEY", value: "k3" }] })).error === "NOT_FOUND");
+    await ds.save({ name: "FRED", isNew: false, fields: [{ name: "KEY", value: null }, { name: "TOKEN", value: "tok-1" }] });
+  }
   t("欄位重複 / 沒有欄位 / 太多欄位 / 形狀不對 → 拒收", (await ds.save({ name: "X1", isNew: true, fields: [{ name: "KEY", value: "a1" }, { name: "KEY", value: "b1" }] })).error === "FIELD_DUP"
     && (await ds.save({ name: "X1", isNew: true, fields: [] })).error === "BAD_ARGS" && (await ds.save({ name: "X1", isNew: true, fields: Array.from({ length: 9 }, (_, i) => ({ name: "K" + i, value: "v1" })) })).error === "BAD_ARGS"
     && (await ds.save({ name: "X1", isNew: true, fields: "KEY" })).error === "BAD_ARGS" && (await ds.save({ name: "X1", isNew: true, fields: [null] })).error === "BAD_ARGS" && (await ds.save(null)).ok === false);
@@ -117,6 +133,17 @@ const ds = D.createDataSrc({ envFile: ENVF, lock, strategies: () => STRATS, trad
   t("同一時間別的來源照樣刪得掉", (await ds.remove("POLYGON")).ok === true && !/POLYGON/.test(rd()));
   t("main.js:下單中但回報的 config 是 null 時,把 cfgNull 交給資料來源那一層", /cfgNull: !!r && r\.config === null/.test(fs.readFileSync(path.join(__dirname, "..", "shell", "main.js"), "utf8")));
   t("刪不存在的 / 名稱不合法 → 不動檔", (await ds.remove("POLYGON")).error === "NOT_FOUND" && (await ds.remove("a b")).error === "BAD_ARGS");
+  { // 金鑰只在 helper 檔讀到(strategy.py 只 import 它):「用到它的」與擋刪要跟缺金鑰列同一套判準,掃整個資料夾
+    const SD = path.join(WS, "helper_strat"), HENV = path.join(WS, "helper.env"); fs.mkdirSync(SD);
+    fs.writeFileSync(path.join(SD, "strategy.py"), "from helper import fetch\n");
+    fs.writeFileSync(path.join(SD, "helper.py"), 'import os\nKEY = os.environ["DATA_FOO_KEY"]\n');
+    const hs = D.createDataSrc({ envFile: HENV, lock, strategies: () => [{ name: "h1", displayName: "S1", file: path.join(SD, "strategy.py"), dir: SD }], trading: () => ({ live: true, amounts: { h1: 1000 } }), now: () => 1 });
+    t("helper 檔用到、還沒存:缺金鑰列寫用到它的 S1", hs.list().missing.map((m) => m.name + ":" + m.usedBy.join()).join() === "FOO:S1");
+    await hs.save({ name: "FOO", isNew: true, fields: [{ name: "KEY", value: "foo-1" }] });
+    t("helper 檔用到、存好之後:那一列照樣寫用到它的 S1", hs.list().sources.map((s) => s.name + ":" + s.usedBy.join()).join() === "FOO:S1");
+    const hb = await hs.remove("FOO");
+    t("helper 檔用到、策略正在下單有金額 → IN_USE,.env 沒動", hb.ok === false && hb.error === "IN_USE" && hb.names.join() === "S1" && /DATA_FOO_KEY/.test(fs.readFileSync(HENV, "utf8")));
+  }
   t("全程沒有兩個讀-改-寫同時拿著鎖", overlap === false);
 
   // ---- 鎖 ----
@@ -156,18 +183,57 @@ const ds = D.createDataSrc({ envFile: ENVF, lock, strategies: () => STRATS, trad
     t("S2 寫回去之後:我們那塊補上結尾行,而且再 parse 一次結果一樣(不會每存一次就多搬一點)", out.split("\n").filter((l) => l === END).length === 1 && JSON.stringify(parse(out).outside) === JSON.stringify(p.outside) && parse(out).sources.size === 1);
     t("S2 正常的檔不受影響:塊內的一般註解照舊不留、塊外的 >>> 標記照舊原樣", (() => { const ok = ["A=1", BEGIN, "# source FRED added=1", "# 手寫的註解", "DATA_FRED_KEY='k'", END, ...KEYBLK].join("\n") + "\n", q = parse(ok); return !q.outside.includes("# 手寫的註解") && KEYBLK.every((l) => q.outside.includes(l)) && q.sources.has("FRED"); })()); }
 
-  // ---- 稽核 S3:離開表單時把沒存的金鑰從 DOM 清掉 ----
-  { const rsrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "datasrc.js"), "utf8"), app = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "app.js"), "utf8");
-    t("S3 srcClear:清狀態、清輸入框的值、重畫,不搶焦點", /function srcClear\(\) \{[^\n]*SRC\.rows = \[\];[^\n]*querySelectorAll\("\.src-value"\)\.forEach\(\(el\) => \{ el\.value = ""; \}\); srcPaint\(\); \}/.test(rsrc) && !/function srcClear\(\) \{[^\n]*\.focus\(/.test(rsrc));
-    t("S3 切到別的分類、關設定都會叫 srcClear", /if \(cat === "src"\) \{ srcLoad\(\); trackFeature\("settings_datasrc"\); \} else srcClear\(\);/.test(app) && /function setClose\(\) \{[\s\S]{0,400}?srcClear\(\);/.test(app)); }
+  // ---- 稽核 S3:離開框時把沒存的金鑰從 DOM 清掉(0.1.71 起框是資料頁的 #udm,設定不再有表單) ----
+  { const rsrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "datasrc.js"), "utf8"), ud = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "userdata.js"), "utf8");
+    t("S3 關框(✕、取消、Esc、存好)一律走 udModalClose:先清 .src-value 的值再拆掉框", /function udModalClose\(\) \{[\s\S]{0,400}?\$\("udm"\)\.querySelectorAll\("\.src-value"\)\.forEach\(\(el\) => \{ el\.value = ""; \}\);[^\n]*\n\s*sc\.classList\.remove\("open"\); sc\.hidden = true; \$\("udm"\)\.textContent = "";/.test(ud));
+    t("S3 存好當下就清畫面上的值、送出的那份也丟掉;重畫框(加一欄／取代)時值只在區域變數裡搬", /K\.box\.querySelectorAll\("\.src-value"\)\.forEach\(\(v\) => \{ v\.value = ""; \}\);   \/\/ 值不留在畫面上/.test(rsrc)
+      && /inputs\.forEach\(\(x\) => x\.fields\.forEach\(\(f\) => \{ f\.value = null; \}\)\);/.test(rsrc) && /keep\.clear\(\); keyBoxGate\(K\);/.test(rsrc));
+    t("S3 值不進框的狀態(K)、不 log", !/K\.(val|value|values)\b/.test(rsrc) && !/console\./.test(rsrc)); }
 
   // ---- IPC 只收自家頁面;值不進 log / argv / userData ----
   const main = fs.readFileSync(path.join(__dirname, "..", "shell", "main.js"), "utf8");
   // 走 main.js 的 handle(channel, fn, denied):預設就過 fromOurPage,拒絕時回各自的形狀(第三個參數)
-  const handlers = [...main.matchAll(/^  handle\("(datasrc-[a-z]+)",[^\n]*$/gm)].map((m) => m[0] + "\n");
-  t("四支 datasrc IPC 都在,都走 handle()(預設過 fromOurPage),而且各自帶拒絕時的回傳形狀;沒有直接 ipcMain.handle 的", handlers.length === 4 && !/ipcMain\.handle\("datasrc-/.test(main)
+  // merge(收集腳本加金鑰框;稽核 P3-g):在拿到鎖的同一步合併。畫面不先讀清單,讀寫之間別處加的欄位不會被拿掉
+  t("merge:沒有這個來源 → 建起來", (await ds.save({ name: "MRG", merge: true, fields: [{ name: "KEY", value: "mrg-key-0001" }] })).ok === true && /DATA_MRG_KEY='mrg-key-0001'/.test(rd()));
+  t("(別處同時替 MRG 加了一欄)", (await ds.save({ name: "MRG", isNew: false, fields: [{ name: "KEY", value: null }, { name: "TOKEN", value: "tok-other-01" }] })).ok === true);
+  const mg = await ds.save({ name: "MRG", merge: true, fields: [{ name: "SECRET", value: "mrg-secret-01" }] });
+  t("merge:已有的來源照留原本的欄位(連讀寫之間別處加的 TOKEN),只設這次給的", mg.ok === true && /DATA_MRG_KEY='mrg-key-0001'/.test(rd()) && /DATA_MRG_TOKEN='tok-other-01'/.test(rd()) && /DATA_MRG_SECRET='mrg-secret-01'/.test(rd()));
+  t("merge:同一欄給新值就換掉,其他欄不動", (await ds.save({ name: "MRG", merge: true, fields: [{ name: "KEY", value: "mrg-key-0002" }] })).ok === true && /DATA_MRG_KEY='mrg-key-0002'/.test(rd()) && !/mrg-key-0001/.test(rd()) && /DATA_MRG_TOKEN=/.test(rd()));
+  t("merge:值的檢查照舊(不能用的字元 → BAD_VALUE,沒寫)", (await ds.save({ name: "MRG", merge: true, fields: [{ name: "KEY", value: "a b\nX=1" }] })).error === "BAD_VALUE" && /DATA_MRG_KEY='mrg-key-0002'/.test(rd()));
+  await ds.remove("MRG");
+
+  // ---- 0.1.71 多把一次存(策略頁缺兩把以上;設計 data-keys-in-data-page §3):同一次鎖裡寫完,全部成功或全部不寫 ----
+  { locks = 0; const before = rd();
+    const bad = await ds.saveMany([{ name: "POLY", merge: true, fields: [{ name: "KEY", value: "poly-key-0001" }] }, { name: "FREDX", merge: true, fields: [{ name: "KEY", value: "a b" }] }]);
+    t("saveMany:有一把的值不能用 → 整批不寫(.env 一個字都沒動),錯誤帶那一把的名字", bad.ok === false && bad.error === "BAD_VALUE" && bad.name === "FREDX" && rd() === before);
+    const many = await ds.saveMany([{ name: "POLY", merge: true, fields: [{ name: "KEY", value: "poly-key-0001" }] }, { name: "FREDX", merge: true, fields: [{ name: "KEY", value: "fred-key-0001" }, { name: "SECRET", value: "fred-sec-0001" }] }]);
+    t("saveMany:兩把都寫進去,只拿一次 .env.lock", many.ok === true && locks === 1 && /DATA_POLY_KEY='poly-key-0001'/.test(rd()) && /DATA_FREDX_SECRET='fred-sec-0001'/.test(rd()));
+    const dup = await ds.saveMany([{ name: "NEWA", isNew: true, fields: [{ name: "KEY", value: "aaaa-0001" }] }, { name: "POLY", isNew: true, fields: [{ name: "KEY", value: "bbbb-0001" }] }]);
+    t("saveMany:鎖裡才發現的錯(新增但已經有了)也整批不寫", dup.ok === false && dup.error === "NAME_DUP" && dup.name === "POLY" && !/DATA_NEWA_KEY/.test(rd()));
+    t("saveMany:同一個名稱給兩次、空的、不是陣列 → BAD_ARGS", (await ds.saveMany([{ name: "POLY", merge: true, fields: [{ name: "KEY", value: "x1234567" }] }, { name: "POLY", merge: true, fields: [{ name: "SECRET", value: "x1234567" }] }])).error === "BAD_ARGS"
+      && (await ds.saveMany([])).error === "BAD_ARGS" && (await ds.saveMany(null)).error === "BAD_ARGS");
+    t("keyNames:只回變數名(DATA_<來源>_<欄位>),沒有值", JSON.stringify(ds.keyNames().filter((n) => /POLY|FREDX/.test(n)).sort()) === JSON.stringify(["DATA_FREDX_KEY", "DATA_FREDX_SECRET", "DATA_POLY_KEY"]) && !ds.keyNames().some((n) => /=|poly-key/.test(n)));
+    await ds.remove("POLY"); await ds.remove("FREDX"); }
+
+  // ---- 0.1.71「用到它的」含收集腳本(job.json 的 keys;顯示名是資料名) ----
+  { const ds2 = D.createDataSrc({ envFile: ENVF, lock, strategies: () => STRATS, trading: () => TRADING, now: () => 1790000000,
+      scripts: () => [{ label: "FinMind 外資買賣超", keys: ["DATA_FINMIND_KEY"] }, { label: "外資未平倉", keys: ["DATA_COINGLASS_KEY", "DATA_ALPACA_KEY", "DATA_ALPACA_SECRET", "DATA_API_KEY"] }] });
+    await ds2.save({ name: "FINMIND", isNew: true, fields: [{ name: "KEY", value: "fm-key-0001" }] });
+    const L = ds2.list(), fm = L.sources.find((s) => s.name === "FINMIND"), cg = L.sources.find((m) => m.name === "COINGLASS"), al = L.missing.find((m) => m.name === "ALPACA");
+    t("list:收集腳本用到的來源,usedBy 有那筆資料的名字", fm && JSON.stringify(fm.usedBy) === JSON.stringify(["FinMind 外資買賣超"]));
+    t("list:策略與腳本都用到的來源,用到它的兩邊都列", cg && JSON.stringify(cg.usedBy) === JSON.stringify(["BTC 資金費率反轉", "外資未平倉"]));
+    t("list:只有腳本用到的缺金鑰列,欄名照 job.json 的 keys;交易所形狀的名字不算", al && JSON.stringify(al.fields) === JSON.stringify(["KEY", "SECRET"]) && !L.missing.some((m) => m.name === "API"));
+    const ds3 = D.createDataSrc({ envFile: ENVF, lock, strategies: () => STRATS, scripts: () => { throw new Error("x"); } });
+    t("list:讀不到腳本清單就當沒有腳本用到(不丟例外)", ds3.list().ok === true);
+    await ds2.remove("FINMIND"); }
+  const handlers = [...main.matchAll(/^  handle\("(datasrc-[a-z-]+)",[^\n]*$/gm)].map((m) => m[0] + "\n");
+  t("五支 datasrc IPC 都在(0.1.71 +datasrc-save-many),都走 handle()(預設過 fromOurPage),而且各自帶拒絕時的回傳形狀;沒有直接 ipcMain.handle 的", handlers.length === 5 && !/ipcMain\.handle\("datasrc-/.test(main)
     && /const handle = \(channel, fn, denied = null\) => ipcMain\.handle\(channel, \(e, \.\.\.a\) => \(fromOurPage\(e\) \? fn\(e, \.\.\.a\) : denied\)\);/.test(main)
-    && handlers.filter((l) => /\{ ok: false, error: "NOT_ALLOWED"[^}]*\}\);\n$/.test(l)).length === 3 && handlers.some((l) => /"datasrc-blockers"[^\n]*, \[\]\);\n$/.test(l)));
+    && handlers.filter((l) => /\{ ok: false, error: "NOT_ALLOWED"[^}]*\}\);\n$/.test(l)).length === 4 && handlers.some((l) => /"datasrc-blockers"[^\n]*, \[\]\);\n$/.test(l)));
+  t("寫金鑰的兩支 IPC(datasrc-save／datasrc-save-many)都先看 workspace 在不在,不在回 NO_WORKSPACE、不建檔",
+    ["save", "save-many"].every((c) => handlers.some((l) => new RegExp('^  handle\\("datasrc-' + c + '", \\(_e, \\w+\\) => \\(fs\\.existsSync\\(WS\\) \\? dataSrc\\.\\w+\\(\\w+\\) : \\{ ok: false, error: "NO_WORKSPACE" \\}\\)').test(l))));
+  t("收集腳本詳情判缺金鑰的那條接線:createCollect 拿到 keyNames,接的是資料來源的 keyNames(只有名稱)",
+    /createCollect\(\{[^\n]*\bkeyNames: \(\) => dataSrc\.keyNames\(\)[^\n]*\}\);/.test(main) && main.indexOf("dataSrc = require(\"./datasrc\").createDataSrc(") >= 0);
   const mod = fs.readFileSync(path.join(__dirname, "..", "shell", "datasrc.js"), "utf8");
   t("datasrc.js 不 log、不 require electron、spawn 的 argv 裡只有鎖檔路徑", !/console\.|require\("electron"\)/.test(mod) && /spawnFn\(python, \["-c", LOCK_PY, lockFile\]/.test(mod));
   const rjs = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "datasrc.js"), "utf8");

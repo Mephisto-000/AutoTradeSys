@@ -4,7 +4,7 @@
 // 為什麼長這樣:
 //   - workspace 的 `userdata/<id>/` 只有一支寫入程式 lib/userdata.py。這裡**讀**可以直接讀(meta.json、rows.jsonl),
 //     **寫**一律走 python(`-I -c` 加 sys.path.insert,同 main.js strategyDataNeed;`-I -m lib.userdata` 找不到 lib,稽核 R6)。
-//     子行程的環境拿掉 BLAVE_*(表單那條不是 agent 回合:沒有 BLAVE_TURN_ID → src=form),只補 BLAVE_AGENT_LOCAL=1。
+//     子行程的環境拿掉 BLAVE_*(表單那條不是 agent 回合:沒有 BLAVE_TURN_ID → src=form),只補 BLAVE_AGENT_LOCAL=1 與呼叫端給的 extraEnv(總開關)。
 //   - userdata/ 與 tmp/inbound/ 都是 agent 寫得到的地方:這裡讀回來的東西是不可信輸入,id 過白名單、大小有上限、字只用 textContent 畫。
 //   - 補歷史:畫面交位元組(不交路徑,同 attach.js),這裡寫成 tmp/inbound/ud_<隨機>.<副檔名>(系統產生的檔名);agent 只寫欄位對應
 //     (<同名>.map.json),摘要與寫入都由 python 從「檔案＋對應」重算(稽核 R5)。關框、拒收、寫完都當下刪檔。
@@ -19,7 +19,8 @@ const EXTS = ["csv", "txt", "parquet"];
 const MAX_BYTES = 5 * 1024 * 1024;           // = lib/userdata.py MAX_BYTES = attach.js ATTACH_MAX_BYTES
 const META_MAX = 64 * 1024, ROWS_MAX = 64 * 1024 * 1024, CODE_MAX = 512 * 1024, MAX_SETS = 200;
 const NAME_MAX = 40, LABEL_MAX = 40, MAX_FIELDS = 8;
-const FREQS = ["daily", "weekly", "none"];
+const FREQS = ["daily", "tdays", "weekly", "none"];   // tdays = 每個交易日(收集腳本;n > 3 才算過期,Wei 12-03)
+const LOCAL_DATA_RE = /\b(?:fetch_userdata|align_userdata|lib\.userdata|lib\.collect|ud_[a-z0-9]{8})\b|\bfrom\s+lib\s+import\s+[^\n]*\b(?:userdata|collect)\b/;
 const LAGS = [0, 7, 14, 30, 60];              // 發布延遲的選項(當天／1 週內／2 週內／1 個月內／2 個月內,取上限天數;設計補件 §9)
 const CALL_MS = 60 * 1000;
 const PY_CALL = "import sys; sys.path.insert(0, sys.argv[1]); from lib.userdata import main; sys.exit(main(sys.argv[2:]))";
@@ -41,12 +42,24 @@ function latestVersions(rows) {
 }
 /* 新鮮度(spec §7.4):n = 今天(資料時區)減最新一列的 date。daily n > 1 過期、weekly n > 7、none 不算。
    missing = 每天的那種從最新一列隔天到今天的日期(詳情頁「{日期}、{日期} 還沒填」);沒有列 = 不算過期(還沒開始填) */
-function freshness(meta, latest, today) {
+/* 過期(spec §10.3;Wei 12-03 補充:兩種分開算)。daily:日曆日 n > 1;weekly n > 7;none 不過期。
+   tdays(每個交易日):照台股交易日算,最新一列之後到今天的交易日超過 3 個才過期;交易日 = 週一到週五扣掉 closed
+   (lib 照 lib.data 的台股交易日曆寫的 userdata/.tw_closed.json;讀不到就只扣週末)。n 一律是日曆日(句子講的天數)。
+   missing = daily／tdays 從最新一列隔天到今天還沒有的那幾天(tdays 只列交易日)。認不得的 freq 當每天判(稽核 M5) */
+function freshness(meta, latest, today, closed) {
   if (!latest) return { n: null, stale: false, latest: null, missing: [] };
   const n = dayNum(today) - dayNum(latest.date);
-  const stale = meta.freq === "daily" ? n > 1 : meta.freq === "weekly" ? n > 7 : false;
+  const freq = FREQS.includes(meta.freq) ? meta.freq : "daily";
+  const off = closed instanceof Set ? closed : new Set();
+  const trading = [];
+  if (freq === "tdays") for (let d = dayNum(latest.date) + 1; d <= dayNum(today); d++) {
+    const wd = new Date(d * 86400000).getUTCDay();
+    if (wd !== 0 && wd !== 6 && !off.has(numDay(d))) trading.push(numDay(d));
+  }
+  const stale = freq === "daily" ? n > 1 : freq === "tdays" ? trading.length > 3 : freq === "weekly" ? n > 7 : false;
   const missing = [];
-  if (stale && meta.freq === "daily") for (let d = dayNum(latest.date) + 1; d <= dayNum(today); d++) missing.push(numDay(d));
+  if (stale && freq === "daily") for (let d = dayNum(latest.date) + 1; d <= dayNum(today); d++) missing.push(numDay(d));
+  if (stale && freq === "tdays") missing.push(...trading);
   return { n, stale, latest: latest.date, missing };
 }
 // 晚填(spec §5 N1):存檔時刻那種列,known_at 比「date 隔天 00:00(資料時區)」晚至少一天
@@ -112,6 +125,22 @@ function bornDay(meta, ms) {
   const c = Date.parse((meta && meta.created_at) || "");
   return isFinite(c) && c <= ms ? dayIn(meta.tz, c) : dayIn(meta && meta.tz, ms);
 }
+// 腳本資料抓不到(清單「失敗」那幾種)/ 要出舊資料句的資料(過期,或腳本抓不到而且已經有值)
+const scFailed = (s) => !!(s && s.sc && s.sc.state === "fail");
+const isOld = (s) => !!(s && (s.stale || (scFailed(s) && s.latest)));
+const TW_CLOSED_MAX = 40;
+function twClosedFrom(read) {
+  let d; try { d = JSON.parse(read()); } catch (_) { return new Set(); }
+  const years = Array.isArray(d && d.years) ? d.years.filter((y) => Number.isInteger(y)) : [];
+  const out = new Set(), per = new Map();
+  for (const x of Array.isArray(d && d.closed) ? d.closed : []) {
+    if (typeof x !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x) || numDay(dayNum(x)) !== x) continue;
+    const y = Number(x.slice(0, 4)), wd = new Date(dayNum(x) * 86400000).getUTCDay();
+    if (!years.includes(y) || wd === 0 || wd === 6) continue;
+    out.add(x); per.set(y, (per.get(y) || 0) + 1);
+  }
+  return [...per.values()].some((n) => n > TW_CLOSED_MAX) ? new Set() : out;
+}
 /* ── 純邏輯到此 ── */
 
 function tzOffsetMin(tz, ms) {
@@ -128,6 +157,7 @@ function createUserData(opts) {
   const inbound = () => path.join(opts.ws, "tmp", "inbound");
   // 這個行程自己寫進 tmp/inbound/ 的檔 → sha256:plan／apply 前比對,agent 在上傳到摘要之間改寫資料檔也擋得到(稽核 S1 建議)
   const written = new Map();
+  const warned = new Set(), log = opts.log || (() => {});
   const sha = (p) => { try { return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex"); } catch (_) { return null; } };
   const untouched = (file, p) => written.has(file) && sha(p) === written.get(file);
 
@@ -150,22 +180,30 @@ function createUserData(opts) {
     } catch (e) { if (e.code !== "ENOENT") return { id, broken: true }; }
     const fields = meta.fields.filter((f) => f && typeof f.key === "string").slice(0, MAX_FIELDS)
       .map((f) => ({ key: f.key, label: String(f.label || f.key).slice(0, LABEL_MAX) }));
-    return { id, meta: { id, name: meta.name.slice(0, NAME_MAX), freq: FREQS.includes(meta.freq) ? meta.freq : "none", tz: meta.tz || "Asia/Taipei", fields, created_at: meta.created_at || null }, rows };
+    if (!FREQS.includes(meta.freq) && !warned.has(id)) { warned.add(id); log(`userdata: ${id} has an unknown freq — judged as daily`); }
+    const freq = FREQS.includes(meta.freq) ? meta.freq : String(meta.freq == null ? "" : meta.freq).slice(0, 16);
+    const kind = meta.kind === "script" ? "script" : "manual";
+    return { id, meta: { id, name: meta.name.slice(0, NAME_MAX), freq, kind, tz: meta.tz || "Asia/Taipei", fields, created_at: meta.created_at || null }, rows };
   }
   function ids() {
     try { return fs.readdirSync(base()).filter((n) => ID_RE.test(n)).sort().slice(0, MAX_SETS); } catch (_) { return []; }
   }
   // 哪些策略的程式碼裡出現這些 id(資料夾裡所有 .py,同 datasrc.js stratUses 的掃法)
+  function stratList() { try { return (opts.strategies && opts.strategies()) || []; } catch (_) { return []; } }   // 讀不到就當沒有人用
+  // 一支策略資料夾裡全部 .py 的內容(最多 50 支、每支 ≤ CODE_MAX、只認一般檔);讀不到回 null
+  function codeOf(dir) {
+    let code = "";
+    try {
+      for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".py")).slice(0, 50)) {
+        const st = fs.lstatSync(path.join(dir, f)); if (st.isFile() && st.size <= CODE_MAX) code += fs.readFileSync(path.join(dir, f), "utf8");
+      }
+    } catch (_) { return null; }
+    return code;
+  }
   function usage(idList) {
     const out = new Map(idList.map((n) => [n, []]));
-    let strategies = []; try { strategies = (opts.strategies && opts.strategies()) || []; } catch (_) { /* 讀不到就當沒有人用 */ }
-    for (const s of strategies) {
-      let code = "";
-      try {
-        for (const f of fs.readdirSync(s.dir).filter((x) => x.endsWith(".py")).slice(0, 50)) {
-          const st = fs.lstatSync(path.join(s.dir, f)); if (st.isFile() && st.size <= CODE_MAX) code += fs.readFileSync(path.join(s.dir, f), "utf8");
-        }
-      } catch (_) { continue; }
+    for (const s of stratList()) {
+      const code = codeOf(s.dir); if (code == null) continue;
       for (const n of idList) if (code.includes(n)) out.get(n).push({ name: s.name, label: String(s.displayName || s.name).slice(0, 80) });
     }
     return out;
@@ -175,12 +213,17 @@ function createUserData(opts) {
     try { const t = opts.trading && opts.trading(); if (!t || !t.live) return null; if (t.cfgNull) return UNREAD; return t.amounts && typeof t.amounts === "object" ? t.amounts : {}; }
     catch (_) { return null; }
   }
-  function summary(s, use) {
+  // 台股休市日(lib.collect 照 lib.data 的交易日曆寫;只有「每個交易日」用得到)。讀不到 = 空集合,只扣週末。
+  // 這個檔在 workspace(agent 寫得到):只認 years 範圍內的平日,任一年超過 TW_CLOSED_MAX 天就整份不用(把平日全寫成休市
+  // 會讓資料永遠不過期;台股一年平日休市約 15–20 天;稽核複審 P3)
+  function twClosed() { return twClosedFrom(() => readCapped(path.join(base(), ".tw_closed.json"), 64 * 1024)); }
+  function summary(s, use, closed) {
     const lv = latestVersions(s.rows), dates = [...lv.keys()].sort(), latest = dates.length ? lv.get(dates[dates.length - 1]) : null;
     const today = dayIn(s.meta.tz, now());
-    const f = freshness(s.meta, latest, today);
-    return { id: s.id, name: s.meta.name, freq: s.meta.freq, fields: s.meta.fields, latest: latest ? { date: latest.date, values: latest.values } : null,
-      count: lv.size, n: f.n, stale: f.stale, missing: f.missing, usedBy: use };
+    const f = freshness(s.meta, latest, today, s.meta.freq === "tdays" ? (closed || twClosed()) : null);
+    const sc = s.meta.kind === "script" && opts.collect ? opts.collect.status(s.id, f.stale) : null;
+    return { id: s.id, name: s.meta.name, freq: s.meta.freq, kind: s.meta.kind, fields: s.meta.fields, latest: latest ? { date: latest.date, values: latest.values } : null,
+      count: lv.size, n: f.n, stale: f.stale, missing: f.missing, usedBy: use, sc };
   }
 
   function call(args, input) {
@@ -188,7 +231,7 @@ function createUserData(opts) {
       if (!opts.python || !fs.existsSync(opts.python)) return done({ ok: false, error: "NO_ENGINE" });
       const env = {};
       for (const [k, v] of Object.entries(process.env)) if (!k.startsWith("BLAVE_")) env[k] = v;
-      env.BLAVE_AGENT_LOCAL = "1"; env.PYTHONIOENCODING = "utf-8";
+      env.BLAVE_AGENT_LOCAL = "1"; env.PYTHONIOENCODING = "utf-8"; Object.assign(env, opts.extraEnv);
       let child, out = "", finished = false;
       const finish = (r) => { if (finished) return; finished = true; clearTimeout(tm); done(r); };
       try { child = (opts.spawnFn || spawn)(opts.python, ["-I", "-c", PY_CALL, opts.ws, ...args], { cwd: opts.ws, env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true }); }
@@ -225,10 +268,36 @@ function createUserData(opts) {
   }
 
   return {
+    // 這支策略用到哪幾筆資料(判準同 usage:資料夾裡的 .py 出現這台電腦上某筆資料的 id 字面值)。送上雲端前擋用(雲端主機讀不到這台電腦的資料)
+    strategyUses(name) {
+      const s = stratList().find((x) => x && x.name === name); if (!s) return [];
+      const code = codeOf(s.dir); if (code == null) return [];
+      return ids().filter((n) => code.includes(n));
+    },
+    /* 送上雲端前擋(spec data-sources-scripts §12-2):同一套掃法(codeOf),判準多了讀用戶資料的寫法本身——
+       fetch_userdata、align_userdata、lib.userdata、lib.collect、from lib import … userdata／collect,以及任何 ud_ id 字面值
+       (不只這台電腦現有的)。讀不到策略檔 = 不擋(雲端收件端 missing_modules(local=False) 還有一道) */
+    usesLocalData(name) {
+      const s = stratList().find((x) => x && x.name === name); if (!s) return false;
+      const code = codeOf(s.dir); if (code == null) return false;
+      return LOCAL_DATA_RE.test(code);
+    },
+    /* 收集腳本用到的金鑰(資料頁金鑰區「用到它的」;datasrc.js list 的 scripts):[{ id, label: 資料名, keys: [DATA_…] }]。
+       只讀 meta.json 與 job.json(不讀資料列);名字只拿來顯示,一律 textContent */
+    scriptKeys() {
+      if (!opts.collect) return [];
+      const out = [];
+      for (const id of ids()) {
+        const j = opts.collect.job(id); if (!j || !j.keys.length) continue;
+        let m = null; try { m = JSON.parse(readCapped(path.join(base(), id, "meta.json"), META_MAX)); } catch (_) { continue; }
+        if (m && m.id === id && m.kind === "script" && typeof m.name === "string") out.push({ id, label: m.name.slice(0, NAME_MAX), keys: j.keys.map((k) => k.name) });
+      }
+      return out;
+    },
     list() {
       const sets = ids().map(readSet).filter((s) => s && !s.broken);
-      const use = usage(sets.map((s) => s.id));
-      return { ok: true, sets: sets.map((s) => summary(s, use.get(s.id))).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) };
+      const use = usage(sets.map((s) => s.id)), closed = sets.some((s) => s.meta.freq === "tdays") ? twClosed() : null;
+      return { ok: true, sets: sets.map((s) => summary(s, use.get(s.id), closed)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) };
     },
     detail(id) {
       const s = readSet(id); if (!s) return { ok: false, error: "NOT_FOUND" }; if (s.broken) return { ok: false, error: "BROKEN" };
@@ -241,6 +310,7 @@ function createUserData(opts) {
       for (const [d, vs] of byDate) for (let i = 1; i < vs.length; i++) revisions.push({ at: vs[i].known_at, date: d, from: vs[i - 1].values, to: vs[i].values });
       revisions.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
       const sum = summary(s, usage([id]).get(id));
+      if (sum.sc && !sum.sc.broken && opts.collect.pendingFor) sum.sc.pending = opts.collect.pendingFor(id);   // 只有詳情頁要「新版本還沒確認」
       return { ok: true, ...sum, rows, revisions: revisions.slice(0, 50), earliest: dates.length ? dates[dates.length - 1] : null, spans: forcedSpans(lv), born: bornDay(s.meta, now()),
         seq: s.rows.reduce((m, r) => Math.max(m, r.seq || 0), 0), today: dayIn(s.meta.tz, now()) };
     },
@@ -271,15 +341,17 @@ function createUserData(opts) {
       return out.slice(0, 5);
     },
     // 這幾支策略用到、而且過期的資料(策略頁那一句、自動下單頁那一句)
+    // 這幾支策略用到、而且過期的資料(策略頁那一句、自動下單頁那一句)。腳本資料抓不到(失敗三種任一)也算,句子換成「抓不到」(spec §10.4)
     stale(names) {
       const want = Array.isArray(names) ? new Set(names.filter((n) => typeof n === "string")) : null;
       const r = this.list();
-      return r.sets.filter((s) => s.stale && (!want || s.usedBy.some((u) => want.has(u.name))))
-        .map((s) => ({ id: s.id, name: s.name, n: s.n, latest: s.latest ? s.latest.date : null, usedBy: s.usedBy.map((u) => u.name) }));
+      return r.sets.filter((s) => isOld(s) && (!want || s.usedBy.some((u) => want.has(u.name))))
+        .map((s) => ({ id: s.id, name: s.name, n: s.n, latest: s.latest ? s.latest.date : null, usedBy: s.usedBy.map((u) => u.name), kind: s.kind, failed: scFailed(s) }));
     },
     tradeStale() {
       const amounts = tradingNow(); if (!amounts || amounts === UNREAD) return [];
-      return tradeStale(this.list().sets, amounts).map((s) => ({ id: s.id, name: s.name, n: s.n, latest: s.latest ? s.latest.date : null }));
+      return tradeStale(this.list().sets.map((s) => ({ ...s, stale: isOld(s) })), amounts)
+        .map((s) => ({ id: s.id, name: s.name, n: s.n, latest: s.latest ? s.latest.date : null, kind: s.kind, failed: scFailed(s) }));
     },
     /* 新增(表單):{ name, freq, fields: [標籤…], rows?: [{ date, values: [字串…] }], publish?: 天數 }。先建,再寫第一筆／貼上的列;
        寫失敗就把剛建的整筆刪掉(不留一筆半套的資料),錯誤原樣交回(NEED_PUBLISH = 要問發布延遲) */
@@ -307,6 +379,7 @@ function createUserData(opts) {
     async add(input) {
       const i = input && typeof input === "object" ? input : {};
       const s = readSet(i.id); if (!s || s.broken) return { ok: false, error: "NOT_FOUND" };
+      if (s.meta.kind === "script") return { ok: false, error: "SCRIPT_DATA" };   // 腳本抓的不能手動填(lib 也擋)
       const keys = s.meta.fields.map((f) => f.key);
       const entries = rowsIn(i.rows, keys);
       if (!entries || !entries.length) return { ok: false, error: "BAD_ROWS" };
@@ -410,4 +483,4 @@ function rowsIn(rows, keys) {
   return out;
 }
 
-module.exports = { createUserData, bornDay, ID_RE, INBOUND_RE, MAX_BYTES, LAGS, FREQS, dayIn, latestVersions, freshness, isLate, rowTag, needsPublish, medianGap, parsePaste, forcedSpans, tradeStale, rowsIn, PY_CALL };
+module.exports = { createUserData, bornDay, LOCAL_DATA_RE, isOld, scFailed, twClosedFrom, TW_CLOSED_MAX, ID_RE, INBOUND_RE, MAX_BYTES, LAGS, FREQS, dayIn, latestVersions, freshness, isLate, rowTag, needsPublish, medianGap, parsePaste, forcedSpans, tradeStale, rowsIn, PY_CALL };

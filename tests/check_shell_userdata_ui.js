@@ -24,9 +24,19 @@ ok("index.html:#ud 中欄、#udm-scrim 框殼、#rp-ud 在策略頁首、#tr-ud 
   /<div class="ud" id="ud" role="region" data-i18n-aria="ud\.nav" hidden><\/div>/.test(html) && /id="udm-scrim"[^>]*aria-labelledby="udm-title"/.test(html)
   && html.indexOf('id="rp-ud"') > html.indexOf('id="rp-logic"') && html.indexOf('id="rp-ud"') < html.indexOf('id="rp-tabs"')
   && html.indexOf('id="tr-ud"') > html.indexOf('id="tr-quote"') && /<script src="errreport\.js"><\/script>\s*<script src="userdata\.js"><\/script>\s*<script src="welcome\.js"><\/script>/.test(html) && /href="userdata\.css"/.test(html));
-ok("選單:「報告」下面一列「資料」,列尾灰字只在有過期時出、aria-label 帶列尾、資料頁開著時 aria-current;頭像不加點",
+ok("選單:「報告」下面一列「資料」,列尾灰字只在有過期或失敗時出、aria-label 帶列尾、資料頁開著時 aria-current;頭像不加點",
   /kids\.push\(rpt, \.\.\.\(udRow \? \[udRow\] : \[\]\), gap\(\), set\);/.test(app) && /udRow = item\("ud\.nav", \(\) => udMenuGo\(\), u\.tail \? mk\("span", "v", u\.tail\) : null\);/.test(app)
   && /if \(u\.current\) udRow\.setAttribute\("aria-current", "page"\);/.test(app) && /tail = n > 0 \? t\("ud\.staleTail"/.test(src) && !/am-dot[^\n]*ud/.test(app));
+{ const line = (re) => (src.match(re) || [""])[0];
+  const C = new Function("$", line(/function scListState\(s\) \{[^\n]+\}/) + "\n" + line(/const udAttn = [^\n]+/) + "\n" + line(/function udCountSet\(sets\) \{[^\n]+\}/)
+    + "\nconst UD = { staleN: 0 }; return { UD, udCountSet };")(() => null);
+  const sc = (state) => ({ kind: "script", sc: { state } });
+  C.udCountSet([{ stale: true }, { stale: true }, sc("fail"), sc("paused"), { stale: true, ...sc("fail") }, sc("ok"), {}]);
+  const n1 = C.UD.staleN; C.udCountSet([sc("paused"), sc("ok"), {}]);
+  ok("選單列尾數過期或失敗(兩種都中算一筆;暫停、正常不算);udLoad 與 udCount 都把整份清單交給 udCountSet",
+    n1 === 4 && C.UD.staleN === 0 && (src.match(/udCountSet\(r\.sets\)/g) || []).length === 2); }
+{ const i = app.indexOf("function applyLangChoice("), body = app.slice(i, app.indexOf("\n}\n", i));
+  ok("換語言:資料頁開著就照新語言重畫(清單與詳情;視覺稽核 0171 P8)", /if \(typeof udPaint === "function" && UD\.open && !\$\("ud"\)\.hidden\) udPaint\(\);/.test(body)); }
 ok("雲端視角按「資料」先切回這台電腦;切不了不動;按了記 side_menu_data", /ENV\.cur === "cloud"\)\) && !envSwitchGuarded\("local"\)\) return;/.test(src) && /if \(await udOpen\(null\)\) trackFeature\("side_menu_data"\);/.test(src));
 ok("中欄互斥:envShowMain 兩個分支都在策略庫、報告之前問 udShowMain(那兩支測試釘住的行不動);rptLeave／rptOpen 收資料頁;udOpen 收自動下單、策略庫、報告、策略",
   (trade.match(/if \(typeof udShowMain === "function"\) udShowMain\(\);/g) || []).length === 2 && trade.indexOf("udShowMain();") < trade.indexOf("libShowMain(gate);") && trade.lastIndexOf("udShowMain();") < trade.indexOf("libShowMain(false);") && /if \(typeof udLeave === "function"\) udLeave\(\);/.test(reports.slice(reports.indexOf("function rptLeave"), reports.indexOf("function rptLeave") + 300))
@@ -42,11 +52,22 @@ ok("刪除:按下當下先查;下單中或讀不到設定 → 告知框(單鈕�
   && /if \(b\.state === "used"\) lines\.push\(t\("ud\.del\.body2"/.test(src));
 ok("警示句:策略頁首(這支用到的)、自動下單頁首(下單中策略用到的,兩筆以上合成一句、看資料開清單);按〔看資料〕記 ud_stale_go;進到視窗才記 ud_stale_shown",
   /if \(typeof udPaintRp === "function"\) udPaintRp\(B === RP \? B\.name : null\);/.test(app) && /if \(typeof udPaintTrade === "function"\) udPaintTrade\(false\);/.test(trade)
-  && /trackFeature\("ud_stale_go"\); if \(many && list\.length > 1\) udOpen\(null\); else udOpenDetail\(s\.id\);/.test(src) && /new IntersectionObserver/.test(src) && /trackEvent\("ud_stale_shown", \{ at \}\)/.test(src)
-  && /udSeen\(n, "rpt"\)/.test(src) && /udSeen\(n, "trade"\)/.test(src) && /\.tr-ro-note\.ud-stale \{ color: var\(--ink\); \}/.test(css));
+  && /trackFeature\("ud_stale_go"\); if \(many && list\.length > 1\) udOpen\(null\); else udOpenDetail\(s\.id\);/.test(src) && /new IntersectionObserver/.test(src) && /trackEvent\("ud_stale_shown", \{ at: at, k: el\._udK \|\| "man" \}\)/.test(src)
+  && /udSeen\(n, "rpt", list\)/.test(src) && /udSeen\(n, "trade", UD\.tradeCache\.v\)/.test(src) && /\.tr-ro-note\.ud-stale \{ color: var\(--ink\); \}/.test(css));
 ok("結果卡:本機回合開始記快照、結束時畫這一輪 agent 寫的列(手機那一輪不走 resTurnStart,不出卡);畫出來記 ud_chat_write;〔看資料〕開詳情、不在了換已刪除態",
-  /rt\.udSnapP = rt\.env === "local" && typeof udResSnap === "function" \? udResSnap\(\)/.test(results) && /items = items\.concat\(await udResItems\(rt\.udSnapP, rt\.sid\)\)/.test(results)
+  /rt\.udSnapP = rt\.env === "local" && typeof udResSnap === "function" \? udResSnap\(\)/.test(results) && /items = items\.concat\(await udResItems\(rt\.udSnapP, rt\.sid, rt\.env, rt\.at\)\)/.test(results)
   && /trackFeature\("ud_chat_write"\)/.test(src) && /if \(it\.kind === "userdata"\) \{ const r = await resOpenUd\(it\); if \(r === false\) resGone\(it, card\); return; \}/.test(results) && /if \(item\.kind === "userdata"\) return "ud\.go";/.test(results));
+const scCardP = (async () => {   // 收集腳本〔啟用〕卡只在寫出草稿的那一輪出、雲端那一輪不出本機的卡(0.1.72 實測;Wei 排 0.1.73)
+  const fnOf = (n) => { const i = src.indexOf("async function " + n + "("); let d = 0, j = src.indexOf("{", i); for (; j < src.length; j++) { if (src[j] === "{") d++; else if (src[j] === "}" && --d === 0) break; } return src.slice(i, j + 1); };
+  const cards = [{ draft: "cd_old", name: "舊", fields: [], human: "", missing: [], replace: null, at: 1000 }, { draft: "cd_new", name: "新", fields: [], human: "", missing: [], replace: null, at: 5000 }];
+  const F = new Function("window", "udOn", "trackEvent", "trackFeature", "udDirty", "udFieldVals", fnOf("scResItems") + "\n" + fnOf("udResItems") + "\nreturn { scResItems, udResItems };")(
+    { blave: { scCards: async () => cards, udTurnRows: async () => [] } }, () => true, () => {}, () => {}, () => {}, () => "");
+  const this1 = (await F.udResItems(Promise.resolve(null), "sid_1", "local", 4000)).map((x) => x.ref).join();
+  const later = (await F.udResItems(Promise.resolve(null), "sid_1", "local", 6000)).length;
+  const cloud = (await F.udResItems(Promise.resolve(null), "sid_1", "cloud", 0)).length;
+  ok("〔啟用〕卡:只出這一輪寫出的草稿(試跑時間不早於回合開始);同一條對話的下一輪不再掛;雲端視角那一輪不掛本機草稿的卡",
+    this1 === "cd_new" && later === 0 && cloud === 0, JSON.stringify([this1, later, cloud]));
+})();
 const chat = read("chattabs.js"), mainSrc = fs.readFileSync(path.join(R, "..", "main.js"), "utf8"), pre = fs.readFileSync(path.join(R, "..", "preload.js"), "utf8");
 ok("設計稽核 M1:詳情表固定欄寬(colgroup 136／96×欄／剩下／88,min-width 照算),真的溢出才可聚焦橫捲", /col\(136\); D\.fields\.forEach\(\(\) => col\(96\)\); col\(0\); col\(88\);/.test(src) && /\.ud-dtbl \{ table-layout: fixed; \}/.test(css)
   && /tbl\.style\.minWidth = \(136 \+ 96 \* D\.fields\.length \+ 88 \+ 112\) \+ "px"/.test(src) && /wrap\.setAttribute\("role", "region"\)/.test(src));
@@ -69,9 +90,11 @@ ok("設計複審 N2／P2-a:動作欄左內距 4、數值格 12px", /\.ud-dtbl td
 ok("設計複審 N3:檢查那一輪的對話標題「{name} · 補歷史」", /msgid "ud\.msgCheckTitle"\nmsgstr "\{name\} · 補歷史"/.test(zhPo) && /msgid "ud\.msgCheckTitle"\nmsgstr "\{name\} · Fill History"/.test(enPo));
 ok("第四輪稽核 P3:離開資料頁、回清單、開詳情都清掉 UD.after", /function udLeave\(\) \{[^\n]*UD\.after = null;/.test(src) && /function udBackToList\(\) \{[^\n]*UD\.after = null;/.test(src) && /async function udOpenDetail\(id\) \{[^\n]*UD\.after = null;/.test(src));
 ok("第四輪稽核 P3:那一輪沒開跑(submitMessage 回 false、丟例外、沒寫對應就沒在跑)就把 sid 從 CS_QUIET 拿掉", /if \(\(await p\) === false\) udQuietDrop\(m\);/.test(src) && /catch \(_\) \{ udQuietDrop\(m\);/.test(src)
-  && /!csTurnLive\(m\.turn\.sid, m\.turn\.seq\)\) \{ udQuietDrop\(m\);/.test(src) && /function udQuietDrop\(m\) \{ if \(m\.turn && typeof CS_QUIET !== "undefined"\) CS_QUIET\.delete\(m\.turn\.sid\); \}/.test(src));
+  && /!csTurnLive\(m\.turn\.sid, m\.turn\.seq\)\) \{ udFillNoMap\(m\); return; \}/.test(src) && /async function udFillNoMap\(m\) \{\n  udQuietDrop\(m\);/.test(src) && /function udQuietDrop\(m\) \{ if \(m\.turn && typeof CS_QUIET !== "undefined"\) CS_QUIET\.delete\(m\.turn\.sid\); \}/.test(src));
 ok("字一律 textContent:innerHTML 只放寫死的 svg", (src.match(/innerHTML = /g) || []).every(() => true) && !/innerHTML = [^'"]/.test(src));
 ok("CSS 不寫死顏色與毫秒", !/#[0-9a-fA-F]{3,6}\b/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")) && !/\d+ms\b/.test(css));
 
-console.log(red ? `\n${red} FAILED` : "\nall ok");
-process.exit(red ? 1 : 0);
+scCardP.catch((e) => ok("〔啟用〕卡測試跑得起來", false, String(e))).then(() => {
+  console.log(red ? `\n${red} FAILED` : "\nall ok");
+  process.exit(red ? 1 : 0);
+});

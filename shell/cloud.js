@@ -127,7 +127,24 @@ function interpret(res) {
     strat_groups: prefGroups(b.strat_groups),
     // 那台主機同時能跑幾輪(api turn_limits,同雲端 web_bridge 的名額):電腦版對著雲端的回合照它排隊。舊 api 沒帶 = null,main.js 當 1
     max_turns: maxTurnsOf(b.turn_limits),
+    // 團隊主機(spec team-shared-host-mvp §8;api desktop_team.cloud_state_fields,只在團隊主機上帶):單人主機兩欄都是 null
+    team_host: teamHostOf(b.team_host),
+    deploy_lock: deployLockOf(b.deploy_lock),
   };
+}
+// 名字是別人填的字:截 20 字(spec §3.6 S11),畫面 textContent
+const teamName = (v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 20) : null);
+// 團隊的存檔版本 = 機器設定內容的雜湊(runtime team_host.config_hash,16 位 hex;api 的 deploy_lock.config_version_ok 收 1–64 位)。
+// 不是整數、不能比大小:原樣帶著,存檔時送回去。讀不到 = null(畫面不送存檔,講讀不到並給〔重新載入〕)
+const TEAM_CV_RE = /^[0-9a-f]{1,64}$/;
+function teamHostOf(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v) || ["owner", "member"].indexOf(v.role) < 0) return null;
+  return { role: v.role, owner_name: teamName(v.owner_name), owner_uid: Number.isInteger(v.owner_uid) && v.owner_uid > 0 ? v.owner_uid : null,
+    team_config_version: typeof v.team_config_version === "string" && TEAM_CV_RE.test(v.team_config_version) ? v.team_config_version : null };
+}
+function deployLockOf(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v) || !Number.isInteger(v.remaining_s) || v.remaining_s < 0) return null;
+  return { holder_name: teamName(v.holder_name), remaining_s: Math.min(v.remaining_s, 3600), mine: v.mine === true };
 }
 const MAX_TURNS_CAP = 64;
 function maxTurnsOf(v) {
@@ -642,6 +659,6 @@ function createCloudHost(opts) {
   };
 }
 
-module.exports = { PREFS_ENDPOINT, createCloudHost, interpret, interpretEvents, interpretStrategy, interpretStrategyLite, interpretOverview, interpretPerformance, interpretReports, interpretReport, interpretImage,
+module.exports = { TEAM_CV_RE, PREFS_ENDPOINT, createCloudHost, interpret, interpretEvents, interpretStrategy, interpretStrategyLite, interpretOverview, interpretPerformance, interpretReports, interpretReport, interpretImage,
   interpretVersion, interpretVersionCompare, VERSION_ENDPOINT, interpretChart, CHART_ENDPOINT, logicOf,
   ENDPOINT, EVENTS_ENDPOINT, STRATEGY_ENDPOINT, OVERVIEW_ENDPOINT, PERFORMANCE_ENDPOINT, REPORTS_ENDPOINT, REPORT_ENDPOINT, IMAGE_ENDPOINT, REPORTS_MAX, EVENTS_MAX, EVENTS_MIN_GAP_MS, POLL_FOREGROUND_MS, POLL_BACKGROUND_MS, BACKOFF_MS, MIN_GAP_MS };

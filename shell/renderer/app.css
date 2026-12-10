@@ -87,8 +87,8 @@
   font-size: 14px; font-weight: 500; text-align: left;
   transition: background var(--motion-fast) var(--ease-standard);
 }
-.mk-opt:hover { background: var(--surface-control-on); border-color: var(--border-frame); }
-.mk-opt[aria-pressed="true"] { background: var(--surface-control-on); border-color: var(--active-line); font-weight: 600; }
+.mk-opt:hover { background: var(--surface-muted); border-color: var(--border-frame); }
+.mk-opt[aria-pressed="true"] { background: var(--surface-muted); border-color: var(--active-line); font-weight: 600; }
 /* 引擎還在連:卡頂一行狀態(14 的圓環＋字＋右側文字鈕);沒有內容時整行不佔位 */
 .cn-wait { display: flex; align-items: center; gap: var(--space-8); margin: 0 0 var(--space-12); font-size: 12px; line-height: 1.5; color: var(--ink-2); }
 .cn-wait:empty { display: none; }
@@ -230,7 +230,7 @@
 .pane-chat {
   width: var(--chat-w, 452px); flex: 0 0 auto;
   background: var(--surface-card);
-  /* light 下 white↔surface 只差一階、幾乎看不出欄界,補一條 hairline(與側欄右緣同語言) */
+  /* light 下地色↔卡面只有 1.13:1,欄界補一條 hairline(與側欄右緣同語言) */
   border-left: 1px solid var(--border-hairline);
   display: flex; flex-direction: column; min-height: 0;
 }
@@ -286,7 +286,7 @@
 .chat-input {
   /* 直向:上 textarea、下工具列。外框、半徑、內距都不變,總高約 +36px。 */
   display: flex; flex-direction: column; align-items: stretch; gap: var(--space-4);
-  border: 1px solid var(--border-frame); border-radius: var(--radius-md);
+  border: 1px solid var(--border-field); border-radius: var(--radius-md);
   background: var(--surface-field);
   padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12);
 }
@@ -513,6 +513,9 @@ button, textarea, input, a { -webkit-app-region: no-drag; }
 .btn-fill, .btn-out { position: relative; }
 /* 單獨一行、上下有空的文字鈕補到 44 高(QA 0158 P3-5;spec p3-0160 §7):只掛在點名的那幾顆,句中、表內緊鄰別的控件的文字鈕不擴,免得蓋到鄰居 */
 .btn-quiet.hit44::before { inset: calc(50% - 22px) -4px; }
+/* 熱區 44×44:置中固定 44 高、寬至少 44(字短也補到 44),不看字的行盒、不改視覺。要的鈕掛 .hit44sq;其餘三組是既有的容器選擇器(同網頁 .busy-fix::before)。
+   .busy-fix 放最後:tests/check_shell_busy_lock.js 從這條讀 */
+.btn-quiet.hit44sq::before, .rp-ho-acts .btn-quiet::before, .ph-links .btn-quiet::before, .busy-fix::before { inset: auto; left: 50%; top: 50%; width: max(44px, calc(100% + 8px)); height: 44px; transform: translate(-50%, -50%); }
 .btn-fill::before, .btn-out::before { content: ""; position: absolute; inset: -7px; }
 
 /* 聊天欄的空狀態:只有一句話。起手範例鈕在中欄(.main-empty)。 */
@@ -662,8 +665,8 @@ button, textarea, input, a { -webkit-app-region: no-drag; }
   font-size: 13px; line-height: 1.4; text-align: left; color: var(--ink-2);
   transition: background var(--motion-fast) var(--ease-standard);
 }
-/* canon › Studio 側欄目前項:hover 卡面、目前項 control-on——muted 在亮色比目前項的白底還重,暗色又跟目前項同值 */
-.strat-row:hover { background: var(--surface-card); color: var(--ink); }
+/* canon › Studio 側欄目前項:hover 卡面色半透明、目前項 control-on——muted 在亮色比目前項的白底還重,暗色又跟目前項同值;卡面直接填在亮色跟目前項同值 */
+.strat-row:hover { background: color-mix(in srgb, var(--surface-card) 50%, transparent); color: var(--ink); }
 .strat-row[aria-current="true"], .strat-row[aria-current="page"] { background: var(--surface-control-on); color: var(--ink); font-weight: 600; }   /* 側欄入口(自動下單 / 策略庫 / 報告)用 page:nav 的正確語意 */
 /* 名字是識別字(snake_case),過長截尾;數字靠右、等寬,上下列才對得齊 */
 .strat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -727,7 +730,6 @@ button, textarea, input, a { -webkit-app-region: no-drag; }
 /* 搬家的鈕列(handoff.js hoJobPaint):不是 live region;文字鈕之間 12,熱區 44(同 .busy-fix::before)。句子裡不放鈕 */
 .rp-ho-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-12); margin: var(--space-4) 0 0; font-size: 12px; }
 .rp-ho-acts .btn-quiet { font-size: inherit; min-height: 44px; }
-.rp-ho-acts .btn-quiet::before { inset: auto; left: 50%; top: 50%; width: max(44px, calc(100% + 8px)); height: 44px; transform: translate(-50%, -50%); }
 .rp-ho-note .spin16 { vertical-align: -3px; margin-right: var(--space-8); }
 .rp-ho-note.ink { color: var(--ink); }   /* 剛加進策略組合、還沒開始下單那句:給錯過的人看,升正文墨色(先例:自動下單頁重開那條原因行) */
 /* 並排比較(hoCmpTable;spec §4):hidden 容器,〔看兩邊數字〕aria-controls 開合。數字 mono 靠右、不上紅綠;資料來源那格可折行 */
@@ -796,7 +798,7 @@ button, textarea, input, a { -webkit-app-region: no-drag; }
 .rp-tab:disabled { color: var(--ink-disabled); cursor: not-allowed; }
 .rp-nobt { margin: 0; padding: var(--space-12) var(--space-24) 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
 .rp-nobt[hidden] { display: none; }
-/* 缺金鑰(app.js rpNobtPaint):同一格換成「文字＋去資料來源」一列。必須被讀到的暗底次要字升 ink-2;:not([hidden]) 讓雲端載入中收起時不被 flex 撐回來 */
+/* 缺金鑰(app.js rpNobtPaint):同一格換成「文字＋〔加金鑰〕」一列。必須被讀到的暗底次要字升 ink-2;:not([hidden]) 讓雲端載入中收起時不被 flex 撐回來 */
 .rp-nobt.is-miss:not([hidden]) { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; color: var(--ink-2); }
 .rp-nobt.is-miss .t { flex: 1 1 220px; min-width: 0; }
 .rp-tabs[hidden] { display: none; }   /* 雲端報告還在路上 / 讀不到時收起(rpBodyPaint) */
@@ -1042,7 +1044,6 @@ html.ws-sc .side-rail { flex: 1 1 auto; }
 .ph-nw { white-space: nowrap; }
 .ph-body { grid-column: 2; margin-top: var(--space-8); }
 .ph-links { display: flex; gap: var(--space-16); margin-top: var(--space-8); }
-.ph-links .btn-quiet::before { inset: auto; left: 50%; top: 50%; width: max(44px, calc(100% + 8px)); height: 44px; transform: translate(-50%, -50%); }   /* 熱區 44,同 .busy-fix::before */
 @media (prefers-reduced-motion: reduce) { .ic-btn, .cv-pill, .up-pill { transition: none; } }
 /* 更新 modal 的「這版改了什麼」:純文字條列 */
 .del-body .up-notes { margin: 0; padding-left: 18px; color: var(--ink); }
@@ -1139,12 +1140,13 @@ html.ws-sc .side-rail { flex: 1 1 auto; }
 [data-theme="dark"] .set-rs-l { text-decoration-color: var(--ink-3); }
 .set-rs-l:hover:not([data-tip-off]) + .tip, .set-rs:has(.sw:focus-visible:not([data-tip-off])) .tip { display: block; }
 .set-awake { margin-top: var(--space-8); }
-/* 防睡、06:00 自動更新、安裝識別碼、內建瀏覽器:同提示音那列的觸發字;鍵盤停在開關(識別碼列是〔複製〕)時也出,Esc 掛 data-tip-off 收掉 */
-.set-awake .sw-l, .set-upsch .sw-l, .set-id-line, .br-set .sw-l { position: relative; }
+/* 防睡、開機自動開啟、06:00 自動更新、安裝識別碼、內建瀏覽器:同提示音那列的觸發字;鍵盤停在開關(識別碼列是〔複製〕)時也出,Esc 掛 data-tip-off 收掉 */
+.set-awake .sw-l, .set-as .sw-l, .set-upsch .sw-l, .set-id-line, .br-set .sw-l { position: relative; }
 .set-tipl { cursor: help; text-decoration: underline dotted var(--color-greyLightMedium); text-underline-offset: 3px; }
 [data-theme="dark"] .set-tipl { text-decoration-color: var(--ink-3); }
 .set-tipl:hover:not([data-tip-off]) + .tip,
 .set-awake:has(.sw:focus-visible:not([data-tip-off])) .tip,
+.set-as:has(.sw:focus-visible:not([data-tip-off])) .tip,
 .set-upsch:has(.sw:focus-visible:not([data-tip-off])) .tip,
 .br-set:has(.sw:focus-visible:not([data-tip-off])) .tip,
 #set-id:has(#set-id-copy:focus-visible:not([data-tip-off])) .tip { display: block; }
@@ -1408,13 +1410,13 @@ html.ws-sc .side-rail { flex: 1 1 auto; }
   padding: var(--space-12); min-height: 44px; border: 1px solid transparent; border-radius: var(--radius-sm); background: var(--bg-body); cursor: pointer;
   transition: background var(--motion-fast) var(--ease-standard);
 }
-/* 同網頁 .cf-opt(canon › Active 亮色白格):未選灰底、hover 白、選中白加框——亮色的白對卡只有 1.05:1,hover 與選中要靠框分開 */
-.cf-opt:hover, .cf-opt:has(input:checked) { background: var(--surface-control-on); }
-.cf-opt:has(input:checked) { border-color: var(--border-frame); }
+/* 同網頁 .cf-opt(canon › Color › Surfaces:卡面上的 hover 與選取用灰填色):hover 只有填色、選中多一圈墨框——兩態同底,靠框分 */
+.cf-opt:hover, .cf-opt:has(input:checked) { background: var(--surface-muted); }
+.cf-opt:has(input:checked) { border-color: var(--ink); }
 /* 圓鈕跨右欄最多四列:標題、說明、會下的單、情境句 */
 .cf-opt input {
   grid-row: 1 / 5; margin: 1px 0 0; width: 18px; height: 18px; appearance: none; -webkit-appearance: none;
-  border-radius: var(--radius-pill); border: 1px solid var(--check-border); background: transparent; position: relative; cursor: pointer;
+  border-radius: var(--radius-pill); border: 1px solid var(--check-border); background: var(--check-bg); position: relative; cursor: pointer;
 }
 .cf-opt input:checked { background: var(--control-fill); border-color: var(--control-fill); }
 .cf-opt input:checked::after { content: ""; position: absolute; inset: 5px; border-radius: var(--radius-pill); background: var(--control-fill-text); }
@@ -1427,12 +1429,15 @@ html.ws-sc .side-rail { flex: 1 1 auto; }
 .cf-opt.off, .cf-opt.off input { cursor: not-allowed; }
 .cf-opt.off, .cf-opt.off:hover, .cf-opt.off:has(input:checked) { background: var(--bg-body); }   /* 鎖住:底一律灰(選中的留框),同網頁 .is-off */
 .cf-opt.off .cf-opt-t, .cf-opt.off .cf-opt-d { color: var(--ink-3); }
-/* 暗色下鎖住那格只靠底色跟框外分開:補一條 hairline(canon Disabled:失效控件要有框,不能只靠填色;設計審 web-0160 第二輪)。選中的照留 --border-frame */
+/* 暗色下鎖住那格只靠底色跟框外分開:補一條 hairline(canon Disabled:失效控件要有框,不能只靠填色;設計審 web-0160 第二輪)。選中的照留 --ink 框 */
 [data-theme="dark"] .cf-opt.off:not(:has(input:checked)) { border-color: var(--border-hairline); }
 /* 補齊等第一個訊號(trAskStart sigWhy):那一句本身就是停用原因,留 --ink-2;Loader inline 階 16/2,框 --border-frame、轉動段 --ink-2 */
 .cf-opt.off .cf-opt-d .cf-wait { color: var(--ink-2); }
 .cf-opt-d .cf-wait .spin16 { margin-right: var(--space-6); vertical-align: -3px; }   /* 圓環照 canon components/loading.md 唯一配方(.spin16:currentColor＋透明缺口),顏色繼承那行字的 --ink-2 */
 .cf-opt-d .cf-wait .btn-quiet { font-size: inherit; }
+/* 策略報錯那一態(trStartFailWhy;spec retention-p1 §1):灰記號在句首,字留 --ink-2,不用紅(框的焦點是選補齊還是等新訊號) */
+.cf-opt-d .cf-wait.cf-fail { display: flex; gap: var(--space-8); }
+.cf-opt-d .cf-wait.cf-fail .fault-mark { background: var(--ink-3); }
 .cf-opt.off input { border-color: var(--border-hairline); background: var(--surface-card); }
 /* 鎖住、已選:底退成卡面色,中間的點要換成看得到的灰(亮色下 --control-fill-text 是白點配白底;同網頁鎖住態) */
 .cf-opt.off input:checked::after { background: var(--color-greyMedium); }
@@ -1448,7 +1453,7 @@ html.ws-sc .side-rail { flex: 1 1 auto; }
 .cf-more summary::-webkit-details-marker { display: none; }
 .cf-more summary::before { content: ""; position: absolute; left: calc(-1 * var(--space-4)); right: calc(-1 * var(--space-8)); top: -4px; bottom: -4px; }
 .cf-more summary:hover { color: var(--ink); }
-.cf-more-in { margin-top: var(--space-8); padding: var(--space-12); border-radius: var(--radius-sm); background: var(--surface-field); display: grid; gap: var(--space-12); }
+.cf-more-in { margin-top: var(--space-8); padding: var(--space-12); border-radius: var(--radius-sm); background: var(--bg-body); display: grid; gap: var(--space-12); }
 .cf-more-in .lbl { display: block; margin-bottom: var(--space-2); font-size: 12px; font-weight: 600; line-height: 1.6; color: var(--ink-2); }
 .cf-more-in p { margin: 0; font-size: 12px; line-height: 1.7; color: var(--ink-2); }
 .cf-more-in ul { margin: 0; padding: 0; list-style: none; }
@@ -1477,7 +1482,7 @@ html.ws-sc .side-rail { flex: 1 1 auto; }
 .set-sel {
   width: 100%; min-width: 0; height: 34px;
   padding: 0 var(--space-24) 0 var(--space-8);
-  border: 1px solid var(--border-frame); border-radius: var(--radius-xs);
+  border: 1px solid var(--border-field); border-radius: var(--radius-xs);
   background: transparent; color: var(--ink);
   font: inherit; font-size: 13px;
   appearance: none; cursor: pointer; color-scheme: light dark;
@@ -1621,7 +1626,7 @@ html.ws-sc .side-rail { flex: 1 1 auto; }
 .chat-thread[hidden] { display: none; }
 /* 歷史:搜尋格(高 32)、今天／昨天／更早、列上的狀態字(只用灰階與字重,canon › 對話狀態字) */
 .cs-search { width: 100%; height: 32px; margin-bottom: var(--space-8); padding: 0 var(--space-12); border-radius: var(--radius-sm);
-  border: 1px solid var(--border-hairline); background: var(--surface-card); color: var(--ink); font-size: 13px; }
+  border: 1px solid var(--border-field); background: var(--surface-card); color: var(--ink); font-size: 13px; }
 .cs-search::placeholder { color: var(--ink-3); }
 .cs-search:focus { outline: none; border-color: var(--ink); }   /* 焦點一律灰階(同 .f-area:focus):框本身就是焦點提示,不吃系統強調色 */
 .cs-group { padding: var(--space-8) var(--space-12) var(--space-4); font-size: 12px; color: var(--ink-3); }
@@ -1685,8 +1690,6 @@ html.ws-sc .side-rail { flex: 1 1 auto; }
 .busy-why[hidden] { display: none; }
 /* 補救連結(停止／查看):主墨＋greyDark 底線(同 mockup .lk、網頁同一顆),跟灰色的原因句分得開;借用別人原因行(版本、轉出、掃描)時同一個樣子 */
 .busy-fix, .busy-fix:hover { margin-left: var(--space-4); color: var(--ink); text-decoration-color: var(--ink-disabled); }
-/* 補救鈕熱區 44×44(全域 .btn-quiet 的 -6 只到約 30×36):置中固定 44 高、寬至少 44,不看字的行盒。只動這一顆,不改視覺(同網頁 .busy-fix::before) */
-.busy-fix::before { inset: auto; left: 50%; top: 50%; width: max(44px, calc(100% + 8px)); height: 44px; transform: translate(-50%, -50%); }
 /* 熱區要落在原因句自己的盒子裡,不伸進上下鄰列(稽核 0127b1 P1-4:轉出的原因句〔停止〕壓到「進出場紀錄」分頁下緣;側欄的被鄰列擋掉 5px)。
    字的行盒 18、熱區 44:掛了補救鈕的原因句上下各留 13 內距。只在有補救鈕時留,沒有鈕的原因句照舊緊貼 */
 :is(.busy-why, .xp-note, .rp-ho-note, #lib-cta-note, #ver-banner-err, #ver-rerun-busy):has(> .busy-fix) { padding-top: 13px; padding-bottom: 13px; }
@@ -1703,12 +1706,12 @@ html.ws-sc .side-rail { flex: 1 1 auto; }
    色條與填色永不相碰;策略列因此比上方導覽項內縮 12,web 已接受的巢狀縮排)。整列即拖拉把手:touch-action none 才不會變成捲動 */
 .strat-wrap { padding-left: var(--space-12); }
 .strat-list .strat-wrap { touch-action: none; }   /* 兩份清單都綁拖拉(整列即把手) */
-.strat-wrap:is(:hover, :has(:focus-visible)) .strat-row { background: var(--surface-card); color: var(--ink); }
+.strat-wrap:is(:hover, :has(:focus-visible)) .strat-row { background: color-mix(in srgb, var(--surface-card) 50%, transparent); color: var(--ink); }
 /* 沒有旗標鈕的列:hover 時名字讓出 ✕ 的位置——只在真的有 ✕ 時讓(回合中 ✕ 收起,不留空白截名字)。
    條件包在 :where 裡不加權重,下面武裝那條才蓋得過它 */
 .strat-wrap:is(:hover, :has(:focus-visible)):where(:has(.cs-del:not(:disabled))) .strat-row { padding-right: 72px; }
 /* .flag-open = 該列的旗標面板開著(焦點已進面板,:has(:focus-visible) 不再成立),靠它撐住填色與雙鈕 */
-.strat-wrap.flag-open .strat-row { background: var(--surface-card); color: var(--ink); }
+.strat-wrap.flag-open .strat-row { background: color-mix(in srgb, var(--surface-card) 50%, transparent); color: var(--ink); }
 .strat-wrap .strat-row[aria-current] { background: var(--surface-control-on); }   /* 目前項滑過也維持目前項的底:權重同上兩條,靠 source order 蓋過 */
 /* 有旗標鈕的列:resting 列尾零保留(名字吃滿);hover 時依列尾有幾顆鈕回流——只有旗標鈕 40、雙鈕 64(= 6+24+4+24+6)。
    不加 transition(名字 ellipsis 逐字重排的動畫比瞬跳更糟)。權重同上面 72 那條,靠 source order 蓋過 */
@@ -1795,10 +1798,10 @@ body.is-dragging { user-select: none; -webkit-user-select: none; }
 .sg-tog::before { content: ""; position: absolute; inset: 6px 0; z-index: -1; border-radius: var(--radius-md); }
 /* 焦點框內縮:切換鈕右緣貼齊清單(overflow-x hidden),外擴的框會被裁掉(同 web、電腦版 .cs-item) */
 .sg-tog:focus-visible { outline-offset: -2px; }
-.sg-head:is(.menu-open, .sg-drop) .sg-tog::before { background: var(--surface-card); }   /* 由 .sg-head 層驅動:滑到 ⋯ 上不熄;當落點時同一個灰階,不畫插入線 */
+.sg-head:is(.menu-open, .sg-drop) .sg-tog::before { background: color-mix(in srgb, var(--surface-card) 50%, transparent); }   /* 由 .sg-head 層驅動:滑到 ⋯ 上不熄;當落點時同一個灰階,不畫插入線 */
 .sg-head.menu-open .sg-tog { color: var(--ink-2); }
 @media (hover: hover) {
-  .sg-head:hover .sg-tog::before { background: var(--surface-card); }
+  .sg-head:hover .sg-tog::before { background: color-mix(in srgb, var(--surface-card) 50%, transparent); }
   .sg-head:hover .sg-tog { color: var(--ink-2); }
 }
 .sg-ic { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
@@ -2013,7 +2016,7 @@ html[data-platform="win32"] .mode, html[data-platform="win32"] .envm, html[data-
 .modal-body .fld { margin-top: 0; }   /* trade.css 的 .fld 帶 margin-top 12;這裡 gap 已給間距 */
 .modal-body .fld-l { font-size: 13px; font-weight: 500; color: var(--ink-2); }
 .f-input.txt { padding: 0 var(--space-8); }
-.f-area { display: block; width: 100%; min-height: 64px; padding: var(--space-8); border: 1px solid var(--border-frame); border-radius: var(--radius-xs); background: var(--surface-field); color: var(--ink); font: inherit; font-size: 13px; line-height: 1.5; resize: vertical; -webkit-appearance: none; appearance: none; }
+.f-area { display: block; width: 100%; min-height: 64px; padding: var(--space-8); border: 1px solid var(--border-field); border-radius: var(--radius-xs); background: var(--surface-field); color: var(--ink); font: inherit; font-size: 13px; line-height: 1.5; resize: vertical; -webkit-appearance: none; appearance: none; }
 .f-area:focus { outline: none; border-color: var(--ink); }
 .f-input::placeholder, .f-area::placeholder { color: var(--ink-3); }
 .f-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-12); }

@@ -82,6 +82,8 @@ const DEPS = E.depGroups(MAIN_DEPS, OPT)[0].pins;   // 核心那組
 // AutoTradeSys fork(2026-10-26):選用的多一組 sinopac(shioaji)。這支測試的安裝流程照舊只用核心 + 美股那兩組(DEPS17),
 // sinopac 那組的接線另在下面「清單分組」那一段驗
 const US_IN_MAIN = (E.depGroups(MAIN_DEPS, OPT).find((g) => g.id === "us") || { pins: [] }).pins;
+// 0.1.70 達錢行情那組(tc = pyzmq):下面美股那幾段的清單不含它(各組的行為一樣,美股那組代表);它自己在「第二個選用組」那段測
+const TC_IN_MAIN = (E.depGroups(MAIN_DEPS, OPT).find((g) => g.id === "tc") || { pins: [] }).pins;
 // 美股那組:美股線合進來之後就是 main.js 那一份;還沒合時用 OPTIONAL_DEPS 點名的名字湊一份(版本是假的,只用在假的 pip 上)
 const US = US_IN_MAIN.length ? US_IN_MAIN : OPT[0].names.map((n) => n + "==0.0.1");
 const DEPS17 = [...DEPS, ...US], N = DEPS17.length, NC = DEPS.length, NU = US.length;
@@ -139,6 +141,10 @@ const batchOf = (c) => c.args.slice(c.args.indexOf("-c") + 2);
 const pinsOf = (r) => pipCalls(r).flatMap(batchOf);
 const batches = (r) => pipCalls(r).map((c) => batchOf(c).join(" "));
 const pycCalls = (r) => r.calls.filter((c) => c.args.includes("compileall"));
+// 背景預熱(warmStart)那支另外斷言;數「這一輪起了幾支」的舊斷言只數預熱以外的
+const isWarm = (c) => c.args.includes(E.PREWARM_PY);
+const warmCalls = (r) => r.calls.filter(isWarm);
+const nonWarm = (r) => r.calls.filter((c) => !isWarm(c));
 const SDKP = SDK.split(" ");
 const venvDir = (r) => path.join(r.base, "venv");
 
@@ -169,7 +175,7 @@ const venvDir = (r) => path.join(r.base, "venv");
   { const pc = pycCalls(r)[0], idx = r.calls.indexOf(pc);
     ok("裝好之後在背景編 .pyc:ensure 回來時已經叫起來(不等它)、在最後一條 pip 之後、用建 venv 的那顆 Python(不是 Windows 會轉手的 venv launcher)對整個 venv、-q、不帶 -j",
       pycAtReady === 1 && compilingAtReady && idx === r.calls.length - 1 && idx > r.calls.indexOf(pipCalls(r)[1]) && pc.bin === "/bundled/python3" && pc.args.join(" ") === "-m compileall -q " + venvDir(r) && !pc.args.some((a) => /^-j/.test(a)), pc && pc.args);
-    ok("背景編譯帶同一份 pyEnv(打包版的 PYTHONPYCACHEPREFIX 才對得上回合)、windowsHide、調低優先權(那支的 pid)", pc.env.PYTHONUTF8 === "1" && pc.hide === true && r.prio.join() === String(pc.child.pid), r.prio);
+    ok("背景編譯帶同一份 pyEnv(打包版的 PYTHONPYCACHEPREFIX 才對得上回合)、windowsHide、調低優先權(那支的 pid)", pc.env.PYTHONUTF8 === "1" && pc.hide === true && r.prio.filter((p) => !warmCalls(r).some((w) => w.child.pid === p)).join() === String(pc.child.pid), r.prio);
     ok("背景編譯不算「安裝中」:busy() 是 false(搬移詢問、結束確認照常),compiling() 是 true", busyAtReady === false && compilingAtReady === true);
     await r.settle();
     ok("編完寫 .blave-pyc、compiling() 回 false、留一筆 log", !r.S.compiling() && fs.readFileSync(path.join(venvDir(r), ".blave-pyc"), "utf8") === SDK + "\n" + DEPS.join("\n") && r.logs.some((l) => /bytecode compiled in/.test(l))); }
@@ -286,6 +292,20 @@ const venvDir = (r) => path.join(r.base, "venv");
     const lu = rig({ base: legacy.base, deps: DEPS17, behave: (bin, args) => (args.includes(US[NU - 1]) ? { code: 1, out: ["Collecting " + US[NU - 1]], err: "WARNING: Retrying ... NewConnectionError(...)\nERROR: No matching distribution found for " + US[NU - 1] } : { code: 0 }) });
     let le = null; try { await lu.S.ensure(); } catch (e) { le = e; }
     ok("7 個裝過的舊用戶升級、美股那組最後一個斷線:引擎照樣好、warn.kind=net、核心記號沒被動到", le === null && lu.S.snapshot().phase === "done" && lu.S.snapshot().warn.kind === "net" && lu.S.snapshot().warn.name === nm(US[NU - 1]) && fs.readFileSync(path.join(venvDir(lu), ".blave-deps-1"), "utf8") === DEPS.join("\n")); }
+  // ── 第二個選用組(0.1.70 達錢行情 tc = pyzmq):排在美股後面,自己一條 pip;裝不起來不擋引擎、記 engine_opt_fail tc_<kind>,美股那組照裝 ──
+  { const ALL = [...DEPS17, ...TC_IN_MAIN], G = E.depGroups(ALL, OPT);
+    ok("分組:核心、us、tc 三組,順序照清單", G.map((g) => g.id).join() === "core,us,tc" && G[2].pins.join() === TC_IN_MAIN.join() && G[2].optional);
+    const g = rig({ deps: ALL, groupMB: { core: 100, us: 10, tc: 1 }, behave: (bin, args) => (args.includes(TC_IN_MAIN[0]) ? { code: 1, out: ["Collecting pyzmq"], err: "ERROR: No matching distribution found for pyzmq" } : { code: 0 }) });
+    let thrown = null; try { await g.S.ensure(); } catch (e) { thrown = e; }
+    const gs = g.S.snapshot();
+    ok("tc 那組失敗:引擎照樣好(phase done)、warn 記 tc／pyzmq;美股那組照裝、記號照寫;tc 那組不寫記號",
+      thrown === null && gs.phase === "done" && gs.warn && gs.warn.group === "tc" && gs.warn.name === "pyzmq"
+      && batches(g).slice(1).join("|") === [DEPS.join(" "), US.join(" "), TC_IN_MAIN.join(" ")].join("|")
+      && fs.readFileSync(path.join(venvDir(g), ".blave-deps-us"), "utf8") === US.join("\n") && !fs.existsSync(path.join(venvDir(g), ".blave-deps-tc")), gs);
+    ok("tc 那組失敗的埋點:engine_opt_fail tc_other,外加 engine_setup first_done", g.tracked.join() === "engine_opt_fail:tc_other,engine_setup:first_done", g.tracked);
+    await g.settle();
+    const g2 = rig({ base: g.base, deps: ALL }); await g2.S.ensure();
+    ok("下次開 app:只補 tc 那一條", batches(g2).join("|") === TC_IN_MAIN.join(" ") && fs.readFileSync(path.join(venvDir(g2), ".blave-deps-tc"), "utf8") === TC_IN_MAIN.join("\n"), batches(g2)); }
   // ── 埋點(主行程送;值照設計稽核定稿):一輪有東西要裝的才送,只修 venv 連結不送 ──
   { const a = rig(); await a.S.ensure(); await a.S.ensure();
     ok("埋點:第一次裝完 → engine_setup first_done 一則;沒事可做的空跑不送", a.tracked.join() === "engine_setup:first_done", a.tracked);
@@ -307,11 +327,12 @@ const venvDir = (r) => path.join(r.base, "venv");
   { const pn = (x) => String(x).split("==")[0].toLowerCase().replace(/[-_.]+/g, "-");
     const hit = OPT.flatMap((g) => g.names).filter((n) => MAIN_DEPS.some((p) => pn(p) === pn(n)));
     ok("main.js 的 OPTIONAL_DEPS 每個名字都對得到 WORKSPACE_DEPS 的一個 pin(合併前一個都沒有也算對;只對到一部分 = 打錯字)", hit.length === 0 || hit.length === OPT.flatMap((g) => g.names).length, { hit, names: OPT.flatMap((g) => g.names) });
-    ok("核心那組不是空的、OPTIONAL_DEPS 是 us 與 sinopac 兩組(sinopac:AutoTradeSys fork 的永豐金 SDK,只點名 shioaji)", DEPS.length > 0 && OPT.length === 2 && OPT[0].id === "us"
-      && OPT[1].id === "sinopac" && JSON.stringify(OPT[1].names) === JSON.stringify(["shioaji"]));
+    ok("核心那組不是空的、OPTIONAL_DEPS 依序是 us、tc、sinopac 三組(0.1.70 達錢行情 = pyzmq;sinopac:AutoTradeSys fork 的永豐金 SDK,只點名 shioaji)", DEPS.length > 0 && OPT.length === 3 && OPT[0].id === "us" && OPT[1].id === "tc"
+      && OPT[1].names.join() === "pyzmq" && TC_IN_MAIN.length === 1 && /^pyzmq==/.test(TC_IN_MAIN[0]) && MAIN_DEPS[MAIN_DEPS.length - 1] === TC_IN_MAIN[0]
+      && OPT[2].id === "sinopac" && JSON.stringify(OPT[2].names) === JSON.stringify(["shioaji"]));
     { const G = E.depGroups(MAIN_DEPS, OPT), sg = G.find((g) => g.id === "sinopac");
-      ok("sinopac 那組(AutoTradeSys fork):WORKSPACE_DEPS 釘了 shioaji、是選用的(裝不起來不擋聊天)、照 OPTIONAL_DEPS 的順序排在美股那組後面",
-        !!sg && sg.optional === true && sg.pins.length === 1 && /^shioaji==\d+\.\d+\.\d+$/.test(sg.pins[0]) && G.map((g) => g.id).join() === "core,us,sinopac", G.map((g) => [g.id, g.pins.length])); }
+      ok("sinopac 那組(AutoTradeSys fork):WORKSPACE_DEPS 釘了 shioaji、是選用的(裝不起來不擋聊天)、照 OPTIONAL_DEPS 的順序排在上游的選用組後面",
+        !!sg && sg.optional === true && sg.pins.length === 1 && /^shioaji==\d+\.\d+\.\d+$/.test(sg.pins[0]) && G.map((g) => g.id).join() === "core,us,tc,sinopac", G.map((g) => [g.id, g.pins.length])); }
     // 選用那組排在清單最後、連續:OPTIONAL_DEPS 漏點一個名字(那個 pin 會靜靜變成核心)時,它夾在選用的中間或後面,這裡就紅
     const firstOpt = MAIN_DEPS.findIndex((p) => !DEPS.includes(p));
     ok("WORKSPACE_DEPS 的排法:核心在前、選用的連續排在最後(漏點名字會被抓到)", firstOpt === -1 || MAIN_DEPS.slice(firstOpt).every((p) => !DEPS.includes(p)), MAIN_DEPS.slice(firstOpt)); }
@@ -411,8 +432,8 @@ const venvDir = (r) => path.join(r.base, "venv");
     try { await vv.S.ensure(); } catch (_) { /* 預期 */ }
     // 上一輪其實裝好了(例:死在寫最後那個記號檔之前):這一輪沒事可做 → 卡不能停在失敗
     fs.writeFileSync(path.join(venvDir(vv), ".blave-deps-1"), DEPS.join("\n")); fs.writeFileSync(path.join(venvDir(vv), ".blave-sdk"), SDK); failC = false;
-    const before = pipCalls(vv).length, beforeAll = vv.calls.length; await vv.S.ensure();
-    ok("失敗後下一輪沒事可做:快照改成 done(卡收掉),不跑 pip;還沒編過 → 只補一支背景編譯", vv.S.snapshot().phase === "done" && pipCalls(vv).length === before && vv.calls.length === beforeAll + 1 && pycCalls(vv).length === 1 && vv.S.snapshot().err === null); }
+    const before = pipCalls(vv).length, beforeAll = nonWarm(vv).length; await vv.S.ensure();
+    ok("失敗後下一輪沒事可做:快照改成 done(卡收掉),不跑 pip;還沒編過 → 只補一支背景編譯", vv.S.snapshot().phase === "done" && pipCalls(vv).length === before && nonWarm(vv).length === beforeAll + 1 && pycCalls(vv).length === 1 && vv.S.snapshot().err === null); }
 
   // ── 背景編 .pyc(pip 帶 --no-compile):ready 之後起、不擋、可收掉、失敗只記 log ──
   { const isPyc = (args) => args.includes("compileall");
@@ -422,8 +443,8 @@ const venvDir = (r) => path.join(r.base, "venv");
     const pc = pycCalls(a)[0], was = a.S.compiling();
     const ret = await a.S.abort();
     ok("abort():背景編譯一起收掉(殺得到那支、等它結束)、不寫 .blave-pyc;沒有 pip 在跑 → 回 false", was && pc.child.killed && !a.S.compiling() && ret === false && !fs.existsSync(path.join(venvDir(a), ".blave-pyc")) && a.logs.some((l) => /bytecode compile stopped \(aborted\)/.test(l)), { was, ret });
-    const n = a.calls.length; await a.S.ensure();
-    ok("被收掉的那次沒編完:下一輪 ensure(沒有東西要裝)再起一支", a.calls.length === n + 1 && pycCalls(a).length === 2 && a.S.compiling());
+    const n = nonWarm(a).length; await a.S.ensure();
+    ok("被收掉的那次沒編完:下一輪 ensure(沒有東西要裝)再起一支", nonWarm(a).length === n + 1 && pycCalls(a).length === 2 && a.S.compiling());
     const n2 = a.calls.length; await a.S.ensure();
     ok("編譯還在跑時又 ensure(每送一句話都會):不重複起", a.calls.length === n2);
     // 編譯還在跑、又有東西要裝(同一次啟動裡記號檔不見了):先收掉編譯再起 pip
@@ -457,8 +478,8 @@ const venvDir = (r) => path.join(r.base, "venv");
     await new Promise((x) => setTimeout(x, 5));
     // 接線:結束 app 時編譯中也要先收掉(不然 python 變孤兒);預設用 os 的最低優先權
     const SRC = fs.readFileSync(path.join(SHELL, "enginesetup.js"), "utf8");
-    ok("接線:before-quit 把「編譯中」也算進要先收掉的;預設優先權 = os.constants.priority.PRIORITY_LOW",
-      /installing = !!\(_engineSetup && \(_engineSetup\.busy\(\) \|\| _engineSetup\.compiling\(\)\)\)/.test(MAIN_SRC) && /require\("os"\)\.constants\.priority\.PRIORITY_LOW/.test(SRC)); }
+    ok("接線:before-quit 把「編譯中」也算進要先收掉的(更新重開除外,見預熱段 P3-5);預設優先權 = os.constants.priority.PRIORITY_LOW",
+      /installing = !!\(_engineSetup && \(_engineSetup\.busy\(\) \|\| \(restarting !== "installing" && _engineSetup\.compiling\(\)\)\)\)/.test(MAIN_SRC) && /require\("os"\)\.constants\.priority\.PRIORITY_LOW/.test(SRC)); }
 
   // ── 稽核 enginefast P2-1:背景編譯的鎖、孤兒 compileall、abort 之後不再起子行程 ──
   { const lockOf = (r) => path.join(venvDir(r), ".blave-pyc.lock");
@@ -601,7 +622,7 @@ const venvDir = (r) => path.join(r.base, "venv");
       && pipCalls(plain).every((c) => !c.args.includes("--cache-dir")) && batches(cd).join("|") === batches(plain).join("|"));
     ok("接線:main.js 只在開發版、絕對路徑時把 BLAVE_PIP_CACHE_DIR 交給 enginesetup;分段條的每組預估 MB(PKG_MB)也交進去",
       /pipCacheDir: !app\.isPackaged && path\.isAbsolute\(process\.env\.BLAVE_PIP_CACHE_DIR \|\| ""\) \? process\.env\.BLAVE_PIP_CACHE_DIR : null,/.test(MAIN_SRC)
-      && /groupMB: PKG_MB,/.test(MAIN_SRC) && /const PKG_MB = \{ core: firstRunMB\(\) - 105, us: 13, sinopac: SINOPAC_MB \};/.test(MAIN_SRC));
+      && /groupMB: PKG_MB,/.test(MAIN_SRC) && /const PKG_MB = \{ core: firstRunMB\(\) - 105, us: 13, tc: 1, sinopac: SINOPAC_MB \};/.test(MAIN_SRC));
     // AutoTradeSys fork:shioaji 第一次也一起裝,畫面講的總量(eng.size)加上它那一組;firstRunMB() 本身照上游實測不動
     ok("接線(AutoTradeSys fork):第一次安裝的總量 = firstRunMB() + SINOPAC_MB(shioaji 那一組,30–40 MB)",
       /firstRunMB: firstRunMB\(\) \+ SINOPAC_MB, groupMB: PKG_MB,/.test(MAIN_SRC) && (() => { const m = /const SINOPAC_MB = (\d+);/.exec(MAIN_SRC); return !!m && +m[1] >= 30 && +m[1] <= 40; })()); }
@@ -828,6 +849,87 @@ const venvDir = (r) => path.join(r.base, "venv");
     ok("main.js:背景安裝失敗也試著起交易主機(舊 venv 搬回來的話對帳器照跑)", /ensureEngineShared\(\)\.then\(\(\) => tradeStartIfReady\(\), \(e\) => \{ console\.error\("\[engine\] background setup failed: " \+ \(\(e && e\.message\) \|\| e\)\); tradeStartIfReady\(\); \}\);/.test(MAIN));
     ok("main.js:開機先 retireStale 再起交易主機;venvInUse 看回合與交易主機", MAIN.indexOf('startStep("venv version", () => engineSetup().retireStale())') > 0
       && MAIN.indexOf('startStep("venv version"') < MAIN.indexOf('startStep("trade host", tradeStartIfReady)') && /venvInUse: \(\) => anyTurn\(\) \|\| !!\(_tradeHost && _tradeHost\.status\(\)\.running\)/.test(MAIN));
+  }
+
+  // ── 背景預熱(warmStart):剛裝好的 venv 第一次載原生庫要等很久(Mac 實測冷 import pandas 24–33 秒),先在背景付掉;回合永遠不等它 ──
+  { const isWarmA = (args) => args.includes(E.PREWARM_PY);
+    const SET = { PYTHONPATH: "/evil/site", PIP_INDEX_URL: "https://evil.example/simple" };
+    const saved = {}; for (const k of Object.keys(SET)) { saved[k] = process.env[k]; process.env[k] = SET[k]; }
+    const h = rig({ behave: (bin, args) => (isWarmA(args) ? { hang: true } : { code: 0 }) });
+    let t = null;
+    try { t = await Promise.race([h.S.ensure().then(() => "ready"), new Promise((x) => setTimeout(() => x("waited"), 2000))]); }
+    finally { for (const k of Object.keys(SET)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } }
+    const w = warmCalls(h)[0];
+    ok("裝好之後排一支預熱:ensure(送出前那一步)在預熱還沒結束時就回來,不等它;busy() 不算它", t === "ready" && warmCalls(h).length === 1 && !w.child.killed && !h.S.busy(), t);
+    ok("預熱用 venv 的 python、-s -P -B(不吃用戶 site、cwd 不進 sys.path、不寫 .pyc;不用 -I／-E,我們的 pyEnv 才進得去)、windowsHide、調低優先權、環境照 pyChildEnv 洗過",
+      w.bin === h.venvPy && w.args.slice(0, 4).join(" ") === "-s -P -B -c" && !w.args.some((a) => a === "-I" || a === "-E") && w.hide === true && h.prio.includes(w.child.pid)
+      && !Object.keys(w.env).some((k) => /^(PYTHONPATH|PIP_)/i.test(k)) && w.env.PYTHONUTF8 === "1", w.args.slice(0, 4));
+    ok("…打包版的 PYTHONPYCACHEPREFIX 經 pyChildEnv 帶進預熱(讀得到 compileall 編在 prefix 的 .pyc)", E.pyChildEnv({ PYTHONPYCACHEPREFIX: "/user/evil" }, { PYTHONPYCACHEPREFIX: "/ours" }, "/bin").PYTHONPYCACHEPREFIX === "/ours");
+    ok("Windows 降優先權:SetPriorityClass／GetCurrentProcess 設好 argtypes 與 restype(HANDLE 不被截成 32 位元),降不了記 prio 進 log",
+      /k\.SetPriorityClass\.argtypes = \[wintypes\.HANDLE, wintypes\.DWORD\]/.test(E.PREWARM_PY) && /k\.GetCurrentProcess\.restype = wintypes\.HANDLE/.test(E.PREWARM_PY)
+      && /k\.SetPriorityClass\.restype = wintypes\.BOOL/.test(E.PREWARM_PY) && (E.PREWARM_PY.match(/bad\.append\('prio'\)/g) || []).length === 2
+      && E.PREWARM_PY.indexOf("bad = []") < E.PREWARM_PY.indexOf("bad.append('prio')"));
+    await new Promise((x) => setImmediate(x)); await new Promise((x) => setImmediate(x));
+    ok("背景編譯收尾了、預熱還在跑:compiling() 照算(結束 app 會先收掉它,不留孤兒)", pycCalls(h).length === 1 && !pycCalls(h)[0].child.killed && h.S.compiling() === true && !w.child.killed);
+    ok("預熱先熱回合要的(SDK、隨包 CLI --version),再熱回測的原生庫;自己降優先權", ["numpy", "pandas", "pyarrow"].every((m) => E.PREWARM_MODS.includes(m))
+      && E.PREWARM_PY.indexOf("import claude_agent_sdk") >= 0 && E.PREWARM_PY.indexOf("'--version'") < E.PREWARM_PY.indexOf("for m in ")
+      && E.PREWARM_PY.indexOf("import claude_agent_sdk") < E.PREWARM_PY.indexOf("for m in ") && /os\.nice\(19\)/.test(E.PREWARM_PY) && /SetPriorityClass/.test(E.PREWARM_PY));
+    const n = h.calls.length; await h.S.ensure();
+    ok("預熱還在跑時又 ensure(每送一句話都會):不重起、不收掉它", h.calls.length === n && !w.child.killed);
+    // 跑到一半有新的 pip 要寫 venv:先收掉預熱再起 pip,裝完再熱一次
+    fs.unlinkSync(path.join(venvDir(h), ".blave-deps-1"));
+    let killedBeforePip = null; const pip0 = pipCalls(h).length;
+    const origPush = h.calls.push.bind(h.calls);
+    h.calls.push = (c) => { if (c.args.includes("pip") && killedBeforePip === null) killedBeforePip = !!w.child.killed; return origPush(c); };
+    await h.S.ensure();
+    ok("有新的 pip 要跑:先收掉預熱(pip 開始之前),裝完再排一支", killedBeforePip === true && pipCalls(h).length > pip0 && warmCalls(h).length === 2, { killedBeforePip });
+    const ret = await h.S.abort();
+    ok("abort():預熱一起收掉、不寫 .blave-warm、留一筆 log", warmCalls(h)[1].child.killed && !h.S.compiling() && ret === false && !fs.existsSync(path.join(venvDir(h), ".blave-warm")) && h.logs.some((l) => /prewarm stopped \(aborted\)/.test(l)));
+
+    // 稽核 P3-1 M8:abort 之後,還在途中(等登入 shell)的那一輪 ensure 不再起預熱(Windows 更新換檔時不能有新的握著 DLL)
+    const g = rig(); await g.S.ensure(); await g.settle(); fs.unlinkSync(path.join(venvDir(g), ".blave-warm"));
+    let open; const slow = new Promise((x) => { open = x; });
+    const g2 = rig({ base: g.base, envPath: () => slow.then(() => "/usr/bin:/bin") });
+    const inflight = g2.S.ensure(); await new Promise((x) => setImmediate(x));
+    await g2.S.abort(); open(); await inflight; await new Promise((x) => setImmediate(x));
+    ok("abort 之後還在途中的那一輪 ensure:不起預熱", warmCalls(g2).length === 0, g2.calls.map((c) => c.args.slice(0, 3)));
+    const g3 = rig({ base: g.base }); await g3.S.ensure(); await g3.settle();
+    ok("…下一輪 ensure 照常熱", warmCalls(g3).length === 1);
+
+    // 稽核 P3-1 M6:同一組 pin 重裝(記號檔被刪、修補)時,pip 之前刪掉 .blave-warm,裝完再熱
+    const p = rig(); await p.S.ensure(); await p.settle();
+    const hadWarm = fs.existsSync(path.join(venvDir(p), ".blave-warm"));
+    fs.unlinkSync(path.join(venvDir(p), ".blave-deps-1"));
+    let warmAtPip = null;
+    const p2 = rig({ base: p.base, behave: (bin, args) => { if (args.includes("pip") && warmAtPip === null) warmAtPip = fs.existsSync(path.join(venvDir(p), ".blave-warm")); return isWarmA(args) ? { hang: true } : { code: 0 }; } });
+    await p2.S.ensure();
+    ok("同一組 pin 重裝:pip 開始前 .blave-warm 已刪、裝完再排一支預熱", hadWarm && warmAtPip === false && warmCalls(p2).length === 1 && !fs.existsSync(path.join(venvDir(p), ".blave-warm")), { hadWarm, warmAtPip });
+    await p2.S.abort();
+
+    const d = rig(); await d.S.ensure(); await d.settle();
+    ok("預熱跑完寫 .blave-warm(跟 .blave-pyc 同一把鑰匙)、留一筆 log", fs.readFileSync(path.join(venvDir(d), ".blave-warm"), "utf8") === SDK + "\n" + DEPS.join("\n") && d.logs.some((l) => /prewarmed in/.test(l)));
+    const d2 = rig({ base: d.base }); await d2.S.ensure(); await d2.settle();
+    ok("下次開 app:有 .blave-warm 就不再預熱", warmCalls(d2).length === 0 && d2.calls.length === 0, d2.calls.map((c) => c.args.slice(0, 3)));
+    const d3 = rig({ base: d.base, sdk: SDK2 }); await d3.S.ensure(); await d3.settle();
+    ok("換了 SDK(venv 內容變了):記號作廢,裝完再熱一次", warmCalls(d3).length === 1);
+
+    const bad = rig({ behave: (bin, args) => (isWarmA(args) ? { code: 1, err: "Traceback: boom" } : { code: 0 }) }); await bad.S.ensure(); await bad.settle();
+    ok("預熱失敗:只記 log、不寫記號、引擎照樣 done", !fs.existsSync(path.join(venvDir(bad), ".blave-warm")) && bad.logs.some((l) => /prewarm stopped \(exit 1\)/.test(l) && /boom/.test(l)) && bad.S.snapshot().phase === "done");
+    const th = rig(); await th.S.ensure(); await th.settle(); fs.unlinkSync(path.join(venvDir(th), ".blave-warm"));
+    const S3 = E.createEngineSetup({ fs, path, spawn: (bin, args) => { if (isWarmA(args)) throw new Error("spawn EPERM"); throw new Error("不該跑別的"); }, base: th.base, ws: th.ws, venvPy: th.venvPy, venvBin: "bin", win: false, basePython: () => "x", envPath: async () => "", pyEnv: {}, copyOfficial: () => {}, isPackaged: true,
+      sdkPins: SDK, deps: DEPS, optional: OPT, venvMs: 1, engineMs: 1, pkgMs: 1, alive: () => false, setPriority: () => {}, log: (m) => th.logs.push(m), onChange: () => {}, track: () => {} });
+    let se = null; try { await S3.ensure(); } catch (e) { se = e; }
+    ok("預熱起不來(spawn 同步 throw):ensure 照樣成功、只留一筆 log", se === null && !S3.compiling() && th.logs.some((l) => /prewarm not started: spawn EPERM/.test(l)), se && se.message);
+
+    const ES = fs.readFileSync(path.join(SHELL, "enginesetup.js"), "utf8"), MAIN = fs.readFileSync(path.join(SHELL, "main.js"), "utf8");
+    ok("回合那條路不等預熱:enginesetup 沒有 await warmStart、main.js 不碰預熱", !/await\s+warmStart/.test(ES) && !/warmStart|PREWARM|prewarm/.test(MAIN));
+    // 稽核 P3-5:更新重開(restarting === "installing")的 before-quit 不因背景編譯／預熱擋下(擋了就是「裝了不重開」);pip(busy)照擋
+    const bq = MAIN.slice(MAIN.indexOf('app.on("before-quit"'));
+    ok("before-quit:更新重開時不看 compiling(),一般結束照看;pip 兩種都看", /installing = !!\(_engineSetup && \(_engineSetup\.busy\(\) \|\| \(restarting !== "installing" && _engineSetup\.compiling\(\)\)\)\)/.test(bq.slice(0, 20000)));
+    ok("…每一條呼叫 updater().install() 的路,之前都先 await engineAbort()(預熱已經收過)", (() => {
+      const at = []; let i = -1; while ((i = MAIN.indexOf("updater().install()", i + 1)) >= 0) at.push(i);
+      return at.length >= 2 && at.every((k) => { const before = MAIN.slice(Math.max(0, k - 400), k); return before.lastIndexOf("await engineAbort()") >= 0; });
+    })());
   }
 
   for (const d of TMPS) fs.rmSync(d, { recursive: true, force: true });

@@ -127,12 +127,15 @@ CLOUD_ONLY = frozenset({
     "strategy_export",
     # 更新雲端主機(runtime/ws_update.py):本機的 workspace 跟著 app 更新
     "workspace_update",
+    # 多帳戶改帳戶名(api 多帳戶 E 批):多帳戶第一版只做 Linux 雲端,電腦版只有原本那個帳戶
+    "account_rename",
 })
 # Not in the api's list at all: the desktop's own 統一期貨 connect flow
 # (runtime/president_connect.local_dispatch). Only the app's main process sends
 # it (shell/daemon.js MAIN_ONLY_COMMANDS); its secrets arrive sealed.
 LOCAL_ONLY = frozenset({"president_local", "capital_local",   # 群益: runtime/capital_local.py, same shape
-                        "sinopac_local"})                     # 永豐: runtime/sinopac_local.py (credentials)
+                        "sinopac_local",                      # 永豐: runtime/sinopac_local.py (credentials)
+                        "touchance_local"})                   # 達錢: runtime/touchance_local.py (quotes only)
 UNSIGNED_OK = frozenset({"halt"})
 
 MAX_BYTES = 16 * 1024      # = the api's MAX_BYTES on the way in
@@ -1254,6 +1257,7 @@ class Daemon:
         self.ack_dir = os.path.join(self.state, "local_cmd", "ack")
         self.status_path = os.path.join(self.state, "local_status.json")
         self.started_at = int(time.time())
+        self.sched_restarts = 0
         self.stop = threading.Event()
         self.stop_why = None
         self.dirty = threading.Event()
@@ -1271,7 +1275,8 @@ class Daemon:
         import president_connect
         import capital_local
         import sinopac_local
-        self.pc, self.capl, self.spl = president_connect, capital_local, sinopac_local
+        import touchance_local
+        self.pc, self.capl, self.spl, self.tcl = president_connect, capital_local, sinopac_local, touchance_local
         self.sup = ReconcilerSupervisor(workspace, _reconciler_env(cl._local_child_env), cl._pid_cmdline,
                                         cl._child_kw, secret_line=secret_line_all)
         try:
@@ -1406,6 +1411,32 @@ class Daemon:
             self.dirty.set()
             self.account_kick.set()
 
+    # — the scheduler thread's supervisor (spec data-sources-scripts §8.1, audit M6) —
+    SCHED_RESTART_S = 60
+    SCHED_RESTART_MAX_S = 600
+
+    def _keep_alive(self, fn):
+        """Runs fn (the scheduler loop) and brings it back when it ends or raises: a job file the agent
+        can write must not stop every strategy tick until the app restarts. 60 s between restarts,
+        doubling to 10 minutes while it keeps dying (a run of at least 10 minutes resets it). The count
+        goes into the status file's daemon block for the app's error report."""
+        delay, first = self.SCHED_RESTART_S, True
+        while not self.stop.is_set():
+            began = time.time()
+            try:
+                fn() if first else fn(restart=True)
+                _log(f"{fn.__name__} returned — restarting in {delay}s")
+            except Exception as e:
+                _log(f"{fn.__name__} died: {type(e).__name__}: {e} — restarting in {delay}s")
+            first = False
+            self.sched_restarts += 1
+            self.dirty.set()
+            if time.time() - began >= self.SCHED_RESTART_MAX_S:
+                delay = self.SCHED_RESTART_S
+            if self.stop.wait(delay):
+                return
+            delay = min(delay * 2, self.SCHED_RESTART_MAX_S)
+
     # — status —
     def write_status(self):
         with self._status_lock:
@@ -1424,6 +1455,7 @@ class Daemon:
                 "pid": os.getpid(), "started_at": self.started_at,
                 "heartbeat_at": int(time.time()), "version": self.version,
                 "signed": bool(self.secret), "reconciler": self.sup.info(),
+                "scheduler_restarts": self.sched_restarts,
             }
             try:
                 doc["daemon"]["reports"] = self.cl.report_activity()
@@ -1437,6 +1469,7 @@ class Daemon:
             doc["president_local"] = self.pc.local_info()
             doc["capital_local"] = self.capl.local_info()
             doc["sinopac_local"] = self.spl.local_info()
+            doc["touchance_local"] = self.tcl.local_info()
             try:
                 _write_json_atomic(self.status_path, doc)
             except (OSError, TypeError, ValueError) as e:
@@ -1528,6 +1561,10 @@ class Daemon:
                 self.spl.local_tick()
             except Exception as e:
                 _log(f"sinopac tick failed: {type(e).__name__}")
+            try:
+                self.tcl.local_tick()
+            except Exception as e:
+                _log(f"touchance tick failed: {type(e).__name__}")
             self._reconcile_watch()
             self.stop.wait(1)
 
@@ -1602,6 +1639,12 @@ class Daemon:
         # supervise loop; its credentials reach only the worker (sinopac_local)
         self.spl.set_seal_key(self.secret)
         self.spl.reap_orphan(cl._pid_cmdline)
+        # 達錢: quotes only, no credentials; a connected computer gets its worker back at every start
+        self.tcl.reap_orphan(cl._pid_cmdline)
+        try:
+            self.tcl.resume()
+        except Exception as e:
+            _log(f"touchance resume failed: {type(e).__name__}")
         try:
             self.capl.startup_sweep()
         except Exception as e:
@@ -1611,13 +1654,15 @@ class Daemon:
         cl._resume_mgmt_watch()
         cl._resume_restore_watch()
         cl._resume_perf_refresh()
-        loops = [cl._scheduler_loop, self._status_loop, self._account_loop,
-                 self._supervise_loop, self._clock_loop]
+        loops = [self._status_loop, self._account_loop, self._supervise_loop, self._clock_loop]
         if watch_parent:
             self._ppid = os.getppid()
             loops.append(self._watch_parent)
         for fn in loops:
             threading.Thread(target=fn, daemon=True, name=fn.__name__).start()
+        # the strategy ticks, the reports and the collection scripts all live on this one thread: watched
+        threading.Thread(target=self._keep_alive, args=(cl._scheduler_loop,), daemon=True,
+                         name="_scheduler_loop").start()
         _log(f"started (pid {os.getpid()}, signed={bool(self.secret)})")
         last_beat = last_prune = 0.0
         while not self.stop.is_set():
@@ -1649,6 +1694,10 @@ class Daemon:
             self.spl.local_shutdown()
         except Exception as e:
             _log(f"sinopac worker not stopped ({type(e).__name__})")
+        try:
+            self.tcl.local_shutdown()
+        except Exception as e:
+            _log(f"touchance worker not stopped ({type(e).__name__})")
         if not self.sup.stop_reconciler(
                 f"the daemon is shutting down ({self.stop_why or 'SIGTERM / SIGINT'})"):
             _log("reconciler not confirmed stopped")

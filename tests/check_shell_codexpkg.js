@@ -298,7 +298,7 @@ const stagingLeft = (fx) => [...fx.dirs, ...fx.files.keys()].some((k) => k.inclu
     t("回合閘三碼:正在抓 → AGENT_BIN_DOWNLOADING(重抓途中 BAD_BIN 還在,要排前面);上次偵測判隨包跑不起來 → AGENT_BIN_BROKEN;否則 AGENT_BIN_MISSING(三條都在 useCodex 之前)",
       /if \(conn\.kind === "codex" && !codexBin && _codexPkg && _codexPkg\.busy\(\)\) throw new Error\("AGENT_BIN_DOWNLOADING"\);\n\s*if \(conn\.kind === "codex" && !codexBin && BAD_BIN\.codex\) throw new Error\("AGENT_BIN_BROKEN"\);\n\s*if \(conn\.kind === "codex" && !codexBin\) throw new Error\("AGENT_BIN_MISSING"\);/.test(main)
       && main.indexOf('throw new Error("AGENT_BIN_DOWNLOADING")') < main.indexOf("const useCodex = !!codexBin;"));
-    t("結束 app:installing 算上 codexpkg.busy();收工的 Promise.all 帶 codexpkg.abort()", /installing = !!\(_engineSetup && \(_engineSetup\.busy\(\) \|\| _engineSetup\.compiling\(\)\)\) \|\| !!\(_codexPkg && _codexPkg\.busy\(\)\);/.test(main)
+    t("結束 app:installing 算上 codexpkg.busy();收工的 Promise.all 帶 codexpkg.abort()", /installing = !!\(_engineSetup && \(_engineSetup\.busy\(\) \|\| \(restarting !== "installing" && _engineSetup\.compiling\(\)\)\)\) \|\| !!\(_codexPkg && _codexPkg\.busy\(\)\);/.test(main)
       && /engineAbort\(\), _codexPkg \? _codexPkg\.abort\(\)\.catch\(\(\) => false\) : null,/.test(main));
     t("開 app:codexKick 只在拿到單一實例鎖時跑(第二份 app 不起下載、不刪版本);沒有在跑的回合才 sweep;連的是 Codex 才背景 ensure",
       /if \(app\.hasSingleInstanceLock\(\)\) startStep\("codex engine", codexKick\);/.test(main) && /function codexKick\(\) \{\n\s*if \(liveTurnCount\(\) > 0\) return;/.test(main)
@@ -316,8 +316,8 @@ const stagingLeft = (fx) => [...fx.dirs, ...fx.files.keys()].some((k) => k.inclu
     t("focusRedetect:Codex 引擎下載中不重偵測(裝好那一刻自己會)", /if \(PKG\.snap && PKG\.snap\.phase !== "idle"\) return false;/.test(app.slice(app.indexOf("function focusRedetect()"), app.indexOf("function focusRedetect()") + 600)));
     const KEYS = ["cn.pkgSize", "cn.pkgDl", "cn.pkgInstall", "cn.pkgTar", "cn.pkgNet", "cn.pkgDisk", "cn.pkgFail", "cn.pkgBad", "cn.retry", "row.orBrowser", "AGENT_BIN_DOWNLOADING", "AGENT_BIN_BROKEN", "AGENT_BIN_MISSING", "cn.pkgArch"];
     t("字串:新 key 兩語都有;佔位 {size}／{a}／{b} 兩語一致", KEYS.every((k) => STR.zh[k] && STR.en[k]) && ["zh", "en"].every((l) => /\{size\}/.test(STR[l]["cn.pkgSize"]) && /\{a\}/.test(STR[l]["cn.pkgDl"]) && /\{b\}/.test(STR[l]["cn.pkgDl"])), KEYS.filter((k) => !STR.zh[k] || !STR.en[k]));
-    t("字串:回合兩句指到連結畫面的鈕;cn.pkgTar 不再叫人自行安裝(自己裝的不看)", STR.zh.AGENT_BIN_MISSING === "還沒下載 Codex 引擎，到連結畫面按〔連結〕" && STR.zh.AGENT_BIN_BROKEN === "Codex 引擎無法啟動，到連結畫面按〔再試一次〕"
-      && STR.zh[`cn.connect`] === "連結" && STR.zh["cn.retry"] === "再試一次" && STR.en["cn.connect"] === "Connect" && STR.en["cn.retry"] === "Try Again" && /press Connect$/.test(STR.en.AGENT_BIN_MISSING) && /press Try Again$/.test(STR.en.AGENT_BIN_BROKEN)
+    t("字串:AGENT_BIN_MISSING／AGENT_BIN_BROKEN 指到 設定 › 模型接入 Codex 列上真正的鈕字「登入」「再試一次」(TERMS 0174);cn.pkgTar 不再叫人自行安裝(自己裝的不看)", STR.zh.AGENT_BIN_MISSING === "還沒下載 Codex 引擎。到 設定 › 模型接入 的 Codex 那一列按「" + STR.zh["cn.signIn"] + "」。" && STR.zh.AGENT_BIN_BROKEN === "Codex 引擎無法啟動。到 設定 › 模型接入 的 Codex 那一列按「再試一次」。"
+      && STR.zh[`cn.connect`] === "連接" && STR.zh["cn.retry"] === "再試一次" && STR.en["cn.connect"] === "Connect" && STR.en["cn.retry"] === "Try Again" && STR.en.AGENT_BIN_MISSING === "The Codex engine isn’t downloaded yet. In Settings › Model access, press " + STR.en["cn.signIn"] + " on the Codex row." && STR.en.AGENT_BIN_BROKEN === "The Codex engine won’t start. In Settings › Model access, press Try Again on the Codex row."
       && !/自行安裝/.test(STR.zh["cn.pkgTar"]) && !/yourself/.test(STR.en["cn.pkgTar"]), [STR.zh.AGENT_BIN_MISSING, STR.en.AGENT_BIN_MISSING]);
     const cfg = fs.readFileSync(path.join(SH, "electron-builder.config.js"), "utf8");
     t("打包:codexpkg.js 在 files 裡(main.js require 它)", /files:\s*\[[^\]]*"codexpkg\.js"/.test(cfg)); }

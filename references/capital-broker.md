@@ -714,7 +714,10 @@ Any consumer MUST dedupe on (the row's 13-digit seqs, type idx2, exchange seq id
 
 ## Step 8 — Wire into Portfolio
 
-`portfolio_config.json` — automatic trading through `"capital"` is futures-only (台指期 TXF/MXF/TMF):
+The user does this step: binding 群益 and saving the strategy in 下單設定 on the 自動下單 page writes
+`exchanges` (and `asset_specs`) for them — never write these yourself, even when asked
+(AGENTS.md › Deployment redline; walk them through `references/portfolio-steps.md`). What it
+writes, for reading only — automatic trading through `"capital"` is futures-only (台指期 TXF/MXF/TMF):
 
 ```json
 {
@@ -807,8 +810,8 @@ the service restarts.
 
 `lib/capital_worker.py` touches `state/heartbeat/capital_worker` at the top of each 60 s loop
 tick (`references/deployment.md`'s daemon heartbeat convention). Register it once in
-`state/deployments.json` so `manager/healthcheck.py` alerts on a dead worker instead of it going
-silently stale:
+`state/deployments.json` (nothing alerts on a stale heartbeat — `references/deployment.md` ›
+Deployment Healthcheck):
 ```json
 {"capital_worker": {"type": "daemon", "expect_every_minutes": 5,
                     "registered_at": "<UTC now, %Y-%m-%dT%H:%M:%S>"}}
@@ -825,7 +828,8 @@ COM apartment and message pump; `--once` never starts it) runs `lib/capital_quot
 (`references/president-broker.md` › Quote feed): `rows` = `[ts, o, h, l, c, v]`, ts = UTC epoch of
 the minute's END, 2-day rolling window, plus `broker`, `source: ticks`, `conn`, `last_event_at`,
 `alias_month`. `lib/data` reads it on a 群益-bound machine's live tick (desktop and cloud; the
-daemon passes `BLAVE_TW_BROKER`), Blave first and the feed only for the minutes Blave lacks. Bars
+daemon passes `BLAVE_TW_BROKER`), Blave first and the feed only for the minutes Blave lacks, after the
+price-level and overlap checks (`references/twfutures.md` › *Live 1-minute tail*). Bars
 are built from trades (`OnNotifyTicksLONG` + the day's replay in `OnNotifyHistoryTicksLONG`,
 de-duplicated by `nDate`/`nPtr`/time), not from `OnNotifyLiveKLineData`: the trades give the
 closing auction the way the Blave cache has it. The quote thread never logs in and never calls

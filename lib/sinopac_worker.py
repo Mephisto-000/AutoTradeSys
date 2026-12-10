@@ -92,8 +92,8 @@ import sys
 # Before any other import, in the process itself (not when a test imports this file): the workspace folders come
 # off sys.path and only lib/ is reachable from the workspace, through lib/secret_imports.py (audit 2026-11-19 M1).
 # os is loaded at interpreter startup and runpy is imported only once the workspace is off sys.path.
-# Same block in lib/president_worker.py, lib/capital_worker.py, lib/sinopac_worker.py, manager/reconciler.py,
-# manager/flatten.py.
+# Same block in lib/president_worker.py, lib/capital_worker.py, lib/sinopac_worker.py, lib/touchance_quote.py,
+# manager/reconciler.py, manager/flatten.py.
 if __name__ == "__main__" and not __package__:
     _WS = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
     _OWN = {os.path.normcase(os.path.realpath(d)) for d in (_WS, os.path.join(_WS, "lib"), os.path.join(_WS, "manager"))}
@@ -859,6 +859,25 @@ def _check_request(fields):
         raise ValueError(f"qty {qty!r} is not a whole number of lots >= 1 — not sent")
 
 
+# = lib/ctpro_route.ROUTE_PATH. Read here instead of importing lib/ctpro_route: its lazy imports reach most of
+# lib/, and every one of them would have to restart this worker on update (manager/update_workspace
+# SINOPAC_WORKER_FILES). tests/check_ctpro_route.py pins this twin to ctpro_route.routed.
+CTPRO_ROUTE_PATH = os.path.join(os.path.dirname(WORKSPACE), "credentials", "ctpro_route.json")
+
+
+def _ctpro_routed():
+    """ctpro_route.routed(SINOPAC): a route file that cannot be read counts as routed (fail closed)."""
+    try:
+        route = load_json(CTPRO_ROUTE_PATH, encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    if not isinstance(route, dict):
+        return True
+    return route.get("on") is True and route.get("venue") == venue_traits.SINOPAC
+
+
 def execute(api, acct, req, simulation, timeout=None):
     """One request → response dict. A refusal is 'rejected'; a request that came inside the
     settle window of the previous send is 'deferred' (nothing sent either way)."""
@@ -867,6 +886,8 @@ def execute(api, acct, req, simulation, timeout=None):
     fields = {k: req.get(k) for k in ("venue", "market", "symbol", "action", "qty", "unit", "intent")}
     try:
         _check_request(fields)
+        if _ctpro_routed():
+            raise UserRefusal("永豐期貨在這台電腦交給 CTPro 送單，這筆沒有從 Blave 送出")
         if time.time() > float(req.get("expires_at") or 0):
             raise ValueError("request expired before the worker took it")
         _wait_settled(req)

@@ -6,21 +6,35 @@
 const fs = require("fs"), os = require("os"), path = require("path");
 const U = require("../shell/userdata.js");
 const ROOT = path.join(__dirname, "..");
-const PY = process.env.BLAVE_TEST_PY || [path.join(ROOT, ".venv", "bin", "python"), path.join(ROOT, "..", "..", "Desktop", "blave", "blave-agent", ".venv", "bin", "python")].find((p) => fs.existsSync(p))
+// CI(.github/workflows/desktop-win.yml)給的是 BLAVE_TEST_PYTHON,跟其他 shell 測試同一個名字;以前只認 BLAVE_TEST_PY,runner 上找不到
+// python,userdata.js 安靜回 NO_ENGINE,紅的卻是「新增」那幾條(run 47244244140)。找不到就當場講清楚,不往下跑
+const PY = process.env.BLAVE_TEST_PY || process.env.BLAVE_TEST_PYTHON
+  || [path.join(ROOT, ".venv", "bin", "python"), path.join(ROOT, "..", "..", "Desktop", "blave", "blave-agent", ".venv", "bin", "python")].find((p) => fs.existsSync(p))
   || path.join(os.homedir(), "Desktop", "blave", "blave-agent", ".venv", "bin", "python");
+if (!fs.existsSync(PY)) { console.log("FAIL  找不到 python(" + PY + "):設 BLAVE_TEST_PYTHON 或 BLAVE_TEST_PY"); process.exit(1); }
 let red = 0; const t = (n, ok) => { console.log((ok ? "PASS  " : "FAIL  ") + n); if (!ok) red++; };
 const WS = fs.mkdtempSync(path.join(process.env.SCRATCHPAD || os.tmpdir(), "blave-ud-"));
 fs.mkdirSync(path.join(WS, "lib"));
 for (const f of ["userdata.py", "winreplace.py"]) fs.copyFileSync(path.join(ROOT, "lib", f), path.join(WS, "lib", f));
-// 這支驗的是開著的行為:暫存那份 lib 的總開關翻開(出貨狀態是關的,tests/check_userdata.py 驗)
-{ const p = path.join(WS, "lib", "userdata.py"), s = fs.readFileSync(p, "utf8"); if (!/^ENABLED = False$/m.test(s)) throw new Error("lib/userdata.py 找不到 ENABLED = False"); fs.writeFileSync(p, s.replace(/^ENABLED = False$/m, "ENABLED = True")); }
 fs.writeFileSync(path.join(WS, "lib", "__init__.py"), "");
 const SDIR = path.join(WS, "strategies");
 const STRATS = [{ name: "boom", displayName: "景氣動能", dir: path.join(SDIR, "boom") }, { name: "other", displayName: "別的", dir: path.join(SDIR, "other") }];
 STRATS.forEach((s) => fs.mkdirSync(s.dir, { recursive: true }));
 let TRADING = { live: false, amounts: {} };
 const NOW = Date.parse("2026-12-03T02:00:00Z");   // 台北 12-03 10:00
-const ud = U.createUserData({ ws: WS, python: PY, strategies: () => STRATS, trading: () => TRADING, now: () => NOW });
+/* 時鐘兩邊都是 NOW:外殼這半用 now 注入,python 那半(建立時間、known_at、「今天」)經 spawnFn 在 userdata.js 交的 -I -c 原碼前面
+   加一段,把 lib.userdata._now 換成 NOW。沒有這層,python 用真實時鐘,過了 12-03 建立日與寫入時刻就跟外殼的「今天」對不上。
+   直接改參數、不包一支直譯器檔:Mac 與 Windows 一樣跑 */
+const { spawn } = require("child_process");
+const CLOCK = "import sys; sys.path.insert(0, sys.argv[1]); import lib.userdata as _U; from datetime import datetime as _dt\n"
+  + `_U._now = lambda tz: _dt.fromtimestamp(${NOW / 1000}, _U._zone(tz)).replace(microsecond=0)\n`;
+const clockSpawn = (cmd, args, o) => {
+  if (args[0] !== "-I" || args[1] !== "-c") throw new Error("userdata.js 的 python 起法變了:" + args.slice(0, 2).join(" "));
+  return spawn(cmd, [args[0], args[1], CLOCK + args[2], ...args.slice(3)], o);
+};
+// 開著的行為:跟 main.js 一樣由呼叫端交 extraEnv(USER_DATA_ENV);沒交的那份當對照(lib 回 NOT_OPEN)
+const ud = U.createUserData({ ws: WS, python: PY, spawnFn: clockSpawn, extraEnv: { BLAVE_USER_DATA: "1" }, strategies: () => STRATS, trading: () => TRADING, now: () => NOW });
+const udOff = U.createUserData({ ws: WS, python: PY, spawnFn: clockSpawn, strategies: () => STRATS, trading: () => TRADING, now: () => NOW });
 
 (async () => {
   // ---- 純邏輯 ----
@@ -48,6 +62,11 @@ const ud = U.createUserData({ ws: WS, python: PY, strategies: () => STRATS, trad
     && U.rowTag({ assumed: false, src: "chat", date: "2026-11-01", known_at: "2026-11-01T20:00:00+08:00" }, 3, 480) === "chat"
     && U.rowTag({ assumed: false, src: "form", date: "2026-11-01", known_at: "2026-11-01T20:00:00+08:00" }, 2, 480) === "revised");
 
+  // ---- 總開關:只認呼叫端交的 extraEnv,主行程自己環境裡的 BLAVE_USER_DATA 照樣被拿掉 ----
+  process.env.BLAVE_USER_DATA = "1";
+  const off = await udOff.create({ name: "沒開", freq: "daily", fields: ["分數"] });
+  delete process.env.BLAVE_USER_DATA;
+  t("沒交 extraEnv:新增回 NOT_OPEN、沒建 userdata/(主行程環境的 BLAVE_USER_DATA 帶不進去)", !off.ok && off.error === "NOT_OPEN" && !fs.existsSync(path.join(WS, "userdata")));
   // ---- 新增(走 python;環境沒有 BLAVE_TURN_ID → src=form)----
   process.env.BLAVE_TURN_ID = "turn-should-not-leak";
   const c = await ud.create({ name: "我的景氣分數", freq: "daily", fields: ["分數"], rows: [{ date: "2026-12-01", values: ["10"] }], publish: 0 });
@@ -74,7 +93,7 @@ const ud = U.createUserData({ ws: WS, python: PY, strategies: () => STRATS, trad
   const a2 = await ud.add({ id: c.id, rows: [{ date: "2026-12-01", values: { f1: "11" } }] });
   t("改一筆:新增一個版本", a2.ok);
   const D = ud.detail(c.id);
-  t("詳情 M9:回傳建立那天(補歷史框「什麼時候知道」併 B1 例外要用)", D.born === U.dayIn("Asia/Taipei", Date.now()));
+  t("詳情 M9:回傳建立那天(補歷史框「什麼時候知道」併 B1 例外要用)", D.born === "2026-12-03");
   t("詳情:最新在上、12/01 標改過、修改紀錄一列 10 → 11", D.ok && D.rows[0].date === "2026-12-02" && D.rows[1].tag === "revised" && D.revisions.length === 1
     && D.revisions[0].from.f1 === 10 && D.revisions[0].to.f1 === 11 && !D.stale);
 
@@ -83,6 +102,12 @@ const ud = U.createUserData({ ws: WS, python: PY, strategies: () => STRATS, trad
   fs.writeFileSync(path.join(STRATS[1].dir, "strategy.py"), "# ud_ only a prefix\n");
   L = ud.list();
   t("用它的策略:掃 id 字面值,只有寫了它的那支", L.sets.find((s) => s.id === c.id).usedBy.map((u) => u.label).join() === "景氣動能");
+  t("送上雲端前的判準 strategyUses:同 usage(資料夾裡的 .py 出現這台電腦上某筆資料的 id),只有寫了它的那支;沒這支策略回空",
+    ud.strategyUses("boom").join() === c.id && ud.strategyUses("other").length === 0 && ud.strategyUses("nope").length === 0
+    && ud.strategyUses("boom").every((id) => L.sets.find((s) => s.id === id).usedBy.some((u) => u.name === "boom")));
+  fs.writeFileSync(path.join(STRATS[1].dir, "helper.py"), `X = "${c.id}"\n`);
+  t("strategyUses:同一個資料夾的別支 .py 寫到也算(同 usage 掃整個資料夾)", ud.strategyUses("other").join() === c.id);
+  fs.rmSync(path.join(STRATS[1].dir, "helper.py"));
   t("刪除檢查:沒在下單 → used(確認框點名)", ud.blockers(c.id).state === "used");
   TRADING = { live: true, amounts: { boom: 1000 } };
   t("刪除檢查:下單中、有金額 → live,點名那支", ud.blockers(c.id).state === "live" && ud.blockers(c.id).live.join() === "景氣動能");

@@ -59,6 +59,7 @@ import capital_connect
 import exec_style
 import president_connect
 import capital_local
+import touchance_local
 import hang_watch
 import sinopac_connect
 import sinopac_local
@@ -70,6 +71,7 @@ import tick_gate
 import turn_slots
 import venue_traits
 import strategy_transfer
+import team_host
 import ws_update
 
 try:
@@ -212,20 +214,32 @@ def _binance_restrictions(api_key, secret):
     not match this machine" is the single most likely refusal. A RATE_LIMITED
     answer also arms a module-level cooldown (_binance_rl_until) that every
     later call refuses inside, without a request."""
-    import hashlib
-    import hmac
-    global _binance_rl_until
     if time.monotonic() < _binance_rl_until:
         # inside the cooldown: refuse without touching the network. No seconds
         # in the message on purpose — this string is shown to the user as is,
         # and "try again in N seconds" is a promise the exact N would have to
         # earn; the UI says "in a few minutes" instead (audit M-1).
         raise _BinanceCheckFailed("RATE_LIMITED", "backing off from Binance's rate limit")
+    return _binance_signed_get("https://api.binance.com/sapi/v1/account/apiRestrictions", api_key, secret)
+
+
+def _binance_futures_account(api_key, secret):
+    """GET /fapi/v2/account → the USDⓈ-M futures account (its `canTrade`). The second question
+    _binance_bind_check asks a key /sapi refuses: a lead trading portfolio's key "can only be utilized
+    for Futures trading" (Binance's copy-trading key FAQ), so its permissions are read here instead.
+    Same errors, codes and cooldown as _binance_restrictions."""
+    if time.monotonic() < _binance_rl_until:
+        raise _BinanceCheckFailed("RATE_LIMITED", "backing off from Binance's rate limit")
+    return _binance_signed_get("https://fapi.binance.com/fapi/v2/account", api_key, secret)
+
+
+def _binance_signed_get(url, api_key, secret):
+    import hashlib
+    import hmac
+    global _binance_rl_until
     q = f"timestamp={int(time.time() * 1000)}&recvWindow=10000"
     sig = hmac.new(secret.encode(), q.encode(), hashlib.sha256).hexdigest()
-    req = urllib.request.Request(
-        f"https://api.binance.com/sapi/v1/account/apiRestrictions?{q}&signature={sig}",
-        headers={"X-MBX-APIKEY": api_key})
+    req = urllib.request.Request(f"{url}?{q}&signature={sig}", headers={"X-MBX-APIKEY": api_key})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -281,6 +295,8 @@ def _binance_bind_check(env):
     try:
         r = _binance_restrictions(key, secret)
     except _BinanceCheckFailed as e:
+        if e.code in _BINANCE_FUTURES_ONLY_CODES:
+            return _binance_futures_only_check(key, secret, e)
         raise ValueError(f"{e.code}: could not verify the key's permissions with "
                          f"Binance ({e}) — not saved")
     except Exception as e:  # urllib raises half a dozen types; none may pass
@@ -300,6 +316,29 @@ def _binance_bind_check(env):
     return {"checked": True, "code": "OK" if r["ipRestrict"] else "NO_IP_RESTRICT",
             "ipRestrict": r["ipRestrict"], "spot": r["enableSpotAndMarginTrading"],
             "futures": r["enableFutures"]}
+
+
+# /sapi refusing the key (-2015: a lead trading portfolio's key is futures-only): the futures account
+# is asked instead. Anything else — a 5xx, an HTML page, network, clock, rate limit, bad secret — is
+# about the request, not the key, and stays the refusal it was.
+_BINANCE_FUTURES_ONLY_CODES = ("IP_OR_KEY",)
+
+
+def _binance_futures_only_check(key, secret, sapi_error):
+    """A key /sapi refuses passes only when the futures account itself reads and says it can trade —
+    the same fail-closed bar: no answer, or no boolean `canTrade`, is the /sapi refusal as it was."""
+    try:
+        acct = _binance_futures_account(key, secret)
+    except Exception:  # noqa: BLE001 — /fapi not answering either: the key fails as /sapi said
+        raise ValueError(f"{sapi_error.code}: could not verify the key's permissions with "
+                         f"Binance ({sapi_error}) — not saved")
+    if not isinstance(acct, dict) or not isinstance(acct.get("canTrade"), bool):
+        raise ValueError("UNKNOWN: Binance's futures account answer could not be read — not saved")
+    if not acct["canTrade"]:
+        raise ValueError("TRADING_DISABLED: 這把金鑰沒有開交易權限(現貨與合約都沒開),沒有儲存 "
+                         "(neither spot nor futures trading is enabled on this key — not saved)")
+    # its whitelist cannot be read from here: neither OK nor NO_IP_RESTRICT is known to be true
+    return {"checked": True, "code": "FUTURES_ONLY", "ipRestrict": None, "spot": False, "futures": True}
 
 
 # The desktop's check for each venue it may bind besides Binance (which has its
@@ -1249,8 +1288,9 @@ def _cmd_credentials(args):
     Withdrawal permission is not gated anywhere (Wei 2026-10-15).
 
     Ack shape (`_send_ack`). Success: `result` = {"credentials": N, "binance":
-    {"checked": true, "code": "OK"|"NO_IP_RESTRICT", "ipRestrict", "spot",
-    "futures"} | null, "book_account"?: {venue: "ok"|"reset"|"unreadable"|
+    {"checked": true, "code": "OK"|"NO_IP_RESTRICT"|"FUTURES_ONLY", "ipRestrict", "spot",
+    "futures"} | null (FUTURES_ONLY: /sapi refused the key and the futures account
+    says it can trade — a lead portfolio's key; ipRestrict null = not readable), "book_account"?: {venue: "ok"|"reset"|"unreadable"|
     "transient"}} — `book_account` = what the bind-time account-id read decided
     for each venue's book (_bind_book_accounts; absent when nothing was read);
     `binance` is null when the payload was not a Binance
@@ -1944,6 +1984,18 @@ def _tw_broker_flag():
     return {"BLAVE_TW_BROKER": v} if isinstance(v, str) and v else {}
 
 
+def _tw_quote_flag():
+    """BLAVE_TW_QUOTE=touchance for a Windows desktop live tick once the user connected 達錢 there
+    (state/touchance_connect.json `wanted`, runtime/touchance_local.py): lib/data then reads that snapshot first,
+    before the bound broker's. lib/data never reads the connect file itself, for the same reason as
+    _tw_broker_flag. Cloud machines never get it."""
+    try:
+        on = _local_mode() and touchance_local.IS_WINDOWS and touchance_local.wanted()
+    except Exception:
+        return {}
+    return {"BLAVE_TW_QUOTE": "touchance"} if on else {}
+
+
 def _strategy_subprocess_env(mode="live", **extra):
     """Minimal env for a strategy/wait_for_bar.py subprocess — the bridge's
     BLAVE_PROXY_TOKEN etc. have no business inside agent/user strategy code.
@@ -1965,7 +2017,7 @@ def _strategy_subprocess_env(mode="live", **extra):
     extra = {EXEC_TEST_ENV: "0", **extra}
     if _local_mode():
         if mode == "live":
-            extra = {**_tw_broker_flag(), **extra}
+            extra = {**_tw_broker_flag(), **_tw_quote_flag(), **extra}
         return _local_child_env(BLAVE_MODE=mode, **extra)
     if platform.system() == "Windows":
         if mode == "live":  # a cloud 群益 machine's tick reads the worker's quote feed too (lib/data)
@@ -3269,26 +3321,30 @@ def _hang_watch_tick(w):
         w.handled(st[0], done)
 
 
-def _scheduler_loop():
+def _scheduler_loop(restart=False):
     """The Type A/C migration sweep is NOT called here unconditionally — it runs
     from inside _run_scheduler_cycle, gated on wait_for_bar.py actually being
     present in THIS workspace (see _wait_for_bar_available), because that can
     become true at any point after this runtime already started, not only at
     process startup. The report sweep below has no such gate: the stale crontab
     lines it removes exist whatever the workspace looks like, and every one of
-    them would double-fire a job from this release onwards."""
-    _sweep_legacy_report_schedules()
-    # Before the first tick, synchronously: a strategy recomputed ahead of the
-    # pause is exactly the stale-signal chase the pause exists to stop.
-    try:
-        _downtime_check()
-    except Exception as e:
-        _log(f"downtime startup check failed: {type(e).__name__}: {e}")
-    threading.Thread(target=_downtime_watch_loop, daemon=True, name="downtime-watch").start()
-    # The desktop's watch is its daemon's supervisor tick: never two. Cloud Windows stays off until
-    # the uid=1 canary shows LocalSystem can terminate the NSSM reconciler (spec §2.3, audit 0.1.57)
-    if not _local_mode() and platform.system() != "Windows":
-        threading.Thread(target=_hang_watch_loop, daemon=True, name="hang-watch").start()
+    them would double-fire a job from this release onwards.
+
+    restart=True: the desktop daemon's supervisor bringing the loop back after it died —
+    the one-time startup work (sweep, downtime and hang watch threads) is not repeated."""
+    if not restart:
+        _sweep_legacy_report_schedules()
+        # Before the first tick, synchronously: a strategy recomputed ahead of the
+        # pause is exactly the stale-signal chase the pause exists to stop.
+        try:
+            _downtime_check()
+        except Exception as e:
+            _log(f"downtime startup check failed: {type(e).__name__}: {e}")
+        threading.Thread(target=_downtime_watch_loop, daemon=True, name="downtime-watch").start()
+        # The desktop's watch is its daemon's supervisor tick: never two. Cloud Windows stays off until
+        # the uid=1 canary shows LocalSystem can terminate the NSSM reconciler (spec §2.3, audit 0.1.57)
+        if not _local_mode() and platform.system() != "Windows":
+            threading.Thread(target=_hang_watch_loop, daemon=True, name="hang-watch").start()
     phase = _scheduler_phase()
     # Started late in a minute (the same K3 window as a late wake): the first cycle waits for :phase.
     full = phase is None or time.time() % SCHEDULER_INTERVAL_SECONDS < LATE_LAUNCH_SECOND
@@ -3299,6 +3355,10 @@ def _scheduler_loop():
             _fire_due_reports()
         except Exception as e:
             _log(f"report trigger at startup failed: {type(e).__name__}: {e}")
+        try:
+            _fire_due_collects()
+        except Exception as e:
+            _log(f"collect trigger at startup failed: {type(e).__name__}: {e}")
     target = None
     while True:
         if full:
@@ -3310,7 +3370,16 @@ def _scheduler_loop():
                     _run_scheduler_cycle()
             except Exception as e:
                 _log(f"scheduler cycle failed: {type(e).__name__}: {e}")
-            _fire_due_reports()  # independent of venue binding — reports run unbound too
+            # independent of venue binding — reports and collection scripts run unbound too. Each in its
+            # own try: a job.json the agent can write must never end this thread (audit M6)
+            try:
+                _fire_due_reports()
+            except Exception as e:
+                _log(f"report trigger failed: {type(e).__name__}: {e}")
+            try:
+                _fire_due_collects()
+            except Exception as e:
+                _log(f"collect trigger failed: {type(e).__name__}: {e}")
         else:
             try:
                 _run_retry_cycle()
@@ -3420,10 +3489,14 @@ def _report_spawn(job_id):
 def report_activity():
     """{running, next_due_at} for the desktop status file's daemon block. next_due_at = the
     earliest coming slot across enabled jobs as UTC ISO, None when nothing is scheduled. An armed
-    slot already past (the 60 s tick has not fired it yet) counts: it is about to start."""
+    slot already past (the 60 s tick has not fired it yet) counts: it is about to start.
+    A collection run counts as running (the update waits it out, at most 180 s); collection slots do
+    not count toward next_due_at — an hourly script would leave the update no gap, and a collection
+    cut short is caught up on the next app start (spec data-sources-scripts §8.2)."""
     with _report_children_lock:
         _report_children[:] = [p for p in _report_children if p.poll() is None]
         running = bool(_report_children) or _report_starting > 0
+    running = running or collect_running()
     now = int(time.time())
     report_runner = _report_runner_mod()
     wanted = _report_jobs_wanted()
@@ -3485,6 +3558,174 @@ def _fire_due_reports():
             except Exception:
                 _report_count_start(-1)
                 raise
+
+
+# ── collection scripts (desktop; spec data-sources-scripts-2026-12-03 §8) ──────────────────
+# userdata/<id>/job.json, written by lib.collect enable / reconfirm / pause / resume (the agent can write
+# that folder too, so every field is checked here before use and every job is read in its own try).
+# Same thread, tick and cron_next as the reports; tz is always Asia/Taipei. One run at a time: due jobs
+# queue in memory, the next starts when the last one ends or is killed at 180 s. Unlike reports, a slot
+# missed while the app was closed is caught up once on first sight (Wei 12-03).
+_COLLECT_ID_RE = re.compile(r"^ud_[a-z0-9]{8}$")
+_COLLECT_CRON_RE = re.compile(r"^[0-9*,/ -]+$")
+_COLLECT_TZ = "Asia/Taipei"
+COLLECT_RUN_MAX_S = 180
+_COLLECT_PY = ("import sys; sys.path.insert(0, sys.argv[1]); from lib.collect import main; "
+               "sys.exit(main(['run', sys.argv[2], '--trigger', sys.argv[3]]))")
+_collect_next = {}          # {id: (cron, next fire)}
+_collect_seen = set()       # ids this process has decided the catch-up for
+_collect_queue = []         # [(id, trigger)]
+_collect_child = None       # the running Popen
+_collect_lock = threading.Lock()
+_collect_worker_on = False
+
+
+def _collect_switch_on():
+    """The user-data switch: BLAVE_USER_DATA=1 in this daemon's own environment, set by the desktop app
+    (shell/main.js USER_DATA_ON), the same variable lib/userdata.py reads. Unset (cloud, an older app) = off."""
+    return os.environ.get("BLAVE_USER_DATA") == "1"
+
+
+def _collect_cron_ok(cron):
+    if not isinstance(cron, str) or not cron.isascii() or not _COLLECT_CRON_RE.match(cron):
+        return False
+    parts = cron.split()
+    return len(parts) == 5 and re.fullmatch(r"\d{1,2}", parts[0]) is not None and int(parts[0]) <= 59
+
+
+def _collect_jobs():
+    """{id: (cron, job)} for every enabled job whose fields check out; one bad file costs only itself."""
+    base = os.path.join(WORKSPACE, "userdata")
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return {}
+    out = {}
+    for n in names:
+        if not _COLLECT_ID_RE.match(n):
+            continue
+        try:
+            doc = atomic_file.load_json(os.path.join(base, n, "job.json"), encoding="utf-8")
+            if not isinstance(doc, dict) or not isinstance(doc.get("enabled"), bool) or not doc["enabled"]:
+                continue
+            sched = doc.get("schedule")
+            cron = sched.get("cron") if isinstance(sched, dict) else None
+            if _collect_cron_ok(cron):
+                out[n] = (cron, doc)
+        except Exception:
+            continue
+    return out
+
+
+def _collect_last_ref(data_id, doc):
+    """When this job last started (runs.jsonl), else when it was confirmed — the catch-up's starting point."""
+    try:   # lib.collect replaces runs.jsonl on every run: read through the retry
+        raw = atomic_file.read_bytes(os.path.join(WORKSPACE, "userdata", data_id, "runs.jsonl"))
+        lines = [l for l in raw[:1024 * 1024].decode("utf-8").splitlines() if l.strip()]
+        if lines:
+            t = json.loads(lines[-1]).get("started_at")
+            if isinstance(t, int) and not isinstance(t, bool) and t > 0:
+                return t
+    except (OSError, ValueError, AttributeError):
+        pass
+    c = doc.get("confirmed_at")
+    from datetime import datetime
+    try:
+        return int(datetime.fromisoformat(c).timestamp()) if isinstance(c, str) else None
+    except ValueError:
+        return None
+
+
+def collect_running():
+    with _collect_lock:
+        return _collect_child is not None and _collect_child.poll() is None
+
+
+def _collect_env(data_id):
+    """The collection parent writes through lib.userdata, so it alone gets the switch; strategy and report
+    children never do (_LOCAL_ENV_PASS leaves it out)."""
+    return _local_child_env(BLAVE_COLLECT_JOB=data_id, **({"BLAVE_USER_DATA": "1"} if _collect_switch_on() else {}))
+
+
+def _collect_spawn(data_id, trigger):
+    kw = {"start_new_session": True} if os.name != "nt" else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return subprocess.Popen([_workspace_python(), "-I", "-c", _COLLECT_PY, WORKSPACE, data_id, trigger],
+                            cwd=WORKSPACE, env=_collect_env(data_id),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_child_kw(**kw))
+
+
+def _collect_worker():
+    """Runs the queue one job at a time; a run past COLLECT_RUN_MAX_S is killed with its whole tree."""
+    global _collect_child, _collect_worker_on
+    while True:
+        with _collect_lock:
+            if not _collect_queue:
+                _collect_worker_on = False
+                return
+            data_id, trigger = _collect_queue.pop(0)
+        try:
+            proc = _collect_spawn(data_id, trigger)
+        except Exception as e:
+            _log(f"collect: {data_id} failed to start: {type(e).__name__}: {e}")
+            continue
+        with _collect_lock:
+            _collect_child = proc
+        try:
+            proc.wait(timeout=COLLECT_RUN_MAX_S)
+        except subprocess.TimeoutExpired:
+            _log(f"collect: {data_id} ran over {COLLECT_RUN_MAX_S} s — killed")
+            _kill_tree(proc.pid)
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                pass
+        except Exception as e:
+            _log(f"collect: {data_id} wait failed: {type(e).__name__}: {e}")
+        with _collect_lock:
+            _collect_child = None
+
+
+def _fire_due_collects():
+    """Queue every collection job whose slot came due, and re-arm it. Desktop only; nothing at all while
+    the user-data switch is off. First sight of a job: caught up once if a slot came due since it last
+    ran (however many were missed), then armed. Each job in its own try."""
+    global _collect_worker_on
+    if not _local_mode() or not _collect_switch_on():
+        return
+    report_runner = _report_runner_mod()
+    now = int(time.time())
+    jobs = _collect_jobs()
+    with _collect_lock:
+        for gone in set(_collect_next) - set(jobs):
+            del _collect_next[gone]
+        queued = {j for j, _t in _collect_queue}
+        for data_id, (cron, doc) in jobs.items():
+            try:
+                armed = _collect_next.get(data_id)
+                if armed is not None and armed[0] == cron and armed[1] > now:
+                    continue
+                trigger = "sched" if armed is not None and armed[0] == cron else None
+                if armed is None and data_id not in _collect_seen:
+                    _collect_seen.add(data_id)
+                    ref = _collect_last_ref(data_id, doc)
+                    slot = report_runner.cron_next(cron, ref, _COLLECT_TZ) if ref else None
+                    if slot is not None and slot <= now:
+                        trigger = "catchup"
+                nxt = report_runner.cron_next(cron, now, _COLLECT_TZ)
+                if nxt is None:
+                    _collect_next.pop(data_id, None)
+                else:
+                    _collect_next[data_id] = (cron, nxt)
+                if trigger and data_id not in queued:
+                    _collect_queue.append((data_id, trigger))
+                    queued.add(data_id)
+            except Exception as e:
+                _log(f"collect trigger: {data_id} skipped: {type(e).__name__}: {e}")
+        start = bool(_collect_queue) and not _collect_worker_on
+        if start:
+            _collect_worker_on = True
+    if start:
+        threading.Thread(target=_collect_worker, daemon=True, name="collect-worker").start()
 
 
 def _report_count_start(n):
@@ -4540,25 +4781,10 @@ def _stale_backtest_refusal(name):
     the refused code. Compared against the versions index (a version is minted only by a successful backtest;
     stats.json is rewritten by any 更新績效 of an unfunded member), read-only and without importing workspace
     code (same reads as _refresh_plan / _file_is_version). Every venue, paper included. Not judged (fail-open):
-    never versioned, index unreadable, no stored hash to compare, Type B (no run(), no index)."""
+    never versioned, index unreadable, no stored hash to compare, Type B (no run(), no index). The comparison is
+    strategy_reporter.backtest_stale, the same one the report's stale_backtest list (the picker's mark) uses."""
     import strategy_reporter
-    if not _strategy_has_interval(name):
-        return None
-    try:
-        with open(os.path.join(WORKSPACE, "strategies", name, "strategy.py"), "rb") as f:
-            src = f.read()
-        idx = atomic_file.load_json(_versions_path(name, "index.json"), encoding="utf-8")
-    except (OSError, ValueError):
-        return None
-    if not isinstance(idx, dict):
-        return None
-    items = idx.get("items") if isinstance(idx.get("items"), list) else []
-    cur = idx.get("current")
-    want = [_version_code_hash(name, cur)] if isinstance(cur, int) and not isinstance(cur, bool) else []
-    # a rename in chat that the index has not caught up with: any stored version's code counts (_refresh_plan)
-    want += [i.get("code_hash") for i in items if isinstance(i, dict)]
-    want = [h for h in want if isinstance(h, str) and h]
-    if not want or any(strategy_reporter.hash_matches(src, h) for h in want):
+    if not _strategy_has_interval(name) or not strategy_reporter.backtest_stale(name):
         return None
     return (f"STALE_BACKTEST: 「{name}」的程式在最後一次回測之後改過,要先回測成功才能自動下單"
             "——到「選擇策略」取消勾選後再儲存,或請 agent 重跑回測")
@@ -5119,6 +5345,38 @@ def _unbind_targets(args, cmd):
     return names, drop, dropped_ids
 
 
+# lib/ctpro_route.ROUTE_PATH: which TW broker sends through CTPro (desktop; written by the runtime only)
+CTPRO_ROUTE_PATH = os.path.join(os.path.dirname(os.path.abspath(WORKSPACE)), "credentials", "ctpro_route.json")
+# lib/ctpro_route.STATE_PATH: what Blave last wrote per product — goes with the route
+CTPRO_SIGNAL_STATE_PATH = os.path.join(os.path.dirname(CTPRO_ROUTE_PATH), "ctpro_signal.json")
+
+
+def _drop_ctpro_route(venue_ids):
+    """Unbinding the broker CTPro sends for ends the route: binding it again starts with Blave sending,
+    never with a folder CTPro may still be watching. The unbind already waited for flat."""
+    try:
+        route = atomic_file.load_json(CTPRO_ROUTE_PATH)
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError):
+        route = None   # broken: it refuses every TW broker's orders (fail closed) — a TW unbind is the way out
+    if route is None or not isinstance(route, dict):
+        if not any(venue_traits.has(v, "hand_wired") for v in venue_ids):
+            return
+        os.replace(CTPRO_ROUTE_PATH, CTPRO_ROUTE_PATH + ".corrupt")
+        _log("ctpro route unreadable — set aside with the TW broker unbind")
+    elif route.get("venue") in venue_ids:
+        os.remove(CTPRO_ROUTE_PATH)
+        _log(f"ctpro route dropped with the {route.get('venue')} unbind")
+    else:
+        return
+    # a rebind to the same folder starts unrecorded: no old target is ever taken for Blave's
+    try:
+        os.remove(CTPRO_SIGNAL_STATE_PATH)
+    except FileNotFoundError:
+        pass
+
+
 @_ctl_locked  # its stop through the membership clear: no hang kill and no start in between
 def _cmd_credentials_remove(args):
     """Unbind: drop exchange keys from the workspace .env.
@@ -5173,6 +5431,10 @@ def _cmd_credentials_remove(args):
         sinopac_service.drop(names, workspace=WORKSPACE)
     except Exception as e:
         _log(f"sinopac vault drop failed: {type(e).__name__}")
+    try:
+        _drop_ctpro_route(dropped_ids)
+    except Exception as e:
+        _log(f"ctpro route drop failed: {type(e).__name__}")
     # P1-2: unbind must shrink the bind manifest too, or an agent hand-writing
     # the SAME venue's keys back into .env after the unbind would still be in
     # the allowed list and route again without any UI bind.
@@ -7713,19 +7975,9 @@ def _classify_rerun(tail):
 
 
 def _version_code_hash(name, n):
-    """The hash v<n>'s re-run is pinned to (BLAVE_EXPECT_CODE_HASH), or None. A lib that renames
-    (strategy_reporter.lib_renames) wrote v<n>'s code back under the file's current DISPLAY_NAME
-    and its runner compares name-blind: the name-blind hash of the stored code. An older lib
-    wrote the bytes back as stored and compares exactly: the blob's own code_hash."""
+    """The hash v<n>'s re-run is pinned to (BLAVE_EXPECT_CODE_HASH), or None (strategy_reporter.version_code_hash)."""
     import strategy_reporter
-    try:
-        blob = atomic_file.load_json(_versions_path(name, f"v{n}.json"), encoding="utf-8")
-        h, code = blob.get("code_hash"), blob.get("code")
-    except (OSError, ValueError, AttributeError):
-        return None
-    if strategy_reporter.lib_renames() and isinstance(code, str) and code:
-        return strategy_reporter.code_hash(code.encode("utf-8"))
-    return h if isinstance(h, str) and h else None
+    return strategy_reporter.version_code_hash(name, n)
 
 
 def _file_is_version(doc, name, n):
@@ -8277,7 +8529,7 @@ def _cmd_strategy_import(args):
     origin = "cloud" if _local_mode() else "desktop"
 
     def _run():
-        missing = strategy_transfer.missing_modules([t for _, _, t in files], WORKSPACE)
+        missing = strategy_transfer.missing_modules([t for _, _, t in files], WORKSPACE, local=_local_mode())
         if missing:
             raise strategy_transfer.Refused("NOT_PORTABLE", ", ".join(missing))
         named = strategy_transfer.check_name(files, name) is not None
@@ -9071,6 +9323,9 @@ HANDLERS["president_local"] = lambda args: president_connect.local_dispatch(
 # 群益 on the desktop app (runtime/capital_local.py): same shape as president_local
 HANDLERS["capital_local"] = lambda args: capital_local.local_dispatch(
     args, Deferred, lambda: _push(_ON_PROGRESS, "capital local"))
+# 達錢 TOUCHANCE on the desktop app (runtime/touchance_local.py): quotes only, Windows only
+HANDLERS["touchance_local"] = lambda args: touchance_local.local_dispatch(
+    args, Deferred, lambda: _push(_ON_PROGRESS, "touchance local"))
 # 永豐 on the desktop app (runtime/sinopac_local.py): the credential handover (bind, secrets)
 HANDLERS["sinopac_local"] = lambda args: sinopac_local.local_dispatch(
     args, Deferred, lambda: _push(_ON_PROGRESS, "sinopac local"))
@@ -9080,6 +9335,8 @@ HANDLERS.update({
         _n, args, Deferred, lambda: _push(_ON_PROGRESS, "sinopac connect"), _local_mode()))
     for name in sinopac_connect.COMMANDS
 })
+# 團隊主機的平台指令(runtime/team_host):進團隊模式、建立者強制放開部署鎖
+HANDLERS.update(team_host.handlers(WORKSPACE_STATE))
 
 
 def dispatch(command):
@@ -9158,6 +9415,7 @@ def _send_ack(cmd_id, cmd, ok, result=None, error=None):
         payload["result"] = result
     else:
         payload["error"] = error
+    payload.update(team_host.ack_extra(cmd_id))  # 團隊主機存檔後的 team_config_version;單人主機 {}
     try:
         req = urllib.request.Request(
             API_BASE + "/ack",
@@ -9187,6 +9445,13 @@ def _run_deferred(cid, cmd, deferred):
     # push. Portfolio only: the one deferred job (optimize) changes
     # proposal.json and nothing the strategy list shows.
     _push(_ON_PROGRESS, "deferred result")
+
+
+_dispatch_plain = dispatch
+
+
+def dispatch(command):  # noqa: F811  團隊主機的外層(runtime/team_host);單人主機原樣交給 _dispatch_plain
+    return team_host.dispatch(command, _dispatch_plain, WORKSPACE_STATE)
 
 
 def run(on_applied=None, on_progress=None):

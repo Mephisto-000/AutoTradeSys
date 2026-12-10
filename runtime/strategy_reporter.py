@@ -508,7 +508,50 @@ def _type_market(s):
     return out
 
 
+# {path: (stamp, fallback_name, parsed)} — _parse_source's result while the file is unchanged.
+# web_bridge's watcher calls signature() every 3 seconds and agent_turn after every tool step,
+# and each call read and ast-parsed every strategy file. Rows go out as copies: _scan_sources,
+# scan() and attach_images add keys to them.
+_extract_cache = {}
+# Served from the cache only once the file's mtime is this old (a future mtime never is): a
+# write inside the filesystem's timestamp resolution, 2 s on FAT12/16/32, can keep the stamp.
+_EXTRACT_SETTLE_S = 2
+# Off on the desktop app (its daemon and report turns carry BLAVE_AGENT_LOCAL; agent_turn turns
+# it off for a chat turn): a workspace there may sit on FAT/exFAT or a synced folder, where a
+# same-length rename can keep inode, mtime and size and no ctime tells it apart, and a turn is
+# one process, so the cache saves little.
+_extract_cache_on = os.environ.get("BLAVE_AGENT_LOCAL") != "1"
+
+
+def _source_stamp(st):
+    """What tells the parsed file from a rewritten one. lib/strategy.py's rename puts the old
+    mtime back, so a new name of the same byte length leaves mtime and size equal: os.replace
+    gives the file a new inode, and utime moves the POSIX ctime. On Windows st_ctime is the
+    creation time, so the file index carries it there."""
+    stamp = (st.st_ino, st.st_mtime_ns, st.st_size)
+    return stamp if os.name == "nt" else stamp + (st.st_ctime_ns,)
+
+
 def _extract(path, fallback_name):
+    if not _extract_cache_on:
+        return _parse_source(path, fallback_name)
+    try:
+        st = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    stamp = _source_stamp(st)
+    settled = time.time() - st.st_mtime >= _EXTRACT_SETTLE_S
+    hit = _extract_cache.get(path)
+    if settled and hit and hit[0] == stamp and hit[1] == fallback_name:
+        return dict(hit[2])
+    s = _parse_source(path, fallback_name)
+    if s is not None and settled:
+        _extract_cache[path] = (stamp, fallback_name, s)
+        return dict(s)
+    return s
+
+
+def _parse_source(path, fallback_name):
     try:
         # utf-8 explicit: Windows opens with the locale codepage and strategies
         # carry Chinese comments — a UnicodeDecodeError is not OSError and would
@@ -682,6 +725,46 @@ def code_hash(src_bytes):
 
 def hash_matches(src_bytes, stored):
     return isinstance(stored, str) and stored in (code_hash(src_bytes), raw_code_hash(src_bytes))
+
+
+def version_code_hash(name, n):
+    """The hash v<n>'s code is compared by, or None. A lib that renames (lib_renames) wrote v<n>'s
+    code back under the file's current DISPLAY_NAME and its runner compares name-blind: the
+    name-blind hash of the stored code. An older lib wrote the bytes back as stored and compares
+    exactly: the blob's own code_hash."""
+    try:
+        blob = atomic_file.load_json(os.path.join(STRATEGIES_DIR, name, "versions", f"v{n}.json"),
+                                     encoding="utf-8")
+        h, code = blob.get("code_hash"), blob.get("code")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if lib_renames() and isinstance(code, str) and code:
+        return code_hash(code.encode("utf-8"))
+    return h if isinstance(h, str) and h else None
+
+
+def backtest_stale(name):
+    """True = strategy.py is not the code of any stored version (a version is minted only by a
+    successful backtest). The one judgment behind the save's STALE_BACKTEST refusal
+    (command_listener._stale_backtest_refusal) and the report's stale_backtest list. Not judged
+    (False): never versioned, index unreadable, no stored hash. The index's own stamps are tried
+    before the current version's blob, which is read only when none of them matches."""
+    try:
+        with open(os.path.join(STRATEGIES_DIR, name, "strategy.py"), "rb") as f:
+            src = f.read()
+        idx = atomic_file.load_json(os.path.join(STRATEGIES_DIR, name, "versions", "index.json"),
+                                    encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    if not isinstance(idx, dict):
+        return False
+    items = idx.get("items") if isinstance(idx.get("items"), list) else []
+    want = [h for h in (i.get("code_hash") for i in items if isinstance(i, dict)) if isinstance(h, str) and h]
+    if any(hash_matches(src, h) for h in want):
+        return False
+    cur = idx.get("current")
+    h = version_code_hash(name, cur) if isinstance(cur, int) and not isinstance(cur, bool) else None
+    return bool(want or h) and not hash_matches(src, h)
 
 
 def _read_rerun(vdir):
@@ -993,9 +1076,10 @@ def signature(include_newborn=False):
     stats.json is ~4.7MB, and parsing three of them on every step (0.30s vs
     0.004s, measured on uid=32321) lagged every chunk behind for nothing.
 
-    Not free, though: _scan_sources() still reads and ast-parses every strategy
-    file. That is milliseconds against hundreds, but it is not "one stat" — and
-    the deployment registry is read once per call here, not once per strategy."""
+    Not free, though: _scan_sources() reads and ast-parses every strategy file that
+    changed since the last call (_extract_cache), and all of them on the first call in a
+    process — about 0.5 s of CPU for 174 files on a cloud machine. The deployment
+    registry is read once per call here, not once per strategy."""
     deployed = _deployed_names()
     return json.dumps(sorted(
         [s["name"], s["status"], _stats_marker(s["name"], s["status"], deployed),
@@ -1040,12 +1124,14 @@ def _scan_sources(include_newborn=False):
     by_name = {}
     if not os.path.isdir(STRATEGIES_DIR):
         return []
+    read = set()
     for entry in sorted(os.listdir(STRATEGIES_DIR)):
         if entry.startswith(".") or entry == "__pycache__" or entry.startswith("TEMPLATE"):
             continue
         full = os.path.join(STRATEGIES_DIR, entry)
         if os.path.isfile(full) and entry.endswith(".py"):
             src_path = full
+            read.add(full)
             s = _extract(full, entry[:-3])
         elif os.path.isdir(full):
             sp = os.path.join(full, "strategy.py")
@@ -1056,6 +1142,7 @@ def _scan_sources(include_newborn=False):
             if not os.path.isfile(sp):
                 continue
             src_path = sp
+            read.add(sp)
             s = _extract(sp, entry)
         else:
             continue
@@ -1072,25 +1159,24 @@ def _scan_sources(include_newborn=False):
         if prev is None or (prev["status"] != "live" and s["status"] == "live"):
             by_name[s["name"]] = s
     _seen_names.update(by_name)
+    for path in list(_extract_cache):
+        if path not in read:
+            _extract_cache.pop(path, None)  # deleted strategy; pop: concurrent scans
     return list(by_name.values())
 
 
-def scan(include_newborn=False):
+def scan(include_newborn=False, outputs=True):
     """The full inventory: sources plus each strategy's parsed backtest, parameter
     scan and walk-forward validation (all optional, all absent rather than null when
-    missing)."""
+    missing).
+
+    outputs=False (the timer, main()) leaves the three parsed files and what is judged from
+    them to _read_outputs, which report_cache runs only for the strategies it sends:
+    strategy_marker needs none of them, and parsing every stats.json each round was the
+    timer's whole cost on a machine with many strategies."""
     strategies = _scan_sources(include_newborn)
     renamable = lib_renames()
     for s in strategies:
-        bt = _read_backtest(s["name"])
-        if bt is not None:
-            s["backtest"] = bt
-        sc = _read_scan(s["name"])
-        if sc is not None:
-            s["scan"] = sc
-        wf = _read_wf(s["name"])
-        if wf is not None:
-            s["wf"] = wf
         # Same character limit as the blob upload (canon §9b): the summary list has no
         # limit of its own, but a name the upload path refuses would put 20 entries in
         # front of the user whose blob GET / compare 404 forever — a permanent 「還在
@@ -1105,15 +1191,35 @@ def scan(include_newborn=False):
         tr = _read_transfer(s["name"])
         if tr is not None:
             s["transfer"] = tr
-        # Web-side hint so the 下單設定 picker can grey the checkbox out; the
-        # authoritative block is _cmd_amounts' save-time guard (a stale cache
-        # here must not be the only defense). False when unknown — fail open,
-        # see is_portfolio_stats.
-        s["is_portfolio"] = is_portfolio_stats(bt)
-        s.update(_type_market(s))   # the header wins; no header but a Type C backtest → C
         if renamable and _RENAME_NAME_RE.fullmatch(s.get("name") or ""):
             s["renamable"] = True
+        if outputs:
+            _read_outputs(s)
     return strategies
+
+
+def _read_outputs(s):
+    """One scanned strategy's backtest, parameter scan and walk-forward, and what is judged
+    from them; a strategy that already has them (is_portfolio is always set here) is left
+    as it is."""
+    if "is_portfolio" in s:
+        return s
+    bt = _read_backtest(s["name"])
+    if bt is not None:
+        s["backtest"] = bt
+    sc = _read_scan(s["name"])
+    if sc is not None:
+        s["scan"] = sc
+    wf = _read_wf(s["name"])
+    if wf is not None:
+        s["wf"] = wf
+    # Web-side hint so the 下單設定 picker can grey the checkbox out; the
+    # authoritative block is _cmd_amounts' save-time guard (a stale cache
+    # here must not be the only defense). False when unknown — fail open,
+    # see is_portfolio_stats.
+    s["is_portfolio"] = is_portfolio_stats(bt)
+    s.update(_type_market(s))   # the header wins; no header but a Type C backtest → C
+    return s
 
 
 # Live `strategies` chunks ride the webchat /report channel, capped at REPORT_BODY_MAX
@@ -1356,6 +1462,7 @@ def attach_images(strategies, token=None, force=False):
                 entry["hash"] = h
             else:
                 if b64_left is None:
+                    _read_outputs(s)   # the timer's scan has no backtest yet; it counts here
                     # 這支不含圖片時的序列化長度:api 存得下的量減掉它,才是這一支真正
                     # 還能塞多少 base64。整份一起量而不是用固定值,因為 2.68MB 的策略
                     # 加 3MB 的圖必定超過存檔上限,而 0.1MB 的策略綽綽有餘。
@@ -1942,7 +2049,13 @@ def _send_one(s, round_id, token, marker, image_sig, acked, record=True):
     short-lived writer simply does not write: the cost is the timer re-sending those
     strategies once, within two minutes, and the api storing an identical object. The
     lock would have had to cover the image-signature file too, and getting that wrong
-    loses pictures for good."""
+    loses pictures for good.
+
+    `images` goes last whichever path added it first: the api's `sig` is a sha1 of the
+    object as sent, and the timer (outputs read after attach_images) and web_bridge (before
+    it) must send the same object as the same bytes, or the re-send reads as a change."""
+    if "images" in s:
+        s["images"] = s.pop("images")
     answer = _post_json(ONE_URL, {"strategy": s, "round": round_id, "marker": marker},
                         token)
     acked[s["name"]] = marker
@@ -2036,6 +2149,7 @@ def report_cache(strategies, token=None, image_sigs=None, record=True):
     for name in names:
         if acked.get(name) == markers[name]:
             continue
+        _read_outputs(by_name[name])
         try:
             _send_one(by_name[name], round_id, token, markers[name],
                       image_sigs.get(name), acked, record)
@@ -2089,7 +2203,7 @@ def report_cache(strategies, token=None, image_sigs=None, record=True):
     if missing:
         print(f"[strategy_reporter] api is missing {len(missing)} strategy(ies); resending",
               file=sys.stderr)
-        resend = [by_name[n] for n in missing]
+        resend = [_read_outputs(by_name[n]) for n in missing]
         # force: the api lost these, so send everything about them — including images it
         # may no longer have references for. Without this the workspace's 回測 tab keeps
         # its pictures only by the api refusing to reconcile S3 forever.
@@ -2124,7 +2238,7 @@ def main():
     if not PROXY_TOKEN:
         print("[strategy_reporter] BLAVE_PROXY_TOKEN not set; exiting", file=sys.stderr)
         sys.exit(1)
-    strategies = scan()
+    strategies = scan(outputs=False)   # report_cache reads the outputs of what it sends
     sigs = attach_images(strategies)
     # A failed report used to exit(1) right here, which also skipped the two syncs below
     # — that is how uid=32321 ended up missing three chart chunks while its cache was

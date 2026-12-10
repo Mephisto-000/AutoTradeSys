@@ -421,13 +421,13 @@ msgid "turn.engineFailed"
 msgstr "Engine setup failed: {msg}"
 
 msgid "AGENT_BIN_MISSING"
-msgstr "The Codex engine isn’t downloaded yet. Open Connect and press Connect"
+msgstr "The Codex engine isn’t downloaded yet. In Settings › Model access, press Sign in on the Codex row."
 
 msgid "AGENT_BIN_DOWNLOADING"
 msgstr "Not sent: the Codex engine is still downloading. Send again when it’s done."
 
 msgid "AGENT_BIN_BROKEN"
-msgstr "The Codex engine won’t start. Open Connect and press Try Again"
+msgstr "The Codex engine won’t start. In Settings › Model access, press Try Again on the Codex row."
 
 msgid "fault.authInvalid"
 msgstr "This computer’s Blave sign-in is no longer valid, so this turn didn’t run."
@@ -1600,10 +1600,10 @@ msgid "tr.exec.sino"
 msgstr "SinoPac has no limit-order interface for chasing; chase limit would go out at market, so it isn't listed."
 
 msgid "cx.paper"
-msgstr "Paper trading (no keys)"
+msgstr "Paper account (no keys)"
 
 msgid "cx.paperShort"
-msgstr "Paper trading"
+msgstr "Paper account"
 
 msgid "cx.connect"
 msgstr "Connect Account"
@@ -1671,7 +1671,7 @@ msgid "cx.down"
 msgstr "The order engine on this computer isn't running. Try again in a few seconds; if it stays this way, restart Blave."
 
 msgid "tr.mode.paper"
-msgstr "Paper trading"
+msgstr "Paper"
 
 msgid "tr.tbAria"
 msgstr "Auto trading: {state}"
@@ -1968,10 +1968,10 @@ msgid "tr.opt.wait"
 msgstr "Wait for new signals"
 
 msgid "tr.opt.waitDesc"
-msgstr "No orders now; it acts on the next signal."
+msgstr "No orders now. After that, reduce only until the signal flips."
 
 msgid "tr.opt.waitStranded"
-msgstr "Positions the strategies already want closed: {n}. With Wait for new signals they stay open until the signal changes again."
+msgstr "{n} positions are ones the strategies already want closed. With Wait for New Signals they stay open until the signal changes."
 
 # 「只調整 Blave 自己那一份」跟著帳本基準分三種說法(只給真錢):讀不到 / 還沒建(第一次對帳會收編同方向的部位)/ 已建。
 # 三句同一個開頭與句號(設計師定稿);意思由後端依對帳邏輯定
@@ -2099,6 +2099,12 @@ msgstr "Auto-trading stops while the computer sleeps."
 msgid "set.awake.leadOffWin"
 msgstr "Auto-trading stops while the computer sleeps. With President or Capital futures positions open, it still won't sleep on its own."
 
+msgid "set.autostart"
+msgstr "Open Blave at startup"
+
+msgid "set.autostart.tip"
+msgstr "Runs in the background. Trading won’t resume on its own. If real-money trading was running when the computer shut down, you’ll get a notification."
+
 # {broker} = the bound TW broker's full name (cap.venue / pres.venue)
 msgid "tr.quote.live"
 msgstr "Live quotes: {broker}"
@@ -2137,6 +2143,28 @@ msgstr "contract roll day, {b}'s quotes are set aside"
 
 msgid "tr.quote.why.connLimit"
 msgstr "{b}'s quote connection limit is reached"
+
+# 達錢 TOUCHANCE (Windows desktop, ahead of the broker; spec touchance-live-tail §6.2, §7.5)
+msgid "tr.quote.short.touchance"
+msgstr "TOUCHANCE"
+
+msgid "tr.quote.venue.touchance"
+msgstr "TOUCHANCE"
+
+msgid "tr.quote.liveWhy"
+msgstr "Live quotes: {broker} ({why})"
+
+msgid "tr.quote.why.tcClosed"
+msgstr "TOUCHANCE isn't open or signed in"
+
+msgid "tr.quote.why.tcRefused"
+msgstr "TOUCHANCE refused Blave's connection"
+
+msgid "tr.quote.why.tcNoPlan"
+msgstr "this TOUCHANCE account has no Python API plan, or it has expired"
+
+msgid "tr.quote.why.labelMismatch"
+msgstr "{b}'s bars don't match Blave's"
 
 msgid "tr.tab.over"
 msgstr "Overview"
@@ -2299,10 +2327,10 @@ msgid "tr.typeCNextHost"
 msgstr "Multi-asset strategies can auto-trade once the machine's software is updated."
 
 msgid "tr.pick.twd"
-msgstr "Paper trading can trade Taiwan stocks once the machine's software is updated"
+msgstr "The paper account can trade Taiwan stocks once the machine's software is updated"
 
 msgid "tr.pick.twdKeep"
-msgstr "Paper trading can trade Taiwan stocks once the machine's software is updated; once unchecked, it can’t be added back"
+msgstr "The paper account can trade Taiwan stocks once the machine's software is updated; once unchecked, it can’t be added back"
 
 msgid "tr.pick.txf"
 msgstr "{venue} only trades Taiwan index futures (TXF / MXF / TMF)"
@@ -2538,7 +2566,7 @@ msgid "tr.unbindWarn"
 msgstr "Login details are removed from this computer and trading stops. Portfolio and amounts are kept; save once after reconnecting."
 
 msgid "tr.unbindWarnPaper"
-msgstr "Reconnecting paper trading makes its equity and positions start over; trade history stays. Your portfolio and amounts are kept; save once after reconnecting."
+msgstr "Reconnecting the paper account makes its equity and positions start over; trade history stays. Your portfolio and amounts are kept; save once after reconnecting."
 
 # 解除綁定確認框(spec unbind-positions-2026-11-05 A 版 §4;混合機器 unbind-consistency §5)。zh 為準,web workspace_pf_ub_* 同字
 msgid "tr.ub.x0"
@@ -2858,7 +2886,7 @@ msgid "tr.spotNoShort"
 msgstr "Spot can't go short"
 
 msgid "tr.paperTwNoShort"
-msgstr "Paper trading doesn't short Taiwan stocks"
+msgstr "Paper accounts don't short Taiwan stocks"
 
 msgid "tr.ov.evHaltClose"
 msgstr "Trading paused; closing positions"
@@ -3043,12 +3071,49 @@ msgstr "this strategy may not run at all until it is fixed"
 msgid "tr.ov.evStrategyFailed"
 msgstr "Strategy crashed"
 
+# 0.1.70 起畫面不再用這句(SPEC-0170-event-merge §2);留著只為 check_web_desktop_parity 跟網頁逐字比,網頁同一輪換字時兩邊一起刪
 msgid "tr.ov.evStrategyFailedNote"
 msgstr "the schedule keeps firing, but this run produced no signal"
 
-# strategy_failed 的錯誤是 DataAccessError(外殼沒給 Blave 資料 key)時的說明,取代上一句(trade.js trStrategyFailedNoteKey)
+# strategy_failed 只發生一次、錯誤是 DataAccessError(外殼沒給 Blave 資料 key)時的說明(trade.js trStrategyFailedNoteKey;併過的列用 ReasonNoData)
 msgid "tr.ov.evStrategyFailedNoData"
-msgstr "no Blave data access, so this run was skipped"
+msgstr "no Blave data access"
+
+# 策略執行失敗那列的說明(trade.js trEvFailReason / trEvFailRow;SPEC-0170-event-merge §2):只發生一次只寫原因,併過的寫「{first} 起，{reason}」;{first} 是 HH:MM,{reason} 是下面四句之一(例外原文不上列)
+msgid "tr.ov.evStrategyFailedSpan"
+msgstr "since {first}: {reason}"
+
+msgid "tr.ov.evStrategyFailedReasonNoData"
+msgstr "no Blave data access"
+
+msgid "tr.ov.evStrategyFailedReasonTransient"
+msgstr "the data source didn’t respond; it will retry"
+
+msgid "tr.ov.evStrategyFailedReasonNone"
+msgstr "no error message recorded"
+
+msgid "tr.ov.evStrategyFailedReasonCode"
+msgstr "error in the strategy code"
+
+# 〔請 agent 查原因〕提示詞裡的 {err}:錯誤輸出遮完還帶遮罩記號時(含金鑰之類的敏感字串),原文不放、叫 agent 自己看 log(稽核 P3-e)
+msgid "tr.ov.evFailAskSensitive"
+msgstr "The error message has sensitive text. See strategy.log"
+
+# 〔請 agent 查原因〕填進輸入框的那句(trade.js trEvFailAsk;不送出):{err} 是遮過的錯誤輸出最後 200 字,遮不到寫「沒有留下錯誤訊息」;只失敗一次用 Once
+msgid "tr.ov.evFailAskPrompt"
+msgstr "“{name}” failed {n} times; latest error: {err}. Find the cause, fix it and rerun the backtest. Don’t place any orders yet."
+
+msgid "tr.ov.evFailAskPromptOnce"
+msgstr "“{name}” failed; error: {err}. Find the cause, fix it and rerun the backtest. Don’t place any orders yet."
+
+msgid "tr.ov.evFailAskPromptCloud"
+msgstr "“{name}” on the cloud machine failed {n} times; latest error: {err}. Use the blave tools to find the cause, fix it and rerun the backtest. Don’t place any orders yet."
+
+msgid "tr.ov.evFailAskPromptCloudOnce"
+msgstr "“{name}” on the cloud machine failed; error: {err}. Use the blave tools to find the cause, fix it and rerun the backtest. Don’t place any orders yet."
+
+msgid "tr.ov.evRecovered"
+msgstr "recovered"
 
 msgid "tr.ov.evUnreach"
 msgstr "Can’t read the cloud’s event log right now; this will retry shortly. It does not mean nothing happened."
@@ -3084,6 +3149,12 @@ msgstr "Pause from your phone not confirmed"
 
 msgid "tm.phoneHaltUnsureBody"
 msgstr "It has most likely taken effect. Open Blave to check."
+
+msgid "tm.loginBoot.title"
+msgstr "Auto trading hasn’t resumed"
+
+msgid "tm.loginBoot.body"
+msgstr "Exits and stop orders won’t be sent. Press Start Trading in Auto Trading."
 
 msgid "tm.pauseFail"
 msgstr "The pause command didn’t go through, so it may still be trading. Open Blave and press Pause Trading again."
@@ -3375,6 +3446,10 @@ msgstr "The cloud machine is still starting, so nothing was sent. Press again on
 
 msgid "tr.cloud.tooSoon"
 msgstr "Commands are coming too fast, so this one was not sent. Wait a moment and press again."
+
+# api 409 TOKEN_ROTATING(feat/team-tok 88ecb1a3):主機連線憑證換新中,綁金鑰(credentials、sinopac_pfx)先擋。字照 api 的 message／message_en,不改寫
+msgid "tr.cloud.tokenRotating"
+msgstr "The machine credential is being renewed. Connect after it finishes."
 
 msgid "tr.cloud.tooSoonStop"
 msgstr "A pause was just sent, so this one was not. Wait a moment and press again. This page shows the cloud’s state."
@@ -3905,34 +3980,25 @@ msgstr "This key lacks spot permission; Binance will reject spot strategies’ o
 msgid "cx.ip.copyThis"
 msgstr "Copy this IP"
 
-# ---- 設定 › 資料來源(自帶資料來源;renderer/datasrc.js) ----
+# ---- 金鑰(自帶資料來源;在資料頁,總開關關著時退回 設定 › 資料來源;renderer/datasrc.js) ----
 
 msgid "src.title"
 msgstr "Data sources"
 
 msgid "src.add"
-msgstr "Add Data Source"
+msgstr "New Key"
 
 msgid "src.name"
-msgstr "Name (letters and digits; can’t be changed later)"
-
-msgid "src.nameLocked"
 msgstr "Name"
 
 msgid "src.rowMissing"
-msgstr "No key yet · used by: {names}"
+msgstr "No key yet · used by {names}"
 
 msgid "src.addMissing"
-msgstr "Add"
-
-msgid "src.fields"
-msgstr "Fields"
+msgstr "Add Key"
 
 msgid "src.addField"
-msgstr "Add a field"
-
-msgid "src.howto"
-msgstr "Stored on this computer; the agent and strategy code can read it. Strategies read it as {vars}; values aren’t shown again after saving."
+msgstr "Add a Field"
 
 msgid "src.edit"
 msgstr "Edit"
@@ -3940,17 +4006,11 @@ msgstr "Edit"
 msgid "src.del"
 msgstr "Delete"
 
-msgid "src.back"
-msgstr "Data sources"
-
 msgid "src.fieldName"
 msgstr "Field name"
 
 msgid "src.value"
 msgstr "Paste the key"
-
-msgid "src.common"
-msgstr "Common names"
 
 msgid "src.show"
 msgstr "Show"
@@ -3974,16 +4034,16 @@ msgid "src.errName"
 msgstr "The name can’t be empty."
 
 msgid "src.errReserved"
-msgstr "Names can’t start with DATA (the environment variable prefix is already DATA_). Choose another."
+msgstr "Names can’t start with DATA. Choose another."
 
 msgid "src.errDup"
-msgstr "There is already a data source called “{name}”. To change its keys, go back and press Edit on it."
+msgstr "{name} already exists. To change its key, press Edit on it."
 
 msgid "src.errField"
-msgstr "Field names use uppercase letters, digits and underscores only, and start with a letter."
+msgstr "Field names use letters, digits and underscores, starting with a letter."
 
 msgid "src.errFieldDup"
-msgstr "This source already has a field called {field}."
+msgstr "There’s already a field called {field}."
 
 msgid "src.errSave"
 msgstr "It wasn’t saved, and nothing changed. Try again."
@@ -3995,7 +4055,7 @@ msgid "src.delBody1"
 msgstr "This deletes the {source} key from this computer. It can’t be undone; to use it again you paste the key in again."
 
 msgid "src.delBody2"
-msgstr "Used by: {names}. After deletion they can’t fetch this data in backtests or live runs."
+msgstr "Used by {names}. After deleting, they can’t fetch this data."
 
 msgid "src.delBlocked"
 msgstr "{name} is trading with {source}, so it can’t be deleted now. Set its amount to 0 in Portfolio first, then delete."
@@ -4003,38 +4063,21 @@ msgstr "{name} is trading with {source}, so it can’t be deleted now. Set its a
 msgid "src.gotIt"
 msgstr "Got It"
 
-msgid "src.empty1"
-msgstr "No data sources with your own key yet."
-
-msgid "src.rowLocal.one"
-msgstr "{n} field · used by: {names}"
-
-msgid "src.rowLocal.other"
-msgstr "{n} fields · used by: {names}"
-
-msgid "src.rowLocalNone.one"
-msgstr "{n} field · not used by any strategy yet"
-
-msgid "src.rowLocalNone.other"
-msgstr "{n} fields · not used by any strategy yet"
-
 msgid "src.rmField"
 msgstr "Remove this field"
 
 msgid "src.errValue"
-msgstr "{field} has characters that can’t be used (spaces, non-ASCII, single quotes, backslashes or ${). Make sure you pasted the key itself."
+msgstr "{field} has characters that can’t be used. Make sure you pasted the key itself."
 
 msgid "src.errFieldReserved"
-msgstr "The field name {field} can’t be used with this source. Choose another, such as TOKEN."
+msgstr "{field} can’t be used with this name. Choose another, such as TOKEN."
 
 msgid "src.errBusy"
-msgstr "The workspace settings file is in use, so nothing was saved. Wait a few seconds and try again."
+msgstr "The key file is busy, so nothing was saved. Try again in a few seconds."
 
-msgid "src.cloudLead"
-msgstr "Data sources on the cloud machine. Read-only."
-
-msgid "src.cloudEmpty"
-msgstr "There are no data sources on the cloud machine."
+# 金鑰區讀不到清單(.env 讀檔失敗、IPC 丟例外;稽核 key-in-add-data P3-2):區照出,帶這一行
+msgid "src.errLoad"
+msgstr "Couldn’t read the key file, so this list may be incomplete."
 
 msgid "ho.up.btn"
 msgstr "Send to Cloud…"
@@ -4573,7 +4616,7 @@ msgid "rp.btnUpdate"
 msgstr "Update now"
 
 msgid "rp.missKey.go"
-msgstr "Open Data Sources"
+msgstr "Add Key"
 
 msgid "cx.ip.cloudNone"
 msgstr "Couldn’t read the cloud machine’s IP"
@@ -4654,6 +4697,9 @@ msgstr "President"
 
 msgid "tr.ov.brokerSinopac"
 msgstr "SinoPac"
+
+msgid "tr.ov.brokerTouchance"
+msgstr "TOUCHANCE"
 
 msgid "tr.ov.brokerOther"
 msgstr "your broker"
@@ -5580,7 +5626,7 @@ msgid "lib.sort.reco"
 msgstr "Recommended"
 
 msgid "lib.sort.installs"
-msgstr "Most installed"
+msgstr "Most Installed"
 
 msgid "lib.sort.sample"
 msgstr "Longest backtest"
@@ -8435,7 +8481,7 @@ msgid "pres.noMove"
 msgstr "This computer hasn’t reported progress. Press again; a step that’s still running won’t run twice."
 
 msgid "pres.mac.lead"
-msgstr "President Futures needs a Windows computer. On a Mac, start with paper trading, or use a Windows cloud machine."
+msgstr "President Futures needs a Windows computer. On a Mac, start with a paper account, or use a Windows cloud machine."
 
 
 
@@ -9885,7 +9931,7 @@ msgstr "“{name}”{more}: this exchange doesn’t list its symbol as a stock p
 
 # runtime _stale_backtest_refusal(STALE_BACKTEST):策略檔對不上最後一次成功回測出的版本(一次只點名一支,不帶 {more});同網頁 workspace_pf_rej_stale_backtest
 msgid "tr.staleBacktest.rejected"
-msgstr "“{name}” changed after its last backtest and needs a successful rerun to auto-trade. Ask the agent to rerun it, or uncheck it in Pick Strategies, then save."
+msgstr "“{name}” changed after its last backtest. Rerun it or uncheck it to save."
 
 # runtime _venue_symbol_refusal(VENUE_SYMBOL):綁的加密交易所沒有這支的下單標的,合約／現貨照原句分兩句。{venue} 是交易所品牌名(runtime 原句的那個),{symbol} 用 wf.listSep 接好(同網頁 workspace_pf_rej_venue_symbol／_spot)
 msgid "tr.venueSymbol.rejected"
@@ -9918,6 +9964,10 @@ msgstr "0 lots (under 1 lot)"
 
 msgid "mg.lotsUnderFoot"
 msgstr "TAIEX futures below one lot aren’t counted: ≈ {amt} less invested"
+
+# 手動〔重算權重〕／「改跑 N 天」先等更新績效時,工具列下那一行的開頭(後接 mg.waitOne／mg.waitMany)
+msgid "mg.waitPrefixOpt"
+msgstr "Recalculate weights: "
 
 msgid "mg.waitPrefixBt"
 msgstr "Backtest: "
@@ -10140,9 +10190,9 @@ msgstr "Keys stay on this computer."
 msgid "cx.fact.keyCloud"
 msgstr "Keys stay on your cloud machine."
 
-# Connect dialog (0.1.52 plan 1, spec connect-account-plan1): quiet button at the left of the footer; binds paper trading and closes
+# Connect dialog (0.1.52 plan 1, spec connect-account-plan1): quiet button at the left of the footer; binds the paper account and closes
 msgid "cx.paperFoot"
-msgstr "Try Paper Trading First"
+msgstr "Try a Paper Account First"
 
 # Quiet button next to the picked venue's name: back to the venue tiles
 msgid "cx.change"
@@ -10174,13 +10224,13 @@ msgstr "IP copied"
 msgid "cx.chk.ipAdd"
 msgstr "If you set an IP whitelist, add this computer’s IP:"
 
-# Opened again with paper trading bound: line above the venue tiles
+# Opened again with the paper account bound: line above the venue tiles
 msgid "cx.replacePaper"
-msgstr "A real account replaces paper trading."
+msgstr "A real account replaces the paper account."
 
 # 已綁模擬、自動下單正在跑、選了一家:主鈕正上方一句(沒在跑不出)
 msgid "cx.replacePaperRun"
-msgstr "Connecting stops paper trading and pauses auto-trading."
+msgstr "Connecting stops the paper account and pauses auto-trading."
 
 # Mac: no futures tiles; this line sits under the "Taiwan futures" label
 msgid "cx.macTw"
@@ -10309,7 +10359,7 @@ msgid "capl.found"
 msgstr "Found a Capital certificate on this computer, expiring {date}. Next, enter your national ID number and trading password."
 
 msgid "capl.mac"
-msgstr "Capital needs Windows. On a Mac, start with paper trading, or use a Windows cloud machine."
+msgstr "Capital needs Windows. On a Mac, start with a paper account, or use a Windows cloud machine."
 
 # 群益本機帳密表單之後(0.1.28;renderer/capital_local.js)。帳密存在哪(主行程 safeStorage)
 msgid "capl.store"
@@ -11538,7 +11588,7 @@ msgid "ho.keys.failedB"
 msgstr "Saved in the cloud as {dest}, but the data-source keys weren’t written, so it hasn’t been checked yet."
 
 msgid "ho.keys.go"
-msgstr "Open Data Sources"
+msgstr "Add Key"
 
 msgid "ho.notrun.order"
 msgstr "Saved {at} as {dest}. It can place orders, so it wasn’t run; only the code was checked."
@@ -11991,7 +12041,7 @@ msgid "p3.err.walletShort"
 msgstr "Your balance doesn't cover this."
 
 msgid "p3.c.paperH"
-msgstr "Paper-trade your strategy, no AI needed"
+msgstr "Run your strategy on a paper account, no AI needed"
 
 msgid "p3.c.recent"
 msgstr "Most recent: {name}"
@@ -12389,7 +12439,7 @@ msgid "tr.acct.twDownCloud"
 msgstr "The {name} order program on the cloud machine isn’t responding. If it stays this way, ask the agent in chat."
 
 msgid "sp.acct.readFail"
-msgstr "Couldn’t read the SinoPac account. Retrying shortly."
+msgstr "Couldn’t read the SinoPac Futures account. Retrying shortly."
 
 # 自動下單 › 部位表底:永豐剛送單、部位還在等券商回報(SnapshotLag,ORDER_SETTLE_S 內),帳上與差額寫「—」;不是串接失敗
 msgid "sp.posPending"
@@ -12450,7 +12500,7 @@ msgid "sp.relogin"
 msgstr "Sign In Again"
 
 msgid "sp.head.stopped"
-msgstr "SinoPac login stopped. New orders and closes can’t go out."
+msgstr "SinoPac Futures login stopped. New orders and closes can’t go out."
 
 msgid "sp.head.retry"
 msgstr "Can’t reach SinoPac. Retrying at {time}. New orders and closes wait."
@@ -12489,7 +12539,7 @@ msgid "sp.sim.closedCloud"
 msgstr "The cloud machine can send test orders Mon–Fri 08:00–18:00. Next: {when}."
 
 msgid "sp.head.stoppedHalted"
-msgstr "SinoPac login stopped. New orders and closes can’t go out until you sign in again."
+msgstr "SinoPac Futures login stopped. New orders and closes can’t go out until you sign in again."
 
 msgid "sp.ev.unreachNoteLong"
 msgstr "SinoPac strategies place no orders and no closes meanwhile. To manage positions, trade at SinoPac directly."
@@ -12828,9 +12878,9 @@ msgstr "Plan notices: whether shown, clicked or dismissed, and the status catego
 msgid "ud.nav"
 msgstr "Data"
 
-# 選單「資料」列尾的灰字(有過期的資料時;做法同「帳號與方案」列尾)
+# 選單「資料」列尾的灰字(資料頁清單上過期或失敗的筆數,兩種都中算一筆;暫停不算;做法同「帳號與方案」列尾;設計 avatar-menu-count-0171)
 msgid "ud.staleTail"
-msgstr "{n} stale"
+msgstr "{n} need attention"
 
 # 資料頁右上描邊鈕,也是新增框的標題(文案密度 #1:框標題同按下去的鈕)
 msgid "ud.add"
@@ -12868,6 +12918,9 @@ msgstr "Fill History"
 # 詳情頁副標:類別＋頻率
 msgid "ud.sub.daily"
 msgstr "Manual, daily"
+
+msgid "ud.sub.tdays"
+msgstr "Manual, every trading day"
 
 msgid "ud.sub.weekly"
 msgstr "Manual, weekly"
@@ -12939,17 +12992,15 @@ msgstr "History"
 msgid "ud.sec.users"
 msgstr "Strategies Using It"
 
-msgid "ud.histSince"
-msgstr "Since {date}."
+# 詳情頁 kv「歷史」的值(不帶句號)
+msgid "ud.kv.histFrom"
+msgstr "Since {date}"
 
-msgid "ud.histForced"
-msgstr "{start}–{end} didn't match; you chose to fill it in anyway."
+# 詳情頁 kv「歷史」的第二段(--ink-2,不帶句號)
+msgid "ud.kv.histForced"
+msgstr "{start}–{end} didn't match; filled anyway"
 
-# 「用它的策略」沒有時寫的值(不是空狀態)
-msgid "ud.none"
-msgstr "None"
-
-# 詳情頁最下面的描邊鈕、刪除框的主鈕
+# 詳情頁動作列最右的文字鈕、刪除框與設定卡小確認框的主鈕
 msgid "ud.del"
 msgstr "Delete"
 
@@ -13184,6 +13235,10 @@ msgstr "{name} · Fill History"
 msgid "ud.del.q"
 msgstr "Delete \"{name}\"?"
 
+# 讀屏:設定卡〔刪除〕刪掉草稿之後念的(srSay)
+msgid "ud.deleted"
+msgstr "Deleted"
+
 msgid "ud.del.body"
 msgstr "Its {n} rows will be deleted too. This can't be undone."
 
@@ -13218,7 +13273,7 @@ msgstr "{name} hasn't been filled for {n} days. Strategies still use the {date} 
 
 # 自動下單頁兩筆以上過期時合成一句
 msgid "ud.staleMany"
-msgstr "{name} and {m} more haven't been filled. Strategies still use the old values."
+msgstr "{name} and {m} more haven't updated. Strategies still use the old values."
 
 # 警示句後面、結果卡上的鈕
 msgid "ud.go"
@@ -13241,7 +13296,7 @@ msgstr "Filled {start}–{end} anyway, {n} rows; dates that differed kept their 
 
 # 設定 › 隱私「用了哪些功能」第 16 行(接資料批 1 的 ud_* 與 ud_stale_shown;canon 登記表語意欄寫這個行號)
 msgid "priv.c.feat.16"
-msgstr "Data page: adding, backfill results and stale-data notices, never names or values"
+msgstr "Data page: adding data, filling history, adding keys and notices, never names, values or keys"
 
 # 設定 › 隱私「用了哪些功能」第 17 行(agent 改這台電腦側欄資料夾的 sfolder_agent;canon 登記表語意欄寫這個行號)
 msgid "priv.c.feat.17"
@@ -13270,3 +13325,1016 @@ msgstr "{rule}; the {n} rows after {date}: when saved"
 # 同上,拿不到建立日時的退路
 msgid "ud.h.knownNowAny"
 msgstr "{rule}; {n} of them: when saved"
+
+# 按〔補歷史〕時沒登入、引擎是 Blave AI:確認框內文(設計 data-sources-batch1 gates.md §3、§5;主鈕〔登入 Blave〕)
+msgid "ud.fillGate.out"
+msgstr "Checking the file uses Blave AI."
+
+# 送上雲端:這支策略用到資料頁的手動資料(雲端主機讀不到),不開確認框、留在這台電腦(同 references/cloud-handoff.md 那一句)
+msgid "ho.err.userdata"
+msgstr "This strategy uses your data on this computer. The cloud host can’t use it yet, so keep it on this computer."
+
+
+# 收集腳本的清單狀態(spec data-sources-scripts §10.2):失敗、暫停;實心空心同過期,不紅
+msgid "ud.st.fail"
+msgstr "Failed"
+
+msgid "ud.st.paused"
+msgstr "Paused"
+
+# 資料頁清單:agent 試跑過、還沒按啟用的收集腳本那一列的狀態(--ink-3 空心圈;設計 data-page-pending-draft §2.2)
+msgid "ud.st.pending"
+msgstr "Not Enabled"
+
+# 資料頁清單:收集腳本剛啟用、第一次正在跑(圓環＋字,不帶「…」;設計 collect-detail-redesign §3)
+msgid "ud.st.running"
+msgstr "Running"
+
+# 新增資料第一步(資料從哪來?):手動更新／收集腳本兩格;即時行情是批 3 那一格
+msgid "ud.src.q"
+msgstr "Where does the data come from?"
+
+msgid "ud.src.manual"
+msgstr "Update by Hand"
+
+msgid "ud.src.manualD"
+msgstr "Type it in or paste from a spreadsheet."
+
+msgid "ud.src.script"
+msgstr "Collection Script"
+
+msgid "ud.src.scriptD"
+msgstr "The agent writes a script that fetches it on a schedule."
+
+# 新增資料第一步的「即時行情」那一格(達錢定稿 touchance-copy-2026-12-03 M2:三格依序即時行情、收集腳本、手動更新)
+msgid "ud.src.rt"
+msgstr "Live Quotes"
+
+msgid "ud.src.rtD"
+msgstr "Connect quote software on this computer for live trading."
+
+# 新增資料第四格「金鑰」(設計 key-in-add-data-2026-12-05 §1:不是資料、是給腳本和策略用的憑證,放最後;按下去在同一個框裡開新增金鑰)
+msgid "ud.src.key"
+msgstr "Key"
+
+msgid "ud.src.keyD"
+msgstr "Store a data provider’s key for scripts and strategies."
+
+# 描述框的提示字(mockup sc)
+msgid "sc.desc.ph"
+msgstr "E.g. foreign open interest from TAIFEX after each close. Or paste code."
+
+msgid "sc.give"
+msgstr "Send to Agent"
+
+# 送給 agent 的開頭(後面接用戶的原話;references/collect-scripts.md)
+msgid "sc.msgWrite"
+msgstr "Write me a collection script: "
+
+# 請 agent 修的固定句(spec §7.7):只帶名稱與 id
+msgid "sc.msgFix.fail"
+msgstr "The collection script of data \"{name}\" ({id}) failed. Read the error with lib.collect log {id}, fix it and try it."
+
+msgid "sc.msgFix.empty"
+msgstr "The collection script of data \"{name}\" ({id}) ran but fetched nothing. Read lib.collect log {id}, fix it and try it."
+
+msgid "sc.msgFix.changed"
+msgstr "The collection script of data \"{name}\" ({id}) differs from the confirmed one. Read lib.collect log {id}, fix it and try it."
+
+msgid "sc.msgFix.blocked"
+msgstr "The collection script of data \"{name}\" ({id}) wants a site that was not confirmed. Read lib.collect log {id}, fix it and try it."
+
+# 對話裡的啟用卡事實列(mockup 對話區第三張)
+msgid "sc.card.facts"
+msgstr "Fetches {fields}, {human}."
+
+msgid "sc.enable"
+msgstr "Enable"
+
+msgid "sc.reconfirm"
+msgstr "Reconfirm"
+
+# 收集腳本詳情的訊息槽:agent 改好的新版本還沒按重新確認(後面接〔重新確認〕)
+msgid "sc.re.pending"
+msgstr "A new version isn't confirmed yet."
+
+# 設定卡〔刪除〕小確認框的問句(重新確認時):丟掉的是新版本,舊的照跑
+msgid "sc.discard.re"
+msgstr "Delete this new version?"
+
+# 設定卡〔刪除〕失敗(不是已經不在):框留著,這句寫在框裡
+msgid "sc.err.discard"
+msgstr "Couldn't delete. Try again."
+
+# 設定卡標題(mockup sc2)
+msgid "sc.setup"
+msgstr "Enable Collection Script"
+
+msgid "sc.trying"
+msgstr "Trying it…"
+
+msgid "sc.f.sched"
+msgstr "How Often"
+
+msgid "sc.f.time"
+msgstr "Time"
+
+# 設定卡排程:時、分兩個下拉的 aria-label(24 小時制;設計 data-page-pending-draft §7.2)
+msgid "sc.f.hour"
+msgstr "Hour"
+
+msgid "sc.f.min"
+msgstr "Minute"
+
+msgid "sc.f.dow"
+msgstr "Day"
+
+msgid "sc.f.result"
+msgstr "{fields}"
+
+msgid "sc.f.latest"
+msgstr "{date} {value}"
+
+msgid "sc.f.old"
+msgstr "{n} rows, known the day after each date"
+
+msgid "sc.f.needKey"
+msgstr "{src} key needed"
+
+msgid "sc.f.addKey"
+msgstr "Add Key"
+
+# 排程下拉的選項;時間另一格
+msgid "sc.k.daily"
+msgstr "Every day"
+
+msgid "sc.k.tdays"
+msgstr "Every trading day"
+
+msgid "sc.k.weekly"
+msgstr "Every week"
+
+# 確認框與詳情「多久一次」的那一句
+msgid "sc.s.daily"
+msgstr "Every day at {hm}"
+
+msgid "sc.s.tdays"
+msgstr "Every trading day at {hm}"
+
+msgid "sc.s.hourly"
+msgstr "Every hour"
+
+msgid "sc.s.weekly"
+msgstr "Every {d} at {hm}"
+
+# 排程星期下拉(72 寬):en 用三個字母的縮寫,全名放不下(視覺稽核 0174 M2);排程句用下面 sc.dowL 的全名
+msgid "sc.dow.0"
+msgstr "Sun"
+
+msgid "sc.dow.1"
+msgstr "Mon"
+
+msgid "sc.dow.2"
+msgstr "Tue"
+
+msgid "sc.dow.3"
+msgstr "Wed"
+
+msgid "sc.dow.4"
+msgstr "Thu"
+
+msgid "sc.dow.5"
+msgstr "Fri"
+
+msgid "sc.dow.6"
+msgstr "Sat"
+
+# 排程句裡的星期(scHuman;確認框與詳情頁「多久跑一次」):全名
+msgid "sc.dowL.0"
+msgstr "Sunday"
+
+msgid "sc.dowL.1"
+msgstr "Monday"
+
+msgid "sc.dowL.2"
+msgstr "Tuesday"
+
+msgid "sc.dowL.3"
+msgstr "Wednesday"
+
+msgid "sc.dowL.4"
+msgstr "Thursday"
+
+msgid "sc.dowL.5"
+msgstr "Friday"
+
+msgid "sc.dowL.6"
+msgstr "Saturday"
+
+# 確認框(mockup sc3)
+msgid "sc.cf.title"
+msgstr "Enable \"{name}\"?"
+
+msgid "sc.cf.when"
+msgstr "While Blave is open, it runs {sched}."
+
+msgid "sc.cf.closed"
+msgstr "Closed, it skips. It catches up once when opened."
+
+msgid "sc.cf.sites"
+msgstr "Connects only to: {list}"
+
+msgid "sc.err.changed"
+msgstr "The script changed after the try, so it wasn't enabled. Press Enable again."
+
+msgid "sc.err.expired"
+msgstr "This script was cleared. Ask the agent to write it again."
+
+msgid "sc.err.try"
+msgstr "The try didn't work. Ask the agent to fix it first."
+
+msgid "sc.err.many"
+msgstr "Up to 20 collection scripts, paused ones included. Delete one first."
+
+msgid "sc.err.keys"
+msgstr "Add the key first"
+
+msgid "sc.err.generic"
+msgstr "It wasn't enabled. Try again."
+
+# 詳情頁副標(mockup d-sc)
+msgid "sc.sub"
+msgstr "Collection script"
+
+msgid "sc.kv.what"
+msgstr "Fetches"
+
+msgid "sc.kv.freq"
+msgstr "How Often"
+
+# 收集腳本詳情副標:剛啟用、第一次正在跑(圓環＋字)
+msgid "sc.st.first"
+msgstr "First Run"
+
+# 詳情 kv「多久跑一次」的第二段(暫停時不出)
+msgid "sc.kv.nextIn"
+msgstr "Next {t}"
+
+# 詳情 kv「最近 7 次」的第二段(從沒成功過不出)
+msgid "sc.kv.lastOkIn"
+msgstr "Last success {t}"
+
+msgid "sc.kv.recent"
+msgstr "Last 7 Runs"
+
+msgid "sc.kv.hist"
+msgstr "History"
+
+msgid "sc.recentSr"
+msgstr "{ok} of the last {n} runs succeeded"
+
+# 詳情頁出事那一句(mockup 腳本的三種出事;spec §10.2)
+msgid "sc.bad.changed"
+msgstr "The script differs from the one you confirmed, so it didn't run."
+
+msgid "sc.bad.blocked"
+msgstr "The script tried {host}, which you didn't confirm. Blocked."
+
+msgid "sc.bad.blockedNo"
+msgstr "The script tried something you didn't confirm. Blocked."
+
+msgid "sc.bad.fail"
+msgstr "Failed 3 times in a row."
+
+msgid "sc.bad.empty"
+msgstr "It ran but got no data."
+
+msgid "sc.stale"
+msgstr "No new data for {n} days."
+
+msgid "sc.runNow"
+msgstr "Run Now"
+
+msgid "sc.running"
+msgstr "Running…"
+
+msgid "sc.ranOk"
+msgstr "Done"
+
+msgid "sc.ranBad"
+msgstr "This run didn't work"
+
+msgid "sc.pause"
+msgstr "Pause"
+
+msgid "sc.resume"
+msgstr "Resume"
+
+msgid "sc.viewErr"
+msgstr "View Error"
+
+msgid "sc.noLog"
+msgstr "No error log."
+
+msgid "sc.fix"
+msgstr "Ask Agent to Fix"
+
+# 報告與自動下單頁的腳本舊資料句(spec §10.4,照手動句的句型;設計師定稿)
+msgid "ud.staleSc"
+msgstr "{name} hasn't updated for {n} days. Strategies still use the {date} value."
+
+msgid "ud.failSc"
+msgstr "{name} can't be fetched. Strategies still use the {date} value."
+
+msgid "sc.desc.label"
+msgstr "What to fetch"
+
+msgid "sc.f.gotK"
+msgstr "Fetched"
+
+msgid "sc.f.latestK"
+msgstr "Latest"
+
+msgid "sc.f.oldK"
+msgstr "Older Rows"
+
+msgid "sc.f.oldAsk"
+msgstr "{n} rows"
+
+msgid "sc.cf.titleRe"
+msgstr "Reconfirm \"{name}\"?"
+
+msgid "sc.cf.key"
+msgstr "The {src} key goes only to {host}."
+
+msgid "sc.bad.gate"
+msgstr "This script fails the new check, so it didn't run."
+
+msgid "sc.logT"
+msgstr "Error Log"
+
+msgid "sc.msgFix.gate"
+msgstr "The collection script of data \"{name}\" ({id}) fails the new check. Read lib.collect log {id}, fix it and try it."
+msgid "priv.c.feat.18"
+msgstr "TOUCHANCE quotes: the connect check's result type, connecting and disconnecting, never prices"
+
+# 0.2.0 團隊主機的埋點(team_action／team_join_confirmed／team_member_removed／team_ai_payer_empty);開關 TEAM_ON 關著時不列(app.js privPaint)
+msgid "priv.c.feat.19"
+msgstr "Team: action types such as create, approve and remove, never names or amounts"
+
+msgid "tc.name"
+msgstr "TOUCHANCE"
+
+msgid "tc.off.mac"
+msgstr "TOUCHANCE is Windows-only. Open Blave on the computer with TOUCHANCE installed to connect."
+
+msgid "tc.off.cloud"
+msgstr "Switch to \"This computer\" to connect TOUCHANCE."
+
+msgid "tc.conn.title"
+msgstr "Connect TOUCHANCE"
+
+msgid "tc.ck.alive"
+msgstr "TOUCHANCE Open and Signed In"
+
+msgid "tc.ck.quote"
+msgstr "Latest Bar"
+
+msgid "tc.ck.match"
+msgstr "Bar Check"
+
+msgid "tc.ck.price"
+msgstr "TAIEX futures {price} ({time})"
+
+msgid "tc.fail.absent"
+msgstr "TOUCHANCE wasn't found. Open it and sign in."
+
+msgid "tc.fail.refused"
+msgstr "TOUCHANCE refused the connection."
+
+msgid "tc.fail.nolib"
+msgstr "The part that connects to TOUCHANCE isn't installed. Restart Blave and try again."
+
+msgid "tc.fail.noquote"
+msgstr "This TOUCHANCE account has no Python API plan, or it has expired."
+
+# 詳情頁:達錢開著但連線斷了、worker 正在重連(TC_DOWN;達錢定稿 P2-3,只在詳情頁用)
+msgid "tc.fail.down"
+msgstr "The connection to TOUCHANCE dropped. Reconnecting."
+
+msgid "tc.match.ok"
+msgstr "Same as Blave ({n} bars)"
+
+msgid "tc.match.bad"
+msgstr "Only {x}% same as Blave"
+
+# ③ 對不上那句的 tooltip(達錢定稿 M6:機制收進 tooltip;連接框與詳情頁同一個)
+msgid "tc.match.badTip"
+msgstr "When they don't match in live trading, Blave switches to your broker's or its own quotes."
+
+msgid "tc.match.skip"
+msgstr "No Blave data to compare"
+
+msgid "tc.recheck"
+msgstr "Check Again"
+
+msgid "tc.connect"
+msgstr "Connect"
+
+msgid "tc.disconnect"
+msgstr "Disconnect"
+
+msgid "tc.d.sub"
+msgstr "Live quotes"
+
+msgid "tc.st.down"
+msgstr "Not Connected"
+
+msgid "tc.st.starting"
+msgstr "Connecting"
+
+msgid "tc.d.last"
+msgstr "Latest Bar"
+
+# 達錢詳情 kv「最新一根」的值;時間是第二段
+msgid "tc.d.lastV"
+msgstr "TAIEX futures {price}"
+
+msgid "tc.d.use"
+msgstr "Used For"
+
+msgid "tc.d.useVal"
+msgstr "Live bars, positioning data"
+
+msgid "tc.d.matchAt"
+msgstr "checked {time}"
+
+msgid "tc.d.users"
+msgstr "Strategies Using It"
+
+# 加金鑰框標題(收集腳本只差金鑰;設計 data-keys-in-data-page-2026-12-04 §3、§6)
+msgid "src.tFill"
+msgstr "Add the {src} Key"
+
+msgid "src.tFillMany"
+msgstr "Add Keys"
+
+# 只缺一把時那一格的標籤
+msgid "src.keyL"
+msgstr "Key"
+
+# 加金鑰框裡唯一講去向的一句(host 來自電腦版自己那次試跑)
+msgid "src.sendTo"
+msgstr "It will only be sent to {host}."
+
+msgid "src.saveTry"
+msgstr "Save and Test"
+
+# 對話裡的卡:試跑只差金鑰
+msgid "sc.card.needKey"
+msgstr "Needs the {src} key."
+
+msgid "sc.card.needKeys"
+msgstr "Needs the {a} and {b} keys."
+
+# 資料頁金鑰區(設計 data-keys-in-data-page-2026-12-04 §2、§6;renderer/datasrc.js)
+# 區標題(資料表正下方)
+msgid "ud.keys"
+msgstr "Keys"
+
+# 金鑰區一般列的小字:用到它的策略與收集腳本(名字一律 textContent)
+msgid "src.rowUsed"
+msgstr "Used by {names}"
+
+msgid "src.rowNone"
+msgstr "Not used yet"
+
+# 加金鑰框的標題:〔新增金鑰〕／〔修改〕
+msgid "src.tNew"
+msgstr "New Key"
+
+msgid "src.tEdit"
+msgstr "Edit the {src} Key"
+
+# placeholder
+msgid "src.namePh"
+msgstr "e.g. FINMIND"
+
+# placeholder:〔加一欄〕之後新的那一列的欄名
+msgid "src.fieldPh"
+msgstr "e.g. SECRET"
+
+# 加金鑰框下面那一句(不是收集腳本的時候;收集腳本寫 src.sendTo)
+msgid "src.where"
+msgstr "Stored on this computer. Hidden after saving."
+
+# src.errValue 那句的 title:不能用的字元
+msgid "src.errValueTip"
+msgstr "No spaces, non-ASCII, single quotes, backslashes or ${"
+
+# 收集腳本詳情 kv:這支用到的金鑰(來源名＋〔修改〕)
+msgid "sc.kv.keys"
+msgstr "Keys"
+
+# 收集腳本詳情狀態句:執行時這台電腦沒有那把金鑰(鈕是〔加金鑰〕)
+msgid "sc.bad.nokey"
+msgstr "The {src} key is missing, so nothing was fetched."
+
+# 0.1.71 留存 P1 §1(spec retention-p1-2026-12-04):啟動框〔補齊部位〕等訊號時,組合裡有金額的策略最近一次執行是失敗(trStartFail)。{name} = 顯示名(超過 20 字截尾);後面接〔請 agent 查原因〕(tr.err.ask)
+msgid "tr.opt.catchFailed"
+msgstr "“{name}” hit an error, so there’s no signal yet."
+
+# 同上,兩支以上(同 tr.ov.evStratMany):zh {n} = 總支數(「A」等 2 支),en {more} = 其餘幾支(and 1 more)
+msgid "tr.opt.catchFailedMany"
+msgstr "“{name}” and {more} more hit errors, so there’s no signal yet."
+
+# 同上,錯誤是沒有 Blave 資料權限(DataAccessError):後面接資料閘門那顆(dataGateAction("event"))
+msgid "tr.opt.catchNoData"
+msgstr "“{name}” has no Blave data access, so there’s no signal yet."
+
+# §2.1 部位表差額格數字下一行:快照列帶 wait_reduce(等新訊號、只減不加)
+msgid "tr.opt.waitMark"
+msgstr "Reduce only"
+
+# §2.1 同一格,舊 lib(gated、沒有 wait_reduce)
+msgid "tr.opt.waitMarkOld"
+msgstr "Waiting for a signal"
+
+# §2.1 差額格 tooltip(wait_reduce 那兩態):回答「要等到什麼時候」
+msgid "tr.opt.waitTip"
+msgstr "Waiting for a new signal. Adds resume when the signal flips."
+
+# §2.1 差額格 tooltip(舊 lib;= 改版前 tr.opt.waitDesc 那句)
+msgid "tr.opt.waitTipOld"
+msgstr "No orders now; it acts on the next signal."
+
+# §2.2 啟動框「等新訊號」說明,機器的 lib 不會放行減倉時(報告沒有 can_wait_reduce;= 改版前 tr.opt.waitDesc)
+msgid "tr.opt.waitDescOld"
+msgstr "No orders now; it acts on the next signal."
+
+# §3 回測數據分頁 meta 下一行(perf.js btVsLibPaint):{n} = 本機比策略庫多算的日曆天,{pct} = 那段的報酬(+／−、兩位小數)
+msgid "bt.vsLib"
+msgstr "Covers {n} more days after listing than the Library, {pct} over that stretch."
+
+# §3 同一行的 tooltip
+msgid "bt.vsLibTip"
+msgstr "The Library’s backtest stops at the listing date. Later results are under Since Listing."
+
+# §4 選擇策略的原因行(報告 stale_backtest,新勾的鎖住)
+msgid "tr.pick.stale"
+msgstr "Code changed after the backtest. Needs a rerun."
+
+# §4 同上,已在表裡(不鎖,可以取消勾選)
+msgid "tr.pick.staleKeep"
+msgstr "Code changed after the backtest. Rerun or uncheck it to save."
+
+# §4 列尾與存檔被擋那句後面的鈕:提示詞填進輸入框、不送出
+msgid "tr.pick.rerun"
+msgstr "Ask the agent to rerun"
+
+# §4 那顆鈕填進輸入框的提示詞({name} = 顯示名)
+msgid "tr.pick.rerunPrompt"
+msgstr "Rerun the backtest for “{name}” without changing the code."
+
+# §5 選單列狀態行尾:當日損益(同總覽 tr.ov.day 那個數;{v} = 帶號數字＋幣別)
+msgid "tm.stDayPnl"
+msgstr "Today’s PnL {v}"
+
+# §5 同一行:今天的成交筆數(2 筆以上)
+msgid "tm.stFills"
+msgstr "{n} fills"
+
+# §5 同一行:1 筆
+msgid "tm.stFill"
+msgstr "1 fill"
+
+# §6.1 模擬帳戶的暫停框(沒有交易所、也沒有手動開的單)
+msgid "tr.stopChoicePaper"
+msgstr "Exits, stops and take-profits keep running. “Pause and Close Positions” closes every paper position."
+
+# §6.1 同上,完全凍結(halt.freeze)
+msgid "tr.stopChoicePaperFreeze"
+msgstr "While paused, no orders go out, not even exits, stops or take-profits."
+
+# §6.1 同上,凍結時另起一行
+msgid "tr.stopChoicePaperFreeze2"
+msgstr "“Pause and Close Positions” closes every paper position."
+
+# §6.1 本機 P1 系統通知「重開後停住」,只連模擬帳戶時(不講交易所上的停損單)
+msgid "tm.evRestartStoppedNotePaper"
+msgstr "Nothing is managing your paper positions; exits and stops won’t run. Press Start Trading in Auto Trading to resume."
+
+# §6.2 解除連接時暫停、現在已重新連接(報告裡有連好的交易所):過去式那組。解除暫停的鈕就在頁首,不寫動作
+msgid "tr.haltUnboundBack"
+msgstr "Paused when the account was disconnected; it’s connected again. No new positions; exits and stops still run."
+
+# §6.2 同上,完全凍結
+msgid "tr.haltUnboundBackFreeze"
+msgstr "Paused when the account was disconnected; it’s connected again. No orders go out, exits and stops included."
+
+# §6.2 同上,下單程式沒在跑
+msgid "tr.haltUnboundBackOff"
+msgstr "Paused when the account was disconnected; it’s connected again. The order program isn’t running, so no orders go out."
+
+# ── 團隊主機(電腦版 0.2.0;設計 team-mvp-d0-2026-12-08 v2 SPEC §二–§五、spec team-shared-host-mvp-2026-12-08)。
+# Wei 還沒看過設計稿:字句與版面之後可能再調,字都集中在這一段。名字與團隊名是資料,代入後由 team.js 的 teamZs 補中英之間的空格(copy.md 標點 13),.po 裡不手打
+msgid "team.cat"
+msgstr "Team"
+
+msgid "team.create"
+msgstr "Create Team"
+
+msgid "team.defName"
+msgstr "{name}'s Team"
+
+msgid "team.rename"
+msgstr "Rename"
+
+msgid "team.renameT"
+msgstr "Rename Team"
+
+msgid "team.teamName"
+msgstr "Team name"
+
+msgid "team.save"
+msgstr "Save"
+
+msgid "team.creator"
+msgstr "Creator"
+
+msgid "team.invite"
+msgstr "Invite Link"
+
+msgid "team.copy"
+msgstr "Copy"
+
+msgid "team.copied"
+msgstr "Copied"
+
+msgid "team.reset"
+msgstr "Reset"
+
+msgid "team.resetT"
+msgstr "Reset the Invite Link?"
+
+msgid "team.resetB"
+msgstr "The old link stops working right away. Requests already sent stay."
+
+msgid "team.r.noHost"
+msgstr "Members can share a Linux cloud machine once you have one."
+
+msgid "team.r.stopped"
+msgstr "Start your machine so members can share it."
+
+msgid "team.r.noReport"
+msgstr "Your machine hasn't reported in a while, so members can't share it yet. If this lasts more than a few minutes, contact us."
+
+msgid "team.r.update"
+msgstr "Your machine's software updates itself. Members can share it after that."
+
+msgid "team.r.trial"
+msgstr "During the trial, members can only share P&L. Machine sharing opens after your first charge."
+
+msgid "team.r.card"
+msgstr "Add a card so members can share your machine."
+
+msgid "team.r.addCard"
+msgstr "Add a Card"
+
+msgid "team.r.off"
+msgstr "Machine sharing is paused. Members can only share P&L for now."
+
+msgid "team.pending"
+msgstr "Waiting for Approval"
+
+msgid "team.decline"
+msgstr "Decline"
+
+msgid "team.approve"
+msgstr "Approve"
+
+msgid "team.approveDlg"
+msgstr "Approve…"
+
+msgid "team.reqAt"
+msgstr "Requested {d}"
+
+msgid "team.members"
+msgstr "Members"
+
+msgid "team.colAi"
+msgstr "AI This Period"
+
+msgid "team.colAiTip"
+msgstr "Share of the team's AI usage since {d}."
+
+msgid "team.remove"
+msgstr "Remove…"
+
+msgid "team.grant"
+msgstr "Give Access…"
+
+msgid "team.ai"
+msgstr "Team AI Credit"
+
+msgid "team.used"
+msgstr "{n}% used"
+
+msgid "team.rotating"
+msgstr "Renewing the machine credential. Connect new keys after it finishes."
+
+msgid "team.stuck"
+msgstr "Credential renewal is stuck. Don't connect new keys here yet."
+
+msgid "team.audit"
+msgstr "Check Machine"
+
+msgid "team.stopShare"
+msgstr "Stop Sharing…"
+
+msgid "team.disband"
+msgstr "Disband Team…"
+
+msgid "team.leave"
+msgstr "Leave Team…"
+
+msgid "team.loading"
+msgstr "Loading…"
+
+msgid "team.readFail"
+msgstr "Couldn't load your team."
+
+msgid "team.retry"
+msgstr "Retry"
+
+msgid "team.newDot"
+msgstr "team machine ready"
+
+msgid "team.tb"
+msgstr "Team Machine ({owner})"
+
+msgid "team.tbOwn"
+msgstr "Team Machine"
+
+msgid "team.editing"
+msgstr "{name} is editing"
+
+msgid "team.hostStopped"
+msgstr "The team machine is stopped. Waiting for {owner} to start it."
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.hostStopped0"
+msgstr "The team machine is stopped. Waiting for the team creator to start it."
+
+msgid "team.mWait"
+msgstr "Waiting for {owner} to give you access."
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.mWait0"
+msgstr "Waiting for the team creator to give you access."
+
+msgid "team.ac.plan"
+msgstr "Plan"
+
+msgid "team.ac.planV"
+msgstr "Paid by “{team}”"
+
+msgid "team.ac.planS"
+msgstr "Renews {d}"
+
+msgid "team.ac.ai"
+msgstr "Blave AI"
+
+msgid "team.ac.aiV"
+msgstr "Paid by {owner}"
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.ac.aiV0"
+msgstr "Paid by the team creator"
+
+msgid "team.ac.ok"
+msgstr "Team credit OK"
+
+msgid "team.ac.low"
+msgstr "Team credit low"
+
+msgid "team.ac.up"
+msgstr "Team credit used up"
+
+msgid "team.ac.host"
+msgstr "Cloud machine"
+
+msgid "team.ac.hostV"
+msgstr "Using {owner}'s team machine"
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.ac.hostV0"
+msgstr "Using the team creator's machine"
+
+msgid "team.ac.hostOwn"
+msgstr "Manage your own machine on the website"
+
+msgid "team.payerEmpty"
+msgstr "Your team's Blave AI credit is used up, so this turn didn't run. Ask {owner} to top up."
+
+# 讀不到建立者名字時用(稽核 P3-3;名字空著句子會缺一塊):工程先寫,待設計師核
+msgid "team.payerEmpty0"
+msgstr "Your team's Blave AI credit is used up, so this turn didn't run. Ask the team creator to top up."
+
+# api 503 PAYER_UNAVAILABLE(查不到付款人,不退回扣成員;spec §5.1);字由設計 SPEC §十定稿
+msgid "team.payerNa"
+msgstr "This turn didn't run. Send it again shortly."
+
+msgid "team.j.t"
+msgstr "Add {name} to the Team?"
+
+msgid "team.j.gt"
+msgstr "Give {name} Access?"
+
+msgid "team.j.key"
+msgstr "They can operate your machine and read its exchange API keys. You also pay for their AI."
+
+msgid "team.j.today"
+msgstr "Today"
+
+msgid "team.j.retryToday"
+msgstr "Retry today"
+
+msgid "team.j.then"
+msgstr "Then every 30 days"
+
+msgid "team.j.first"
+msgstr "First charge"
+
+msgid "team.j.every"
+msgstr "Every 30 days"
+
+msgid "team.j.hostTier"
+msgstr "Includes {tier} machine"
+
+msgid "team.j.sch"
+msgstr "Their own period runs to {d}. You pay their AI until then, and that period's credit goes unused."
+
+msgid "team.j.can"
+msgstr "They canceled their plan. Once they join, you renew it."
+
+msgid "team.j.res"
+msgstr "They still have a machine, so you pay its rate. You can ask them to terminate it first."
+
+msgid "team.j.ret"
+msgstr "They join even if this charge fails, and it retries daily."
+
+msgid "team.j.all"
+msgstr "Their plan's AI credit joins your team credit. Each charge uses your balance first, then your card."
+
+msgid "team.j.pay"
+msgstr "Pay {a} TWD"
+
+msgid "team.j.go"
+msgstr "Approve"
+
+msgid "team.j.grantGo"
+msgstr "Give Access"
+
+msgid "team.j.quoteFail"
+msgstr "Couldn't get the amount. Try again later."
+
+msgid "team.j.changed"
+msgstr "The amount changed. Check it and confirm again."
+
+msgid "team.j.declined"
+msgstr "Your card was declined, so nothing was charged and they haven't joined. Change cards and try again."
+
+msgid "team.j.short"
+msgstr "Your balance doesn't cover this, and they haven't joined. Top up and try again."
+
+msgid "team.j.noFunds"
+msgstr "Balance is short and no card is on file, so they haven't joined. Top up or add a card."
+
+msgid "team.j.full"
+msgstr "The team is full at {max}. Remove a member before approving."
+
+msgid "team.j.other"
+msgstr "They've already joined another team."
+
+msgid "team.rm.t"
+msgstr "Remove {name}?"
+
+msgid "team.rm.key"
+msgstr "They could read the exchange API keys while on the team. Create new keys at each exchange."
+
+msgid "team.rm.1"
+msgstr "They're disconnected at once, and the machine credential is renewed."
+
+msgid "team.rm.2"
+msgstr "Jobs or code they left may still run. Only rebuilding the machine guarantees it's clean."
+
+msgid "team.rm.3"
+msgstr "Their plan runs to {d}. After that they pay themselves."
+
+msgid "team.rm.plain"
+msgstr "They won't see the team's P&L, and the team won't see theirs."
+
+msgid "team.rm.go"
+msgstr "Remove"
+
+msgid "team.au.cron"
+msgstr "Scheduled jobs"
+
+msgid "team.au.files"
+msgstr "Files that differ from the official version"
+
+msgid "team.au.noCron"
+msgstr "No scheduled jobs."
+
+msgid "team.au.noFiles"
+msgstr "Everything matches the official version."
+
+msgid "team.au.fail"
+msgstr "Can't reach the machine. Try again later."
+
+msgid "team.cl.t"
+msgstr "Stop Sharing This Machine?"
+
+msgid "team.cl.key"
+msgstr "All members are disconnected at once. Create new keys at each exchange."
+
+msgid "team.cl.pay"
+msgstr "You keep paying for members. To stop, use the Team page on the website."
+
+msgid "team.cl.go"
+msgstr "Stop Sharing"
+
+msgid "team.lv.t"
+msgstr "Leave Team?"
+
+msgid "team.lv.key"
+msgstr "You lose the team machine, and you pay for your own plan and Blave AI."
+
+msgid "team.lv.plain"
+msgstr "You won't see your teammates' P&L, and they won't see yours."
+
+msgid "team.lv.go"
+msgstr "Leave"
+
+msgid "team.ds.t"
+msgstr "Disband “{team}”?"
+
+msgid "team.ds.1"
+msgstr "Everyone goes back to solo. Each person keeps their P&L records."
+
+msgid "team.ds.go"
+msgstr "Disband"
+
+msgid "team.err.generic"
+msgstr "That didn't go through. Try again later."
+
+msgid "team.err.busy"
+msgstr "Still working on it. Try again shortly."
+
+# api TEAM_HOST_SSH_NOT_READY(開團隊主機前 SSH 收緊還沒套好;S1 team_join):工程先寫,待設計師核
+msgid "team.err.sshNotReady"
+msgstr "Your machine isn't ready to share yet, so nothing was charged. Try again later."
+
+msgid "team.err.update"
+msgstr "This app is out of date. Update and try again."
+
+# api 409 TEAM_HOST_ACCESS_LOST(移除、代付關掉、方案結束後再按;稽核 P2-2):工程先寫,待設計師核
+msgid "team.accessLost"
+msgstr "You can no longer operate this team machine, so this wasn't sent."
+
+msgid "team.err.hasPending"
+msgstr "You have a request waiting for approval. Cancel it first."
+
+msgid "team.lock"
+msgstr "{name} is editing the team machine. Free in about {m} min."
+
+msgid "team.lock1"
+msgstr "{name} is editing the team machine. Free within 1 min."
+
+# 讀不到拿鎖的人的名字(機器寫 uid、或建立者經接入碼拿的鎖)寫「有人」,不寫「隊友」(設計 SPEC §十 網站補字);跟網站 workspace_pf_lock_anon／_soon_anon 逐字同
+msgid "team.lockAnon"
+msgstr "Someone is editing the team machine. Free in about {m} min."
+
+msgid "team.lock1Anon"
+msgstr "Someone is editing the team machine. Free within 1 min."
+
+msgid "team.lock.force"
+msgstr "Force Release"
+
+# 下單方式那一處(沒有確認框、放開後自動重送)才說「並儲存」;金額確認框與策略組合儲存列用 team.lock.force(設計 SPEC §十)
+msgid "team.lock.forceSave"
+msgstr "Force Release and Save"
+
+msgid "team.chg"
+msgstr "{name} just changed these settings. Reload, then edit."
+
+msgid "team.chg0"
+msgstr "These settings just changed. Reload, then edit."
+
+# 團隊主機的回報讀不到存檔版本(team_config_version 是 null,機器讀不到設定檔):電腦版不送存檔,旁邊放〔重新載入〕。字由設計 SPEC §十定稿;跟網站 workspace_pf_team_ver_unread 逐字同
+msgid "team.cfgUnread"
+msgstr "Couldn't read the machine's settings. Reload, then edit."
+
+msgid "team.chg.reload"
+msgstr "Reload"

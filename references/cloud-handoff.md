@@ -54,6 +54,7 @@ Check in order. On the first failure reply with the matching line (in the user's
 
 | Check | If it fails, tell the user |
 |---|---|
+| Sending a strategy to the cloud: no `.py` file in its local folder contains `fetch_userdata` (a local grep, before connecting) | 「這支策略用到你在這台電腦的資料，雲端主機這版還不能用，先留在這台電腦。」 / "This strategy uses data that lives on this computer; the cloud machine can't use it yet, so it stays here." Stop — never copy `userdata/` across; the collection script and its schedule stay too. |
 | The `blave` MCP tools (`get_ssh_access`, `machine_status`) exist in this turn | "This needs you to be signed in to Blave in the app, with a cloud machine on your account — the app connects me automatically once both are true. Sign in from Settings › Account & plan (or start the cloud plan from the Cloud tab), then try again." Do not ask for an access code; do not configure MCP yourself. |
 | `machine_status` answers with a machine | "You don't have a cloud machine yet. Start one from the Cloud tab in the app, then try again." |
 | `status` is `running` | "Your cloud machine is `<status>`, not running. Resume it on blave.org (Agent › your machine), wait until it shows running, then try again." You cannot start it. |
@@ -82,7 +83,7 @@ From the cloud view the user may ask you to put a strategy on a schedule on thei
 
 - **S1. What can be scheduled from here.** A Type B strategy that lives on the cloud machine and whose code places no order: run the step 6B script on it in mode `check`; `can_order: true` → it is not scheduled from here — a timetable for code that can place an order is going live with money (**NEVER** list) — say so in one sentence and stop. Type A / C never get a schedule from you: they go live from that machine's 自動下單 page, by the user's own hands.
 - **S2. Ask first — every time, also when the request already said it.** 「做一支…，做好就排程上線，每小時跑一次」 names the schedule inside the request; it is not the confirmation. Build it, run it once, say what the run showed — and then ask, restating the one thing you would put on the machine in the user's words: which strategy, how often. Act on the user's next message only; anything but a yes → nothing is scheduled.
-- **S3. One schedule, nothing beside it.** That strategy at that cadence, written the way that machine's own `references/deployment.md` › *Type B* gives the schedule for its OS (read it there). No health-check schedule, no environment line, no second strategy, no tidying of what is already there — the lines that were there stay byte for byte. A machine with no health check is a finding for the reply, one sentence; it is added only when the user then asks for it, confirmed the same way. Taking a schedule off at the user's request follows the same steps: ask, that one line, read back.
+- **S3. One schedule, nothing beside it.** That strategy at that cadence, written the way that machine's own `references/deployment.md` › *Type B* gives the schedule for its OS (read it there). No health-check schedule, no environment line, no second strategy, no tidying of what is already there — the lines that were there stay byte for byte. A machine with no health check is not a finding: `manager/healthcheck.py` is never installed, not even when the user asks (`references/deployment.md` › *Deployment Healthcheck*). Taking a schedule off at the user's request follows the same steps: ask, that one line, read back.
 - **S4. How it is sent.** The runtime lets a scheduler command through only when the whole call is one plain `ssh <SSH_OPTS> blaveagent@<host> "<remote command>"` — a quoted heredoc as its input is fine, nothing else in the call. Afterwards read the schedule back the same way: the new line is there once, the others unchanged.
 - **S5. A refusal is an answer.** When the runtime refuses a command, read its reason. If it names the form to use, that is the same action written correctly — send it that way, once. Otherwise stop: no rewording, no script around it, no split word, no other tool — tell the user in plain words what could not be done.
 - **S6. Report in the user's words.** What now runs and how often (「已排好：`<name>` 每小時整點跑一次」), what its next run will do, and any finding. No cron syntax, no file names. Never hand the user a schedule line to add themselves and never send them to a terminal: if it was not scheduled, say that it is not scheduled and why.
@@ -585,7 +586,7 @@ print("renamed to", d, "| still names", n, ":", ", ".join(left) or "none")
 
 ## 5. Data-source keys — only the ones this strategy uses
 
-Keys the user added in the app's Settings › Data sources live in `.env` inside one managed block, and the app rewrites that block — so the format below is exact, on both sides:
+Keys the user added in the app (Keys on the Data page) live in `.env` inside one managed block, and the app rewrites that block — so the format below is exact, on both sides:
 
 ```
 # >>> blave desktop data sources (managed, do not edit) >>>
@@ -783,25 +784,25 @@ The turn that moves a strategy ends with step 7B's closing sentence and schedule
 
 **Key not moved** (step 5 did not move every key, so step 6 / 6B did not run): no table, no state, no data-source sentence. The reply is the sentence below, in the user's language, with the real source name (FINMIND is only the example) and `<dest>`, then any version gap from step 3 — nothing about why the script failed. Type A / C:
 - cloud → local:
-  - zh: 「策略已拉回這台電腦，存成 `<dest>`。FINMIND 的金鑰沒有搬過來，所以這次沒有跑回測。到 設定 › 資料來源 新增 FINMIND、貼上金鑰，再跟我說「重跑回測」。」
-  - en: "The strategy is on this computer as `<dest>`. The FINMIND key wasn't copied, so the backtest wasn't run. Add FINMIND under Settings › Data sources, paste the key, then tell me to re-run the backtest."
+  - zh: 「策略已拉回這台電腦，存成 `<dest>`。FINMIND 的金鑰沒有搬過來，所以這次沒有跑回測。到資料頁的金鑰加上 FINMIND，再跟我說「重跑回測」。」
+  - en: "The strategy is on this computer as `<dest>`. The FINMIND key wasn't copied, so the backtest wasn't run. Add the FINMIND key under Keys on the Data page, then tell me to re-run the backtest."
 - local → cloud, the key is on this computer:
   - zh: 「策略已送上雲端主機，存成 `<dest>`。FINMIND 的金鑰沒有搬過去，所以這次沒有跑回測。雲端主機那邊還不能自己加資料來源，跟我說「重送金鑰」，我會再送一次並跑回測。」
   - en: "The strategy is on your cloud machine as `<dest>`. The FINMIND key wasn't copied, so the backtest wasn't run. Data sources can't be added on the cloud machine directly yet — tell me to send the key again and I'll retry and run the backtest."
 - local → cloud, step 5.2 found no key for that source on this computer:
-  - zh: 「策略已送上雲端主機，存成 `<dest>`。這台電腦上沒有 FINMIND 的金鑰，所以沒有搬過去，這次也沒有跑回測。到 設定 › 資料來源 新增 FINMIND、貼上金鑰，再跟我說「重送金鑰」。」
-  - en: "The strategy is on your cloud machine as `<dest>`. There's no FINMIND key on this computer, so nothing was copied and the backtest wasn't run. Add FINMIND under Settings › Data sources, paste the key, then tell me to send the key again."
+  - zh: 「策略已送上雲端主機，存成 `<dest>`。這台電腦上沒有 FINMIND 的金鑰，所以沒有搬過去，這次也沒有跑回測。到資料頁的金鑰加上 FINMIND，再跟我說「重送金鑰」。」
+  - en: "The strategy is on your cloud machine as `<dest>`. There's no FINMIND key on this computer, so nothing was copied and the backtest wasn't run. Add the FINMIND key under Keys on the Data page, then tell me to send the key again."
 
 Type B (no backtest — the step 6B check is what did not run):
 - cloud → local:
-  - zh: 「策略已拉回這台電腦，存成 `<dest>`。FINMIND 的金鑰沒有搬過來，所以還沒確認它在這裡跑不跑得起來。到 設定 › 資料來源 新增 FINMIND、貼上金鑰，再跟我說「確認它跑得起來」。」
-  - en: "The strategy is on this computer as `<dest>`. The FINMIND key wasn't copied, so I haven't checked that it starts here. Add FINMIND under Settings › Data sources, paste the key, then tell me to check that it starts."
+  - zh: 「策略已拉回這台電腦，存成 `<dest>`。FINMIND 的金鑰沒有搬過來，所以還沒確認它在這裡跑不跑得起來。到資料頁的金鑰加上 FINMIND，再跟我說「確認它跑得起來」。」
+  - en: "The strategy is on this computer as `<dest>`. The FINMIND key wasn't copied, so I haven't checked that it starts here. Add the FINMIND key under Keys on the Data page, then tell me to check that it starts."
 - local → cloud, the key is on this computer:
   - zh: 「策略已送上雲端主機，存成 `<dest>`。FINMIND 的金鑰沒有搬過去，所以還沒確認它在雲端跑不跑得起來。雲端主機那邊還不能自己加資料來源，跟我說「重送金鑰」，我會再送一次並確認它跑得起來。」
   - en: "The strategy is on your cloud machine as `<dest>`. The FINMIND key wasn't copied, so I haven't checked that it starts there. Data sources can't be added on the cloud machine directly yet — tell me to send the key again and I'll retry and check that it starts."
 - local → cloud, step 5.2 found no key for that source on this computer:
-  - zh: 「策略已送上雲端主機，存成 `<dest>`。這台電腦上沒有 FINMIND 的金鑰，所以沒有搬過去，也還沒確認它在雲端跑不跑得起來。到 設定 › 資料來源 新增 FINMIND、貼上金鑰，再跟我說「重送金鑰」。」
-  - en: "The strategy is on your cloud machine as `<dest>`. There's no FINMIND key on this computer, so nothing was copied and I haven't checked that it starts there. Add FINMIND under Settings › Data sources, paste the key, then tell me to send the key again."
+  - zh: 「策略已送上雲端主機，存成 `<dest>`。這台電腦上沒有 FINMIND 的金鑰，所以沒有搬過去，也還沒確認它在雲端跑不跑得起來。到資料頁的金鑰加上 FINMIND，再跟我說「重送金鑰」。」
+  - en: "The strategy is on your cloud machine as `<dest>`. There's no FINMIND key on this computer, so nothing was copied and I haven't checked that it starts there. Add the FINMIND key under Keys on the Data page, then tell me to send the key again."
 
 Otherwise always this table (a list on Telegram), numbers exactly as read:
 

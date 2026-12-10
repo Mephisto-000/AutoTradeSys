@@ -335,7 +335,7 @@ const SINO_PAIRS = { "sp.title": "workspace_sino_title", "sp.keyPage": "workspac
   "sp.sim.notYetHint": "workspace_sino_sim_not_yet_hint", "sp.sim.rej": "workspace_sino_sim_rej", "sp.sim.again": "workspace_sino_sim_again", "sp.done.lead": "workspace_sino_done_lead",
   "sp.ub.x0": "workspace_sino_ub_x0", "sp.head.stopped": "workspace_sino_head_stopped", "sp.err.notSigned": "workspace_sino_err_not_signed",
   "sp.ev.unreachMin": "workspace_sino_ev_unreach_min", "sp.ev.unreachHour": "workspace_sino_ev_unreach_hour", "sp.ev.unreachNote": "workspace_sino_ev_unreach_note",
-  "sp.ev.unreachNoteLong": "workspace_sino_ev_unreach_note_long",
+  "sp.ev.unreachNoteLong": "workspace_sino_ev_unreach_note_long", "sp.acct.readFail": "workspace_sino_acct_read_fail",
   // 網頁用通用 key 的那幾句
   "sp.fixKey": "workspace_pf_change_key", "sp.s.setupRun": "workspace_cap_s_setup_run", "sp.posPending": "workspace_pf_sp_pos_pending", "sp.venue": "trust_venue_sinopac" };
 const SINO_WEB_ONLY = {
@@ -349,8 +349,13 @@ const SINO_DESKTOP_ONLY = {
   "sp.err.clock": "「這台電腦的時間」只在本機;雲端落 r-unknown", "sp.err.clockHint": "同 sp.err.clock",
   "sp.err.noSeal": "這台電腦的加密儲存(本機 safeStorage)", "sp.err.rebound": "這台電腦存的那組對不上(本機 sinopac_local)",
   "sp.rekeyNote": "設定列〔換金鑰〕只在本機視角", "sp.done.n1": "完成頁「關機就不下單」只在本機(雲端 done 沒有 n1)", "sp.acct.down": "本機:講重開 Blave",
-  "sp.acct.downCloud": "電腦版雲端視角帳戶列的 worker 沒回應句;網頁帳戶列沒有對應句(0.1.65 稽核列為已知缺口,待比對)",
-  "sp.acct.readFail": "電腦版帳戶列的讀帳失敗句;網頁帳戶列沒有對應句(同上,待比對)" };
+  "sp.acct.downCloud": "電腦版雲端視角帳戶列的永豐專用句;網頁用通用的 {name} 句(tr.acct.twDownCloud ↔ workspace_pf_tw_worker_down,下面逐字比)" };
+// 雲端主機上的台股下單程式沒回應(帳戶列):電腦版通用句 tr.acct.twDownCloud 與網頁 workspace_pf_tw_worker_down 逐字同(spec web-desktop-catchup §6 C-3)
+for (const lang of ["zh", "en"]) {
+  const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
+  ok(`雲端台股下單程式沒回應 ${lang} 兩邊逐字一致(tr.acct.twDownCloud ↔ workspace_pf_tw_worker_down)`, typeof dp["tr.acct.twDownCloud"] === "string" && dp["tr.acct.twDownCloud"] === wp.workspace_pf_tw_worker_down,
+    dp["tr.acct.twDownCloud"] + " vs " + wp.workspace_pf_tw_worker_down);
+}
 { const rsrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "sinopac.js"), "utf8");
   const used = [...new Set([...rsrc.matchAll(/"(sp\.[A-Za-z0-9_.]+)"/g)].map((m) => m[1]))];
   const loose = used.filter((k) => !SINO_PAIRS[k] && !SINO_DESKTOP_ONLY[k]), gone = Object.keys(SINO_DESKTOP_ONLY).filter((k) => used.indexOf(k) < 0);
@@ -364,6 +369,26 @@ for (const lang of ["zh", "en"]) {
   const loose = webKeys.filter((k) => !paired.has(k) && !SINO_WEB_ONLY[k]), gone = Object.keys(SINO_WEB_ONLY).filter((k) => typeof wp[k] !== "string");
   ok(`永豐開通精靈 ${lang}:網頁每一個 workspace_sino_* 都在配對表或豁免表(${webKeys.length} 個),豁免表沒有網頁已拿掉的`, webKeys.length >= 67 && loose.length === 0 && gone.length === 0,
     "沒配對:" + loose.join(", ") + (gone.length ? ";豁免表多出:" + gone.join(", ") : ""));
+}
+// 團隊主機的拒收句(spec team-shared-host-mvp §8 S7;設計 team-mvp-d0 v2 §五):電腦版 key ↔ web msgid,zh / en 逐字一致,佔位兩邊同名({name}、{m})。
+// 讀不到名字的版本兩邊都有(team.chg0 ↔ workspace_pf_cfg_changed_anon)。CONFIRM_ON_DESKTOP 只在網站(TEAM_WEB_ONLY):網站的〔同意〕與〔替他付款〕
+// 在團隊主機開著時改到電腦版確認,電腦版本身就是那個出口、收不到這個碼;登記在 canon cross-surface-parity「團隊主機」那一列
+const TEAM_PAIRS = { "tr.cloud.tokenRotating": "workspace_cx_token_rotating", "team.lock": "workspace_pf_lock", "team.lock1": "workspace_pf_lock_soon",
+  "team.lockAnon": "workspace_pf_lock_anon", "team.lock1Anon": "workspace_pf_lock_soon_anon",
+  "team.chg": "workspace_pf_cfg_changed", "team.chg0": "workspace_pf_cfg_changed_anon",
+  // 〔重新載入〕鈕字、讀不到存檔版本那句(網站帶鈕的版本)、解散框換金鑰那句(網站團隊主機開著時)
+  "team.chg.reload": "workspace_pf_team_reload", "team.cfgUnread": "workspace_pf_team_ver_unread_reload", "team.cl.key": "pnl_cf_dissolve_host_key" };
+const TEAM_WEB_ONLY = { pnl_err_on_desk: "CONFIRM_ON_DESKTOP:叫人到電腦版同意,電腦版就是同意的地方",
+  workspace_pf_lock_short: "讀不到分鐘數時用;電腦版的兩個來源(api 409 的 retry_after_min、機器拒收句的「約 N 分鐘」)都一定帶分鐘",
+  workspace_pf_lock_anon_short: "同上,沒有名字的版本",
+  workspace_pf_update_app: "刻意不同:網站的 UPDATE_APP 是這一頁的 JS 舊了、要重新整理;電腦版的是 app 版本舊了、要更新(team.err.update)",
+  workspace_pf_team_ver_unread: "網站沒有〔重新載入〕鈕的那幾處(策略組合唯讀說明、套用按不了的原因)叫人重新整理頁面;帶鈕的那句是 workspace_pf_team_ver_unread_reload,跟電腦版 team.cfgUnread 逐字比(TEAM_PAIRS)" };
+for (const lang of ["zh", "en"]) {
+  const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
+  const bad = Object.entries(TEAM_PAIRS).filter(([d, w]) => typeof dp[d] !== "string" || !dp[d] || typeof wp[w] !== "string" || dp[d] !== wp[w]);
+  ok(`團隊主機拒收句 ${lang} 兩邊逐字一致(${Object.keys(TEAM_PAIRS).length} 句:憑證換新中、部署鎖四句(有名字／有人 × 約 N 分鐘／1 分鐘內)、版本衝突兩句、〔重新載入〕、讀不到存檔版本、解散換金鑰)`, bad.length === 0, bad.map(([d, w]) => d + "「" + dp[d] + "」 vs " + w + "「" + wp[w] + "」").join(";"));
+  const gone = Object.keys(TEAM_WEB_ONLY).filter((k) => typeof wp[k] !== "string" || !wp[k]);
+  ok(`團隊主機 ${lang}:只在網站的句子(${Object.keys(TEAM_WEB_ONLY).join(", ")})網站還在、電腦版沒有同義的 key`, gone.length === 0 && !Object.values(dp).some((v) => v === wp.pnl_err_on_desk || v === wp.workspace_pf_update_app || v === wp.workspace_pf_team_ver_unread), "網站找不到:" + gone.join(", "));
 }
 // Bitget 換帳戶類型:對不上的暫停句與清單(halt.mismatch)、事件列兩型(venue_mode_switched／venue_stops_missing)——zh / en 逐字一致,
 // 任一邊找不到這個 key 也算紅(稽核 v033-integ 第二輪 R2-P3-3)
@@ -461,21 +486,33 @@ for (const lang of ["zh", "en"]) {
   for (const [d, w] of [["ph.slot", "workspace_slot_phone"], ["ph.stepGet", "workspace_slot_ph_step_get"], ["ph.stepChat", "workspace_slot_ph_step_chat"]])
     ok(`提示格 ${lang} 兩邊逐字一致(${d} ↔ ${w})`, typeof dp[d] === "string" && dp[d] === wp[w], d + "「" + dp[d] + "」 vs " + w + "「" + wp[w] + "」");
 }
-/* 已知差異(spec sidebar-conversion-2026-11-10 §9):電腦版 0.1.54 先把側欄底收成一列(手機改圖示、拿掉冷卻與關閉),web 排下一版跟上。
-   在那之前兩邊不同是預期的,這裡把差異逐條釘住,不整段關掉:電腦版那份常數必須已經拿掉、web 那份必須還是原值。
-   web 跟上(拿掉 SLOT_PH 或改值)時這條會紅——那時把這段換回「兩邊同一份」的比對,常數以電腦版的一列為參照面 */
-{ const SLOT_RE = /SLOT_PH = (\{ COOL_DAYS: \d+, MAX_CLOSES: \d+, SEEN_DAYS: \d+, TRADE_QUIET_MIN: \d+ \})/;
-  const dSrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "promptslot.js"), "utf8"), wS = SLOT_RE.exec(web);
-  ok("已知差異(側欄底列,web 排下一版):電腦版沒有提示格的冷卻／關閉常數了", !/SLOT_PH|COOL_DAYS|MAX_CLOSES|SEEN_DAYS/.test(dSrc));
-  ok("已知差異(側欄底列,web 排下一版):web 仍是提示格 SLOT_PH 原值(30 天、2 次、7 個使用日、下單後 30 分鐘);web 跟上時這條紅,換回兩邊比對",
-    !!wS && wS[1] === "{ COOL_DAYS: 30, MAX_CLOSES: 2, SEEN_DAYS: 7, TRADE_QUIET_MIN: 30 }", wS && wS[1]); }
-/* 已知差異(spec first-strategy-sidebar §11):電腦版 0.1.57 把報告從側欄搬進左下選單、自動下單沒連帳戶且清單空時先出〔新增策略〕,
-   web 排下一版(同側欄底列那張工單)。逐條釘住兩邊現在的樣子;web 跟上時這幾條會紅,那時換回兩邊比對 */
+/* 側欄底列(電腦版 0.1.54／0.1.57;web 跟上:設計 web-catchup-b-2026-12-04,Wei 12-05 裁):兩邊同一列,換回兩邊比對。
+   web 的差異(沒有沒登入那一態、第一格紅點只給報告失敗、更新是雲端主機更新、登出不跳框)是單主機／硬限制,不比 */
+{ const dSlot = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "promptslot.js"), "utf8"), COOL = /SLOT_PH|COOL_DAYS|MAX_CLOSES|SEEN_DAYS/;
+  ok("側欄底列:兩邊都沒有提示格的冷卻／關閉常數(手機收成圖示鈕,拿掉 ×、冷卻與不畫表)", !COOL.test(dSlot) && !COOL.test(web), [COOL.test(dSlot), COOL.test(web)]);
+  const SIDE_PAIRS = { "am.acct": "workspace_side_acct", "set.cat.plan": "workspace_side_plan", "pv.usage": "workspace_side_usage", "am.docs": "workspace_side_docs",
+    "acct.out": "workspace_side_out", "side.cv.trial": "workspace_side_cv_trial", "wd.note.trial": "workspace_side_cv_trial_tip", "side.cv.plan": "workspace_side_cv_plan",
+    "side.cv.planTip": "workspace_side_cv_plan_tip", "side.stopped": "workspace_side_stopped", "side.trial": "workspace_side_trial_left",
+    "ns.ex": "workspace_ns_ex", "ns.ex.1.name": "workspace_ns_ex_1_name", "ns.ex.1.logic": "workspace_ns_ex_1_logic", "ns.ex.2.name": "workspace_ns_ex_2_name",
+    "ns.ex.2.logic": "workspace_ns_ex_2_logic", "ns.ex.3.name": "workspace_ns_ex_3_name", "ns.ex.3.logic": "workspace_ns_ex_3_logic" };
+  for (const lang of ["zh", "en"]) {
+    const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
+    const bad = Object.entries(SIDE_PAIRS).filter(([d, w]) => typeof dp[d] !== "string" || typeof wp[w] !== "string" || dp[d] !== wp[w]);
+    ok(`側欄底列與新增策略框範例列 ${lang} 兩邊逐字一致(${Object.keys(SIDE_PAIRS).length} 句)`, bad.length === 0, bad.map(([d, w]) => d + "「" + dp[d] + "」 vs " + w + "「" + wp[w] + "」").join(";"));
+  } }
+/* 報告入口搬進左下選單、自動下單沒連帳戶且清單空時先出〔新增策略〕(spec first-strategy-sidebar §11;onb-new-cloud-spec):兩邊比對 */
 { const dHtml = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "index.html"), "utf8"), dPo = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "portfolio.js"), "utf8");
-  ok("已知差異(報告入口,web 排下一版):電腦版側欄沒有報告列、左下第一格開選單 #side-menu", !/id="rpt-nav/.test(dHtml) && /id="side-menu" role="menu"/.test(dHtml));
-  ok("已知差異(報告入口,web 排下一版):web 側欄仍有報告列 #rp_nav;web 跟上時這條紅,換回兩邊比對", /id="rp_nav"/.test(web));
-  ok("已知差異(自動下單清單空的卡,web 排下一版):電腦版有 onb-new、web 沒有(仍先出連接帳戶 pfFogConnect);web 跟上時這條紅",
-    /kind === "onb-new"/.test(dPo) && !/onb_new|fog_onb_new|fogOnbNew/.test(web) && /pfFogConnect:/.test(web)); }
+  ok("報告入口:兩邊側欄都沒有報告列、左下第一格開選單(電腦版 #side-menu、web #side_menu,role=menu)",
+    !/id="rpt-nav/.test(dHtml) && /id="side-menu" role="menu"/.test(dHtml) && !/id="rp_nav"/.test(web) && /id="side_menu" role="menu"/.test(web));
+  ok("自動下單清單空的卡:兩邊都有 onb-new(電腦版 poFog、web pfBuildFog)", /kind === "onb-new"/.test(dPo) && /kind === "onb-new"/.test(web));
+  for (const lang of ["zh", "en"]) {
+    const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
+    ok(`清單空的卡那句 ${lang} 兩邊逐字一致(tr.fogOnbNew ↔ workspace_pf_fog_onb_new)`, typeof dp["tr.fogOnbNew"] === "string" && dp["tr.fogOnbNew"] === wp.workspace_pf_fog_onb_new, dp["tr.fogOnbNew"] + " vs " + wp.workspace_pf_fog_onb_new);
+  }
+  const dW = (/const TR_ONB_WAIT_MS = (\d+);/.exec(desk) || [])[1], wW = (/const PF_ONB_WAIT_MS = (\d+);/.exec(web) || [])[1];
+  ok("清單空的卡等清單的上限兩邊同一個值(TR_ONB_WAIT_MS ↔ PF_ONB_WAIT_MS)", !!dW && dW === wW, dW + " vs " + wW);
+  // 電腦版雲端視角也要出(Wei 12-04 裁;onb-new-cloud-spec「電腦版要改的只有 trOnbPick 的 TR.env !== "local"」)
+  ok("清單空的卡:電腦版 trOnbPick 不再限本機視角(雲端視角同 web)", !/state !== "noaccount" \|\| TR\.env !== "local"/.test(desk)); }
 // 對話分頁(0.1.37;技術方案 §1.4、§4):對著雲端主機、名額滿了的排隊行與〔取消排隊〕,電腦版 chattabs.js tabsQueued 與網頁 csShowQueued 同一句;
 // 歷史清單的狀態字(回覆中／排隊中／做完，還沒看)與分組(今天／昨天／更早)也跟網頁 workspace_cs_* 同一組
 // 聊天結果卡第二行(一句話:分隔字、報告句、卡專用類型與落點字,設計師 0.1.48 標點複查):兩邊逐字一致。en 的分隔字電腦版是「,」、空格由 CSS 間距補,web 寫進字串,所以分隔字只比去掉空白後的字
@@ -581,13 +618,18 @@ for (const lang of ["zh", "en"]) {
   } }
 // 優化分頁精簡(spec portfolio-optimize-lite §2、§4):〔跑優化〕、部位大小框、「是別的方法算的」、接「換一個方法」連結的那幾句兩邊都拿掉
 { const GONE = { "mg.optRun": "workspace_mg_opt_run", "mg.optRunning": "workspace_mg_opt_running", "mg.optTip": "workspace_mg_opt_tip", "mg.secAmounts": "workspace_mg_sec_amounts", "mg.fogOpt": "workspace_mg_fog_opt",
-    "sz.pv.amt": "workspace_sz_pv_amt", "mg.waitPrefixOpt": "workspace_mg_wait_opt", "mg.needSize": "workspace_mg_need_size", "mg.propOtherAlloc": "workspace_mg_prop_other_alloc", "mg.why.noVol": "workspace_mg_why_no_vol",
+    "sz.pv.amt": "workspace_sz_pv_amt", "mg.needSize": "workspace_mg_need_size", "mg.propOtherAlloc": "workspace_mg_prop_other_alloc", "mg.why.noVol": "workspace_mg_why_no_vol",
     "mg.why.shortMdd": "workspace_mg_why_short_mdd", "mg.why.method": "workspace_mg_why_method", "mg.why.changeMethod": "workspace_mg_why_change_method", "mg.why.changeTarget": "workspace_mg_why_change_target" };
   for (const lang of ["zh", "en"]) {
     const w = poRaw(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po")), d = poRaw(path.join(__dirname, "..", "shell", "i18n", lang + ".po"));
     const left = Object.keys(GONE).filter((k) => k in d || GONE[k] in w);
     ok("優化分頁拿掉的字兩邊都不在(" + lang + "," + Object.keys(GONE).length + " 對)", left.length === 0, left.map((k) => k + "／" + GONE[k]).join(";"));
   } }
+// 手動重算權重先等更新績效(spec mg-opt-refresh-first-2026-12-05 §3):等待那一行的「重算權重：」兩邊加回來、逐字一致
+for (const lang of ["zh", "en"]) {
+  const w = poRaw(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po")), d = poRaw(path.join(__dirname, "..", "shell", "i18n", lang + ".po"));
+  ok("手動重算等待那一行的開頭兩邊同一份(" + lang + ")", !!w.workspace_mg_wait_opt && w.workspace_mg_wait_opt === d["mg.waitPrefixOpt"], w.workspace_mg_wait_opt + " vs " + d["mg.waitPrefixOpt"]);
+}
 // 串接失敗講怎麼改的句子(OKX 帳戶模式):兩邊逐字一致。Bitget 統一帳戶已開放,web 拿掉了「還不支援」那幾句,不再比
 { const CX_KEYS = { workspace_pf_err_okx_mode: "cx.err.okxMode" };
   for (const lang of ["zh", "en"]) {
@@ -681,7 +723,7 @@ for (const lang of ["zh", "en"]) {
   const catsOf = (src, id) => { const a = src.indexOf('id="' + id + '"'), b = src.indexOf("</nav>", a); return a < 0 || b < 0 ? [] : [...src.slice(a, b).matchAll(/<button[^>]*\bdata-set-cat="([a-z]+)"/g)].map((m) => m[1]); };
   const dc = catsOf(html, "set-cats"), wc = catsOf(web, "set_cats");
   let i = 0; for (const c of dc) if (c === wc[i]) i++;
-  ok("web 設定分類(" + wc.join(",") + ")是電腦版(" + dc.join(",") + ")的子序列", dc.length === 7 && wc.length > 0 && i === wc.length); }
+  ok("web 設定分類(" + wc.join(",") + ")是電腦版(" + dc.join(",") + ")的子序列(0.2.0 起電腦版八類,團隊那一顆開關關著時 hidden)", dc.length === 8 && wc.length > 0 && i === wc.length); }
 // 成交測試分頁(spec lag-test-tab-2026-10-26 §4、§6):挑數字的純邏輯(門檻常數 XT_TH、k 與成本檔位、判讀選句、y 軸範圍、歸零位置)兩邊逐字同一份——
 // 切兩邊「成交測試純邏輯(」那一行到「成交測試純邏輯 end」之間,去掉行首縮排比;分頁名、判讀模板、交易太少句、成本段標題列等全部 xt 字串 zh / en 逐字一致
 // (web 的 %% 是 Jinja 轉義,畫面上是 %,比之前還原);分頁位置兩邊都是 樣本外驗證 → 成交測試 → 程式碼
@@ -725,9 +767,9 @@ for (const lang of ["zh", "en"]) {
   ok("成交測試畫面狀態兩邊同一組情境同一個答案(" + CASES.length + " 組)", badS.length === 0, badS.join(";"));
   ok("成交測試分頁位置兩邊同一處(樣本外驗證 → 成交測試 → 程式碼)", order(html, /class="rp-tab"[^>]*data-tab="(\w+)"/g) === "wf,xt,code" && order(web, /class="main-tab"[\s\S]*?data-tab="(\w+)"/g) === "wf,xt,code"); }
 // 歡迎頁①策略卡挑哪三張:電腦版 library.js 的 wcReco(雲端視角)與網頁 wcReco(libReco + library_rules.js)各自切出來跑同一組策略,
-// 要挑到同一批、同一順序。網頁還沒有 wcReco = web 那顆還沒上線,SKIP 並講原因;有 wcReco 但切不出來或答案不同一律紅
+// 要挑到同一批、同一順序。網頁沒有 wcReco、切不出來或答案不同一律紅(不 SKIP)
 { const wfn = (n) => { const a = web.indexOf("        function " + n + "("), b = a < 0 ? -1 : web.indexOf("\n        }\n", a); return a < 0 || b < 0 ? null : web.slice(a, b + 10); };
-  if (web.indexOf("        function wcReco(") < 0) console.log("SKIP  歡迎頁策略卡挑選兩邊同一批(網頁還沒有 wcReco:web 歡迎卡那顆還沒上線)");
+  if (web.indexOf("        function wcReco(") < 0) ok("歡迎頁策略卡挑選兩邊同一批(網頁沒有 wcReco:改名或誤刪就紅,不 SKIP)", false);
   else {
     const lib = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "library.js"), "utf8");
     const dfn = (n) => { const a = lib.indexOf("\nfunction " + n + "(") + 1; if (a < 1) return null; let i = lib.indexOf("{", a), d = 0; for (; i < lib.length; i++) { if (lib[i] === "{") d++; else if (lib[i] === "}" && --d === 0) break; } return lib.slice(a, i + 1) + "\n"; };
@@ -797,7 +839,7 @@ for (const lang of ["zh", "en"]) {
     ok(`沉底組標籤 ${lang}:電腦版 lib.sinkHead = 網頁 workspace_lib_sink_head`, typeof dp["lib.sinkHead"] === "string" && dp["lib.sinkHead"] === wp["workspace_lib_sink_head"], "電腦版「" + dp["lib.sinkHead"] + "」 vs 網頁「" + wp["workspace_lib_sink_head"] + "」");
   } }
 // 策略庫詳情跟基準比(spec library-benchmark-2026-10-27 B;電腦版 library.js libBench* + main.js libBenchSanitize、網頁 workspace.html libBench / libCmpTable):
-// 圖例「權益」、as_of 那句、表頭的「回測」「{n} 年」、總報酬／年化報酬／最大回撤逐字比(歡迎卡同 key)(tip_adj / tip_raw 已在上面 BH_KEYS);欄名「策略」是這次新增——網頁還沒有那個 msgid = web 那顆還沒上線,SKIP 講原因,有了就逐字比。
+// 圖例「權益」、as_of 那句、表頭的「回測」「{n} 年」、總報酬／年化報酬／最大回撤逐字比(歡迎卡同 key)(tip_adj / tip_raw 已在上面 BH_KEYS);欄名「策略」是這次新增——網頁沒有那個 msgid 就紅(不 SKIP),有了就逐字比。
 // 判斷:同一組 /report 形狀(api _benchmark_payload 會給的),兩邊要嘛都畫基準、要嘛都不畫,畫的話代號同一個(BTCUSDT 寫 BTC)
 { const PAIRS = { workspace_bt_legend_equity: "bt.equity", workspace_bt_benchmark_bh_as_of: "bt.tip.benchmarkBhAsOf", bc_mp_report_total: "lib.cmp.total", workspace_lib_kv_bt: "lib.kv.bt", bc_mp_years: "lib.sampleYrs", bc_mp_report_annual: "lib.kv.ann", bc_mp_sort_mdd_short: "lib.kv.mdd" }, NEW = { workspace_lib_cmp_strategy: "lib.cmp.strategy" };
   for (const lang of ["zh", "en"]) {
@@ -806,12 +848,12 @@ for (const lang of ["zh", "en"]) {
     ok("策略庫基準:圖例「權益」、as_of 那句、表頭「回測 · N 年」、總報酬／年化報酬／最大回撤兩邊同一份(" + lang + ")", off.length === 0, off.map((k) => k + ": " + w[k] + " vs " + d[PAIRS[k]]).join(";"));
     for (const k of Object.keys(NEW)) {
       if (!d[NEW[k]]) ok("策略庫基準:電腦版有 " + NEW[k] + "(" + lang + ")", false);
-      else if (!(k in w)) console.log("SKIP  策略庫基準欄名 " + k + " 兩邊同一份(" + lang + ";網頁 messages.po 還沒有這個 msgid:web 那顆還沒上線)");
+      else if (!(k in w)) ok("策略庫基準欄名 " + k + " 兩邊同一份(" + lang + ";網頁 messages.po 沒有這個 msgid:改名或誤刪就紅,不 SKIP)", false);
       else ok("策略庫基準:欄名 " + k + " = " + NEW[k] + "(" + lang + ")", w[k] === d[NEW[k]], w[k] + " vs " + d[NEW[k]]);
     }
   }
   const wa = web.indexOf("        function libBench("), wb = wa < 0 ? -1 : web.indexOf("\n        }\n", wa);
-  if (wa < 0) console.log("SKIP  策略庫基準畫不畫兩邊同一個判斷(網頁還沒有 libBench:web 那顆還沒上線)");
+  if (wa < 0) ok("策略庫基準畫不畫兩邊同一個判斷(網頁沒有 libBench:改名或誤刪就紅,不 SKIP)", false);
   else {
     const mainSrc = fs.readFileSync(path.join(__dirname, "..", "shell", "main.js"), "utf8"), libSrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "library.js"), "utf8");
     const cut = (src, n) => { const a = src.indexOf("\nfunction " + n + "(") + 1; if (a < 1) return null; let i = src.indexOf("{", a), dd = 0; for (; i < src.length; i++) { if (src[i] === "{") dd++; else if (src[i] === "}" && --dd === 0) break; } return src.slice(a, i + 1) + "\n"; };
@@ -831,7 +873,7 @@ for (const lang of ["zh", "en"]) {
     ok("策略庫基準畫不畫、代號寫什麼兩邊同一個答案(" + CASES.length + " 組)", !dParts.includes(null) && bad.length === 0, bad.join(";"));
   } }
 // 策略庫「上架以來」(library-oos SPEC-v3 §4.4、§5;參照面 web 策略庫詳情):提示兩句、「上架以來」標籤與其餘幾句 zh / en 逐字同網頁 bc_mp_since_*;
-// 判斷(畫不畫、天數、報酬、回撤、分界、今天上架、曲線停在上架日之前)電腦版 libSince 與網頁 library_rules.since 跑同一組案例要同一個答案。網頁那顆還沒上線(沒有 msgid / since)就 SKIP 講原因
+// 判斷(畫不畫、天數、報酬、回撤、分界、今天上架、曲線停在上架日之前)電腦版 libSince 與網頁 library_rules.since 跑同一組案例要同一個答案。網頁沒有 msgid / since 就紅(不 SKIP)
 { const SINCE_PAIRS = { "lib.since.title": "bc_mp_since_title", "lib.since.tip": "bc_mp_since_tip", "lib.since.days": "bc_mp_since_days", "lib.since.line": "bc_mp_since_line",
     "lib.since.today": "bc_mp_since_today", "lib.since.return": "bc_mp_since_return", "lib.since.zone": "bc_mp_since_zone" };
   for (const lang of ["zh", "en"]) {
@@ -839,7 +881,7 @@ for (const lang of ["zh", "en"]) {
     const missD = Object.keys(SINCE_PAIRS).filter((k) => !d[k]);
     ok("上架以來:電腦版字串齊(" + lang + ")", missD.length === 0, missD.join(","));
     for (const [dk, wk] of Object.entries(SINCE_PAIRS)) {
-      if (!(wk in w)) console.log("SKIP  上架以來 " + dk + " ↔ " + wk + "(" + lang + ";網頁 messages.po 還沒有這個 msgid:web 那顆還沒上線)");
+      if (!(wk in w)) ok("上架以來 " + dk + " ↔ " + wk + "(" + lang + ";網頁 messages.po 沒有這個 msgid:改名或誤刪就紅,不 SKIP)", false);
       else ok("上架以來:" + dk + " = " + wk + "(" + lang + ")", w[wk] === d[dk], "電腦版「" + d[dk] + "」 vs 網頁「" + w[wk] + "」");
     }
   }
@@ -847,7 +889,7 @@ for (const lang of ["zh", "en"]) {
   const dfn = (n) => { const a = lib.indexOf("\nfunction " + n + "(") + 1; if (a < 1) return null; let i = lib.indexOf("{", a), dd = 0; for (; i < lib.length; i++) { if (lib[i] === "{") dd++; else if (lib[i] === "}" && --dd === 0) break; } return lib.slice(a, i + 1) + "\n"; };
   const dc = (n) => { const m = new RegExp("^const " + n + " = [^\\n]*;$", "m").exec(lib); return m ? m[0] + "\n" : null; };
   let BL = null; try { globalThis.window = globalThis; const rp = path.join(webDir, "app", "static", "js", "library_rules.js"); delete require.cache[require.resolve(rp)]; require(rp); BL = globalThis.BlaveLibrary; } catch (_) { BL = null; }
-  if (!BL || typeof BL.since !== "function") console.log("SKIP  上架以來判斷兩邊同一個答案(網頁 library_rules.js 還沒有 since:web 那顆還沒上線)");
+  if (!BL || typeof BL.since !== "function") ok("上架以來判斷兩邊同一個答案(網頁 library_rules.js 還沒有 since:改名或誤刪就紅,不 SKIP)", false);
   else {
     const parts = [dc("LIB_DAY"), dc("LIB_SINCE_RE"), dfn("libNum"), dfn("libTaipeiDate"), dfn("libSince"), dfn("libCurveEnd")];
     let D = null, err = "";
@@ -866,13 +908,17 @@ for (const lang of ["zh", "en"]) {
 // 三態同一套:有天數 → 「上架以來 N 天」＋報酬、上架當天 → 「今天上架」、其餘 → 「上架以來」＋「—」;字串逐字比在上面那段
 { const mp = path.join(webDir, "app", "main", "templates", "agent", "marketplace.html"), wsrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "welcome.js"), "utf8");
   const cut = (txt, n) => { const a = txt.indexOf("function " + n + "("); if (a < 0) return ""; let i = txt.indexOf("{", a), d = 0; for (; i < txt.length; i++) { if (txt[i] === "{") d++; else if (txt[i] === "}" && --d === 0) break; } return txt.slice(a, i + 1); };
-  if (!fs.existsSync(mp)) console.log("SKIP  精選卡上架以來那一行(旁邊沒有 web 的 marketplace.html;設 BLAVE_WEB_DIR)");
+  if (!fs.existsSync(mp)) ok("精選卡上架以來那一行(旁邊沒有 web 的 marketplace.html:找不到就紅,不 SKIP;設 BLAVE_WEB_DIR)", false);
   else {
     const w = fs.readFileSync(mp, "utf8"), wl = cut(w, "sinceLine"), wf = cut(w, "buildFeatured"), dl = cut(wsrc, "wcSince"), dc = cut(wsrc, "wcCard");
     const webShape = /if \(sn\.days !== null\)[\s\S]*T\.sinceLine[\s\S]*\} else if \(sn\.today\)[^\n]*T\.sinceToday[\s\S]*else \{[\s\S]*T\.sinceTitle[\s\S]*"—"/.test(wl) && /const sn = L\.since\(s\);\s*if \(sn\) card\.appendChild\(sinceLine\(sn\)\);/.test(wf);
     const deskShape = /if \(sn\.days !== null\)[\s\S]*"lib\.since\.line"[\s\S]*\} else if \(sn\.today\)[^\n]*"lib\.since\.today"[\s\S]*else \{[^\n]*"lib\.since\.title"[^\n]*"—"/.test(dl) && /const sn = libSince\(s, null\);\s*if \(sn\) info\.appendChild\(wcSince\(sn\)\);/.test(dc);
     ok("精選卡上架以來那一行:web 精選卡(sinceLine)與電腦版歡迎頁卡(wcSince)都畫、三態同一套(N 天＋報酬／今天上架／上架以來 —)、沒有上架以來就不畫", webShape && deskShape, JSON.stringify({ webShape, deskShape }));
-  } }
+  }
+  // web 工作頁歡迎卡也畫(spec web-desktop-catchup §6 C-4):wcCard 走 LIB.since → libSinceLine,同電腦版 wcCard → libSince → wcSince
+  const wwc = cut(web, "wcCard");
+  ok("歡迎頁策略卡上架以來:web 工作頁 wcCard 走 LIB.since → libSinceLine(同電腦版 wcCard → wcSince)",
+    /const sn = LIB\.since\(s\);\s*if \(sn\) info\.appendChild\(libSinceLine\(sn\)\);/.test(wwc) && /const sn = libSince\(s, null\);\s*if \(sn\) info\.appendChild\(wcSince\(sn\)\);/.test(cut(wsrc, "wcCard"))); }
 // ── 側欄策略資料夾(spec strategy-sidebar-folders §10 信任邊界:清單的每一份副本——api、main.js、renderer、web——同一份,改動同 commit)──
 {
   const apiDir = process.env.BLAVE_API_DIR || path.join(__dirname, "..", "..", "api"), apiPy = path.join(apiDir, "openclaw", "agent_strategies.py");
@@ -962,7 +1008,7 @@ for (const lang of ["zh", "en"]) {
   }
   ok("長網址上限 URL_LABEL_MAX、URL_WIDE / URL_UNSAFE(逐碼位比)與 URL_LIKE(原文＋flags＋探針)兩邊同一份", why.length === 0, ul ? why.join(";") : "找不到 " + ulPath); }
 // MCPT p 值(spec pvalue-unit-2026-10-30 §4):回測分頁那一列的 tooltip(講次數、門檻寫小數)、分佈圖標題、列名兩邊逐字同一份;
-// 格式規則只有一份(strategy_versions.js fmt / fillP / mcptBeat),兩邊那支各自跑 §4.2 同一組測資。_zero / _non 是這次新增——網頁還沒有 = web 那顆還沒上線,SKIP 講原因
+// 格式規則只有一份(strategy_versions.js fmt / fillP / mcptBeat),兩邊那支各自跑 §4.2 同一組測資。_zero / _non 是這次新增——網頁沒有就紅(不 SKIP)
 { const PAIRS = { "bt.mcptTipSig": "workspace_bt_mcpt_tip_sig", "bt.mcptTipNs": "workspace_bt_mcpt_tip_ns", "bt.mcptDistTitle": "workspace_bt_mcpt_dist_title", "bt.mcpt": "workspace_bt_mcpt" },
     NEW = { "bt.mcptTipZero": "workspace_bt_mcpt_tip_zero", "ver.mcptTipSigNoN": "workspace_bt_mcpt_tip_sig_non", "ver.mcptTipNsNoN": "workspace_bt_mcpt_tip_ns_non" },
     TIPS = ["bt.mcptTipSig", "bt.mcptTipNs", "bt.mcptTipZero", "ver.mcptTipSigNoN", "ver.mcptTipNsNoN"];
@@ -972,7 +1018,7 @@ for (const lang of ["zh", "en"]) {
     ok("MCPT:tooltip 兩句、分佈圖標題、列名兩邊同一份(" + lang + ")", off.length === 0, off.map((k) => k + ": " + d[k] + " vs " + w[PAIRS[k]]).join(";"));
     for (const k of Object.keys(NEW)) {
       if (!d[k]) ok("MCPT:電腦版有 " + k + "(" + lang + ")", false);
-      else if (!(NEW[k] in w)) console.log("SKIP  MCPT " + NEW[k] + " 兩邊同一份(" + lang + ";網頁 messages.po 還沒有這個 msgid:web 那顆還沒上線)");
+      else if (!(NEW[k] in w)) ok("MCPT " + NEW[k] + " 兩邊同一份(" + lang + ";網頁 messages.po 沒有這個 msgid:改名或誤刪就紅,不 SKIP)", false);
       else ok("MCPT:" + k + " = " + NEW[k] + "(" + lang + ")", w[NEW[k]] === d[k], d[k] + " vs " + w[NEW[k]]);
     }
     // 擋回頭路:p 換成百分比、跟同句的小數門檻對不起來,就是這次要修的病
@@ -1066,7 +1112,7 @@ for (const lang of ["zh", "en"]) {
   } }
 /* 三個驗證分頁的鈕態表(canon › 驗證分頁重跑鈕;cross-surface-parity 規則三):
    電腦版 report-robust.js 的 VAL_BTN／VAL_BTN_ORDER,網頁 workspace.html 同名常數;「怎麼看」0.1.47 兩邊都拿掉,只驗兩邊都沒有。逐列比 kind、disabled、labelKey 與優先序。
-   鈕字 key 不同名,比各分頁開始／重跑的 zh／en 原文。網頁還沒有常數 = web 那顆還沒上線,SKIP 講原因 */
+   鈕字 key 不同名,比各分頁開始／重跑的 zh／en 原文。網頁沒有常數就紅(不 SKIP) */
 { const robSrc = fs.readFileSync(path.join(__dirname, "..", "shell", "renderer", "report-robust.js"), "utf8");
   const lit = (src, re, where) => { const m = re.exec(src); if (!m) return null; try { return (0, eval)("(" + m[1] + ")"); } catch (e) { ok(where + " 讀得出來", false, e.message); return null; } };
   const TBL = /const VAL_BTN = (\{[\s\S]*?\n\s*\});/, ORD = /const VAL_BTN_ORDER = (\[[^\]]*\]);/, HLP = /const RP_HELP_SLUG = (\{[^}]*\});/;
@@ -1075,7 +1121,7 @@ for (const lang of ["zh", "en"]) {
   const SPEC = { behind: ["out", false, "update"], sent: ["out", true, "sent"], empty: ["out", false, "start"], stale: ["out", false, "rerun"], fresh: ["quiet", false, "rerun"] };
   ok("驗證鈕:電腦版 VAL_BTN 五態照 canon(不實心)、優先序 主機太舊 > 已送出 > 還沒跑 > 過時 > 沒過時", !!D && !!DO && JSON.stringify(DO) === JSON.stringify(["behind", "sent", "empty", "stale", "fresh"])
     && Object.keys(SPEC).every((k) => D[k] && JSON.stringify([D[k].kind, D[k].disabled, D[k].labelKey]) === JSON.stringify(SPEC[k])) && Object.keys(D).length === 5, JSON.stringify(D));
-  if (!W || !WO) console.log("SKIP  驗證鈕 VAL_BTN／VAL_BTN_ORDER 兩邊同一份(網頁 workspace.html 還沒有這個常數:web 那顆還沒上線)");
+  if (!W || !WO) ok("驗證鈕 VAL_BTN／VAL_BTN_ORDER 兩邊同一份(網頁 workspace.html 還沒有這個常數:改名或誤刪就紅,不 SKIP)", false);
   else ok("驗證鈕:VAL_BTN 逐列、優先序兩邊同一份", JSON.stringify(W) === JSON.stringify(D) && JSON.stringify(WO) === JSON.stringify(DO), JSON.stringify(W) + " vs " + JSON.stringify(D));
   ok("怎麼看已拿掉:電腦版 app.js 與網頁 workspace.html 都沒有 RP_HELP_SLUG", !HLP.test(appSrc) && !HLP.test(web), "app.js " + HLP.test(appSrc) + " / workspace.html " + HLP.test(web));
   const LABELS = { "rob.btnScan": "workspace_rob_btn_scan", "rob.btnRescan": "workspace_rob_btn_rescan", "wf.btnRun": "workspace_wf_btn_run", "wf.btnRerun": "workspace_wf_btn_rerun", "xt.btnRun": "workspace_xt_btn_run", "xt.btnRerun": "workspace_xt_btn_rerun",
@@ -1232,7 +1278,10 @@ for (const lang of ["zh", "en"]) {
     "cancelNote", "trialRowSr", "trialRowBoostSr"], BB_WEB_ONLY = ["confirming", "desktop_title", "desktop_lede",   // desktop_*:電腦版的單回到網頁時那一頁(稽核 W3),電腦版沒有這一頁
     // 網頁 0.1.51 直接付的鈕與付完結果句:plan_buy 跟電腦版 planD 同義,但鈕字格式各照自己表面(電腦版 en「Start Plan & Buy · {p}」帶中點,網頁不帶),不逐字比;
     // paid(「已付款，這支策略已加到你的帳號。」)電腦版付完直接自動安裝,主鈕換成安裝中,沒有這句
-    "plan_buy", "paid"];
+    "plan_buy", "paid",
+    // 團隊代付(web 已上):team_t「方案由團隊付款」、team_b 開方案被擋的那句(contact_owner、TEAM_PAID)。電腦版移到 0.1.74 做
+    // (Wei 2026-12-07 裁);電腦版做的時候這兩個從這裡拿掉、改進 BB_PAIRS 逐字比
+    "team_t", "team_b"];
   for (const lang of ["zh", "en"]) {
     const dp = poMap(path.join(__dirname, "..", "shell", "i18n", lang + ".po")), wp = poMap(path.join(webDir, "app", "translations", lang, "LC_MESSAGES", "messages.po"));
     const wkey = (w) => (w.charAt(0) === "-" ? w.slice(1) : w === "open" && !("bc_bindbuy_open" in wp) ? "bc_bind_plan_pending" : "bc_bindbuy_" + w);

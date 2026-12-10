@@ -30,7 +30,7 @@
 .pt:hover .pt-bar { background: var(--surface-muted); }
 .pt-st { flex: none; display: flex; align-items: center; color: var(--ink-3); }
 .pt-st .ic { width: 14px; height: 14px; stroke-width: 2.25; color: var(--ink); }
-.pg { position: relative; flex: 1 1 0; min-height: 112px; overflow: hidden; background: var(--surface-field); }
+.pg { position: relative; flex: 1 1 0; min-height: 112px; overflow: hidden; background: var(--bg-body); }
 .pg img { display: block; width: 100%; height: auto; }
 .pt[data-ph="done"] .pg, .pt[data-ph="blocked"] .pg { opacity: .45; transition: opacity var(--motion-base) var(--ease-standard); }
 .pg-layer { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 16 / 10; pointer-events: none; }
@@ -187,7 +187,7 @@
 /* 「用系統瀏覽器開」在網址列右端、✕ 的正下方:熱區上緣只外擴 1(✕ 的熱區下緣在它上面 2px,不重疊) */
 .ibtn.ext::before { inset: -1px -2px -8px; }
 .ibtn .ic { width: 16px; height: 16px; }
-.url { flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-8); border: 1px solid var(--border-frame); border-radius: var(--radius-xs); background: var(--surface-field); font-size: 12px; color: var(--ink-3); cursor: text; }
+.url { flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-8); border: 1px solid var(--border-field); border-radius: var(--radius-xs); background: var(--surface-field); font-size: 12px; color: var(--ink-3); cursor: text; }
 .url .ic { width: 14px; height: 14px; color: var(--ink-3); }
 .url .u { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .url .u b { font-weight: 600; color: var(--ink); }
@@ -209,7 +209,7 @@
 .pg-empty h6 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
 .pg-empty p { margin: 0; font-size: 12px; line-height: 1.6; color: var(--ink-2); max-width: 360px; }
 .pg-empty > .ic { width: 20px; height: 20px; color: var(--ink-3); }
-.snap-meta { position: sticky; top: 0; padding: var(--space-8) var(--space-16); font-size: 11px; color: var(--ink-3); background: var(--surface-field); border-bottom: 1px solid var(--border-hairline); }
+.snap-meta { position: sticky; top: 0; padding: var(--space-8) var(--space-16); font-size: 11px; color: var(--ink-3); background: var(--surface-card); border-bottom: 1px solid var(--border-hairline); }
 .snap-img { display: block; width: 100%; height: auto; }
 .snap-txt { margin: 0; padding: var(--space-16) var(--space-24); max-width: 72ch; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.7; color: var(--ink-2); }
 

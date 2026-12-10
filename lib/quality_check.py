@@ -652,6 +652,8 @@ _DESKTOP_PUBLIC_DATA = frozenset({
     "fetch_okx_kline",
     # the user's own manual data (lib/userdata.py): local files, never Blave
     "fetch_userdata", "align_userdata",
+    # 達錢籌碼:本機 worker 寫的檔,不打 Blave(沒有檔就是空表)
+    "fetch_twfutures_touchance_chips",
 })
 _BLAVE_DATA = frozenset({
     "fetch_capital_shortage", "fetch_cme_cot", "fetch_cvd_coin", "fetch_cvd_spot_perp", "fetch_cvd_table",
@@ -661,7 +663,7 @@ _BLAVE_DATA = frozenset({
     "fetch_liquidation_map", "fetch_long_short_ratio_coin", "fetch_long_short_ratio_table",
     "fetch_market_direction", "fetch_market_sentiment", "fetch_news",
     "fetch_open_interest_coin", "fetch_open_interest_history", "fetch_open_interest_table",
-    "fetch_squeeze_momentum",
+    "fetch_squeeze_momentum", "fetch_supertrend",
     "fetch_stock_futures_batch_daily", "fetch_stock_futures_ohlcv_symbols",
     "fetch_taker_intensity", "fetch_top_trader_exposure", "fetch_tw_sector_breadth",
     "fetch_unusual_movement",
@@ -711,8 +713,8 @@ _DATA_INERT = frozenset({
     "FEED_TIMING", "TW_FLOWS", "TWSE_INDUSTRY_NAMES", "PUBLIC_SOURCE_EN", "TW_CLOSED_TYPES",
 })
 # Shipped lib modules that call Blave themselves (the report builders; paper_data's
-# USD rate). The test lists every lib module that reaches lib.data's Blave names.
-_LIB_REACHING_BLAVE = frozenset({"paper_data", "report_bricks", "report_templates"})
+# USD rate; collect's trading calendar). The test lists every lib module that reaches lib.data's Blave names.
+_LIB_REACHING_BLAVE = frozenset({"collect", "paper_data", "report_bricks", "report_templates"})
 _DYNAMIC_IMPORTS = {"__import__", "import_module", "exec", "eval"}
 
 

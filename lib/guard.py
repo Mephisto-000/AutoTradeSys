@@ -30,8 +30,8 @@ Who trips it: the user (e.g. "全部停止" → agent runs trip_halt), a safety
 check that finds the book or the account in doubt (reconciler, execute,
 portfolio, settings), or anyone creating state/HALT by hand. Every one of
 those wants nothing to move: a close sized off a book in doubt is itself an
-order in doubt. Clearing requires an explicit user instruction — the agent
-must NEVER clear a halt on its own initiative.
+order in doubt. Only the user clears it, by pressing 啟動下單 — the agent never
+clears a halt, not even when the user asks it to.
 
 Audit log: state/audit.jsonl — one JSON line per order attempt, outcome,
 halt denial, and halt change, fsynced per line so it survives a crash.
@@ -321,7 +321,8 @@ def _check_halt_freeze(intent, fields):
         f"(entries, closes, SL/TP) is sent until the user presses 啟動下單. "
         f"{intent} order for {_order_label(fields)} refused before reaching the venue. "
         f"Closing while paused is the user's explicit close (暫停並關閉部位, or "
-        f"closing that one symbol). Only the user may clear the halt.")
+        f"closing that one symbol). Only the user resumes trading "
+        f"(啟動下單 on the 自動下單 page); never clear the halt for them.")
 
 
 def protection_halted_text(symbol, direction, wanted, placed, after_entry):
@@ -450,8 +451,38 @@ def annotate_halt(item):
     return True
 
 
+def reword_halt(reason, only_if=None, **extra):
+    """Replace the reason (and `extra` fields; None drops one) of the HALT already on — ts and source
+    untouched. `only_if(info)`: checked on the HALT as read here, so a HALT set in between is never
+    reworded. Never creates a HALT; False when there is none, only_if says no, or it cannot be rewritten."""
+    try:
+        info = load_json(HALT_PATH)
+    except (OSError, ValueError):
+        return False
+    if not isinstance(info, dict) or (only_if is not None and not only_if(info)):
+        return False
+    info["reason"] = reason
+    for k, v in extra.items():
+        if v is None:
+            info.pop(k, None)
+        else:
+            info[k] = v
+    tmp = HALT_PATH + ".tmp"
+    try:
+        if not os.path.exists(HALT_PATH):  # released in between: never re-create the HALT
+            return False
+        with open(tmp, "w") as f:
+            json.dump(info, f)
+        atomic_replace(tmp, HALT_PATH)
+    except OSError:
+        return False
+    audit("halt_reworded", reason=reason, source=info.get("source"))
+    return True
+
+
 def clear_halt(source):
-    """Remove the kill switch. Only on explicit user instruction."""
+    """Remove the kill switch. Called by the user's own 啟動下單 (the runtime's resume command)
+    — never by the agent, even when the user asks: it walks them to that button instead."""
     global _halt_flag
     _halt_flag = False
     if os.path.exists(HALT_PATH):

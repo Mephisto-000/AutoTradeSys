@@ -7,9 +7,8 @@
 .ud-head { padding: var(--space-24) var(--space-24) var(--space-16); max-width: 808px; }   /* 格線與動作槽照 trade.css .main-head */
 .ud-dhead { padding-top: 0; }
 .ud-head .sub { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); margin-top: var(--space-4); font-size: 12px; color: var(--ink-2); }
-.ud-head .note { grid-column: 1 / -1; margin: var(--space-4) 0 0; font-size: 12px; line-height: 1.6; color: var(--ink); }
+.ud-head .note { grid-column: 1 / -1; margin: var(--space-8) 0 0; font-size: 12px; line-height: 1.6; color: var(--ink); }   /* 副標到狀態句 8(collect-detail-redesign §1) */
 .ud-rhead { flex: none; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-16) var(--space-24) var(--space-12); max-width: 808px; }
-.ud-rhead .r { margin-left: auto; display: flex; gap: var(--space-8); }
 .ud-body { padding: 0 var(--space-24) var(--space-24); max-width: 808px; }
 .ud-body > p { margin: 0; font-size: 13px; color: var(--ink-2); }
 .ud-say { margin: var(--space-8) 0 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); display: flex; align-items: center; gap: var(--space-8); }
@@ -34,6 +33,8 @@
 .ud-go:focus-visible { outline: none; }
 .ud-go:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-xs); }
 .ud-tbl tr.ud-row:hover td { background: var(--surface-muted); }
+/* Blave 那一列的出口鈕(gates.md §2):不換行,名稱欄讓位;熱區由 .btn-quiet.hit44 補到 44 */
+.ud-tbl td.ud-gate { white-space: nowrap; }
 .ud-tbl .ud-builtin td:first-child { font-weight: 500; }
 .ud-tbl input.f-input { height: 32px; width: 100%; min-width: 0; }
 /* 詳情表固定欄寬(稽核 M1;欄寬寫在 colgroup):數值輸入格 84,欄距 12 */
@@ -51,15 +52,30 @@
 .ud-st i { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--color-green); }
 .ud-st.old { color: var(--ink); }
 .ud-st.old i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
+/* 待啟用:同一個空心圈,圈與字淡一階到 --ink-3(讀成還沒開始,不是出事);hover 一起升 --ink-2(設計 data-page-pending-draft §2.2) */
+.ud-st.pend { color: var(--ink-3); }
+.ud-st.pend i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+.ud-tbl tr.ud-row:hover .ud-st.pend { color: var(--ink-2); }
+.ud-tbl tr.ud-row:hover .ud-st.pend i { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+/* 在等的狀態詞(第一次在跑、連接中):圓環照 canon loading 最小 16/2＋字;清單裡的點左右各 4 補到 16 寬,狀態字左緣跟圓環那列對齊 */
+.ud-st .spin16 { width: 16px; height: 16px; border-width: 2px; color: var(--ink-2); }
+.ud-tbl .ud-st i { margin: 0 4px; }
 
 .ud-more { margin-top: var(--space-8); }
-.ud-body > .acts { margin-top: var(--space-24); }   /* 刪除鈕跟上面「用它的策略」那一行拉開 */
+/* 詳情三頁的動作列(設計 collect-detail-redesign §1):kv 到動作列 24、沒有 kv 時頁首到動作列 24、動作列到資料表 32;
+   〔刪除〕是灰字文字鈕,同列最右(.hit44sq 補到 44×44) */
+.ud-body > .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-24); }
+.ud-body > .acts:first-child { margin-top: var(--space-8); }   /* .ud-head 底下已有 16 */
+.ud-body > .acts .ud-del { margin-left: auto; }
+.ud-body > .acts + .ud-wrap { margin-top: var(--space-32); }
+.ud-body > .acts .btn-out .spin16 { width: 16px; height: 16px; border-width: 2px; margin-right: var(--space-6); vertical-align: -3px; }   /* 正在跑…:鈕內圓環 16/2 */
 .ud-log { margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
 .ud-log { font-size: 12px; }
 .ud-log li { padding: var(--space-2) 0; }
 .ud-log .at { color: var(--ink-3); margin-right: var(--space-12); }   /* 修改時間拆開,跟後面那句不黏在一起 */
 .ud-err { margin: var(--space-4) 0 0; font-size: 12px; color: var(--color-redText); }
 .ud-err:empty { display: none; }
+[data-theme="dark"] .ud-modal .ud-err { color: var(--color-redBlack); }   /* 暗面框底上 redText 只有 3.97:1;錯誤字走 redBlack(States › Error) */
 
 /* 過期警示句(策略頁首、自動下單頁首):.tr-ro-note 的字級,字色升到 --ink(同退路句升一階),不紅、不加圖示 */
 .tr-ro-note.ud-stale { color: var(--ink); }
@@ -67,7 +83,7 @@
 .rp-head .ud-stale { margin-top: var(--space-6); }
 
 /* 框:480 寬;上一步是標題列左側的圖示鈕;沒有主鈕的步驟不畫腳 */
-.ud-modal { width: min(480px, 92vw); }
+.ud-modal { width: min(480px, 92vw); color: var(--ink); font-size: 13px; line-height: 1.6; }   /* 框在 .app 外面,吃不到 .app 的字色與字級 */
 .ud-modal .modal-head.has-back { justify-content: flex-start; }
 .ud-modal .ud-back { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-left: calc(-1 * var(--space-8)); border-radius: var(--radius-xs); color: var(--ink-2); }
 .ud-modal .ud-back:hover { background: var(--surface-muted); color: var(--ink); }
@@ -75,7 +91,7 @@
 .ud-f2 { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: var(--space-12); }
 .ud-grid { display: grid; gap: var(--space-8); margin-top: var(--space-16); align-items: center; }
 .ud-grid .h { font-size: 11px; font-weight: 600; color: var(--ink-3); }
-.ud-grid .h input { width: 100%; height: 26px; border: 1px dashed var(--border-frame); border-radius: var(--radius-micro); background: transparent; padding: 0 var(--space-6); font: inherit; color: inherit; }   /* 欄名是可以改的小格子(mockup) */
+.ud-grid .h input { width: 100%; height: 26px; border: 1px dashed var(--border-field); border-radius: var(--radius-micro); background: transparent; padding: 0 var(--space-6); font: inherit; color: inherit; }   /* 欄名是可以改的小格子(mockup) */
 .ud-grid .h input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .ud-modal .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin-top: var(--space-12); }
 .ud-pubwrap[hidden] { display: none; }
@@ -89,7 +105,44 @@
 .ud-kv > div { display: flex; gap: var(--space-12); }
 .ud-kv dt { flex: 0 0 96px; color: var(--ink-3); }
 .ud-kv dd { margin: 0; flex: 1; min-width: 0; color: var(--ink); }
+/* 詳情頁的 kv:頁首到 kv 24(.ud-head 底下 16 ＋ 8);值一律一般字＋tabular-nums,一個值兩段時第二段 --ink-2、放不下整段換行;
+   en 的 dt 128(「Strategies Using It」不換行) */
+.ud-body > .ud-kv { margin-top: var(--space-8); font-variant-numeric: tabular-nums; }
+.ud-body > .ud-kv dd { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-12); }
+.ud-body > .ud-kv dd .sec { color: var(--ink-2); }
+.ud-body > .ud-kv:lang(en) dt { flex-basis: 128px; }
+
+/* 收集腳本:新增資料三選一(.cap-opt 列)、描述框、設定卡、加金鑰、詳情頁 */
+.ud-src { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ud-srcopt .n, .ud-srcopt .m { display: block; }
+.ud-srcopt .m { color: var(--ink-2); }
+.f-input.sc-desc { height: auto; min-height: 136px; resize: vertical; padding: var(--space-8); line-height: 20px; }
+.sc-miss { margin: 0; font-size: 13px; color: var(--ink); }
+.sc-key p.u { margin: 0; font-size: 12px; color: var(--ink-2); }
+.sc-bad .btn-quiet + .btn-quiet { margin-left: var(--space-12); }
+.sc-dots { display: inline-flex; align-items: center; gap: var(--space-4); height: 1.5em; }   /* 跟一行字同高:第二段換行時 dt 對得上第一行 */
+.sc-dots .dot { width: 8px; height: 8px; border-radius: var(--radius-pill); }
+.sc-dots .dot.ok { background: var(--ink-2); }
+.sc-dots .dot.bad { box-shadow: inset 0 0 0 1px var(--ink-2); }   /* 成功實心、失敗空心圈,不只靠顏色分;inset 不撐大點 */
 .ud-diff { margin-top: var(--space-8); }
 .ud-diff td { height: 32px; }
 .ud-modal .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }   /* 框在 .app 外面,吃不到 .app .mono */
 .ud-modal .btn-fill[aria-disabled="true"] { background: var(--surface-muted); color: var(--ink-3); border: 1px solid var(--color-greyMedium); cursor: not-allowed; }   /* 同 .btn-fill:disabled;用 aria-disabled 讓焦點停得上去、title 唸得到原因 */
+
+/* 設定卡排程一列(設計 data-page-pending-draft §7.2):頻率吃剩下｜星期 72(只有每週)｜時 64 : 分 64;數字 mono、冒號 --ink-3 */
+.sc-sched { display: flex; align-items: center; gap: var(--space-8); }
+.sc-sched .sc-kind { flex: 1 1 auto; min-width: 0; }
+.sc-sched .sc-dow { flex: 0 0 72px; }
+.sc-hm { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); }
+.sc-hm .f-selw { width: 64px; }
+.sc-hm .f-input { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.sc-hm .colon { font-family: var(--font-mono); color: var(--ink-3); }
+.sc-sched [hidden] { display: none; }
+
+/* 設定卡左下〔刪除〕＋貼著控件的小確認框(canon overlays › 貼著控件的小確認框):鈕在框腳,下方是框外,所以翻到鈕上方、左緣對齊 */
+.sc-delw { position: relative; margin-right: auto; align-self: center; }
+.ud-modal .modal-body.sc-fail { min-height: 140px; }   /* 試跑失敗的短卡:名稱 40 字的問句三行,小框高約 130 加間距 10,要整個落在 body 裡、不被外框切、不蓋標題(視覺稽核 0174 M1) */
+.sc-pop { position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 2; width: max-content; max-width: 260px; padding: var(--space-12); background: var(--surface-overlay); border-radius: var(--radius-md); box-shadow: var(--shadow-overlay); font-size: 13px; line-height: 1.6; color: var(--ink); }
+.sc-pop p { margin: 0; }
+.sc-pop .b { display: flex; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-12); }
+.sc-pop .btn-fill, .sc-pop .btn-out { border-radius: var(--radius-sm); }

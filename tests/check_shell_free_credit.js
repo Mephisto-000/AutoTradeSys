@@ -64,7 +64,7 @@ const line = (re) => { const m = app.match(re); if (!m) throw new Error("找不�
   ok("② free_ai_credit_left:數字照收、null / 缺 / 字串 → null;balance 與 trial 不受影響",
     r({ balance: 0, trial_ai_credit_left: null, free_ai_credit_left: 12.4 }).free === 12.4 && r({ balance: 0, trial_ai_credit_left: 5, free_ai_credit_left: 0 }).free === 0
     && r({ balance: 1, trial_ai_credit_left: null, free_ai_credit_left: null }).free === null && r({ balance: 1, trial_ai_credit_left: null }).free === null && r({ balance: 1, free_ai_credit_left: "30" }).free === null
-    && JSON.stringify(r({ balance: 7, trial_ai_credit_left: 3, free_ai_credit_left: 30 })) === '{"balance":7,"trial":3,"free":30,"last4":null,"aiGranted":null,"aiLeft":null,"aiOver":null,"topup":null}');
+    && JSON.stringify(r({ balance: 7, trial_ai_credit_left: 3, free_ai_credit_left: 30 })) === '{"balance":7,"trial":3,"free":30,"last4":null,"aiGranted":null,"aiLeft":null,"aiOver":null,"topup":null,"teamPct":null}');   // teamPct:0.2.0 團隊主機建立者的團隊池 %
   (async () => {
     // 那一列對誰都不出(Wei 拍板 2B):畫它的唯一一處連同狀態一起拿掉——列舉 renderer 每個檔,沒有任何地方再讀這筆額度或用那個字串
     const R = path.join(SHELL, "renderer"), files = fs.readdirSync(R).filter((f) => /\.(js|html)$/.test(f) && f !== "strings.js");
@@ -72,7 +72,7 @@ const line = (re) => { const m = app.match(re); if (!m) throw new Error("找不�
     ok("② 帳號與方案:「AI 額度」那一列任何狀態都不出——renderer 沒有一個檔再用 plan.free / balFree / balance 的 free(列舉 " + files.length + " 個檔)", files.length > 10 && hits.length === 0, hits);
     ok("② plan.free 兩個語言都已拿掉", !("plan.free" in zh) && !("plan.free" in en));
     const pp = fn("planPaint");
-    ok("② 帳號列之後直接接 Blave 餘額列", /id\.append\(who, hint\);\n    if \(hasToken\) \{\n      const n = balNow\(\)/.test(pp));
+    ok("② 帳號列之後直接接 Blave 餘額列(團隊主機的成員不出這一列:錢是建立者的事)", /id\.append\(who, hint\);\n    const teamPay = typeof teamPayer === "function" && teamPayer\(\);[^\n]*\n    if \(hasToken && !teamPay\) \{\n      const n = balNow\(\)/.test(pp));
 
     // ③ 用完的卡
     const kind = new Function("return (" + fn("acctCardKind") + ")")();

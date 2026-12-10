@@ -75,6 +75,14 @@ function sgLayout(box, sc, list) {
   if (keep) { const h = box.querySelector(':scope > .sg-head[data-gid="' + keep.gid + '"]'), b = h && h.querySelector(keep.cls); if (b) b.focus(); }
   else if (ae && ae !== document.activeElement && ae.isConnected && box.contains(ae) && !ae.closest("[hidden]")) ae.focus({ preventScroll: true });   // 列被搬過會失焦:接回去
   if (sc === sgStore()) sgHeadPaint();
+  // agent 換了整包之後的這一次:捲回頂端。組標題是 sticky,停在舊的捲動位置(例如捲在平的清單底部)時每組只露出最後幾支、
+  // 其餘捲在標題底下,看起來像只畫了一半(0.1.69 實測 shots 02);選中的那支再捲回看得見。只做一次,之後的重畫不動用戶的捲動
+  if (typeof SG_AGENT !== "undefined" && SG_AGENT.scroll[sc.env]) {
+    SG_AGENT.scroll[sc.env] = false;
+    box.scrollTop = 0;
+    const sel = sc.env === "cloud" ? (typeof RPC !== "undefined" ? RPC.name : null) : RP.name;
+    if (sel) sgReveal(sc.env, sel);
+  }
 }
 // 資料夾操作之後原地重排:清單用目前畫面上的順序(拖過、Alt+↑/↓ 過的 sc.last 已舊)
 function sgRelayout(sc) {
@@ -242,8 +250,15 @@ function sgEditEnd(commit) {
   }
   sfFlushWaiters();
 }
-// 回合結束:編輯列照失焦規則自動送出(空字串算取消),否則 sgEditing 擋住 stratRefresh(true) 與後面的結果卡。app.js onTurnEnd 第一行叫
-function sgEditCommit() { if (SG.editing) sgEditEnd(true); }
+// 回合結束:焦點已經不在編輯列(含它開出的 emoji 選擇器)就照失焦規則送出(空字串算取消),放行 stratRefresh(true) 與後面的結果卡。
+// 焦點還在 = 用戶正在打字:不替他送出、不搶焦點(0.1.69 實測 shots 03:送出後焦點跳到組標題,接著打的字全丟);
+// 重畫與結果卡等他按 Enter 或離開名稱框(失焦就送出)再出。app.js onTurnEnd 叫
+function sgEditCommit() {
+  if (!SG.editing) return;
+  const ae = document.activeElement;
+  if (SG.edit.node.contains(ae) || (sgPick && !sgPick.hidden && sgPick.contains(ae))) return;
+  sgEditEnd(true);
+}
 
 /* ── ⋯ 選單:改名／換圖示／上移／下移／刪除資料夾。單例掛 body、fixed(同旗標面板)。上移、下移在首尾隱藏 ── */
 let sgMenu = null;

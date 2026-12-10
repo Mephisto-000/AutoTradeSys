@@ -38,11 +38,14 @@ chat transport and strategy_reporter: the token resolves to this user only.
 """
 import ast
 import ctypes
+import hashlib
+import hmac
 import json
 import math
 import os
 import platform
 import re
+import secrets
 import shutil
 import statistics
 import subprocess
@@ -57,6 +60,7 @@ import exec_style
 import kline_cache_heal
 import save_routing
 import sdk_sync
+import team_host
 import venue_traits
 
 BASE = os.environ.get("BLAVE_AGENT_BASE") or (
@@ -108,6 +112,48 @@ def _mtime(path):
 # restarts both bridges on every swap (control/updater.py restart_bridges, a failed
 # restart rolls the swap back), so the two only differ for the seconds in between.
 RUNTIME_VERSION = atomic_file.read_version(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION"))
+
+# The runtime half of the accounts handshake (spec multi-account-per-host v3 §4.2, §13): the web bridge
+# writes it at start, naming this runtime's version; manager/start_reconciler.sh runs one reconciler per
+# account only while it names the runtime in <base>/current. Linux cloud only: the desktop and Windows
+# keep one reconciler (§4.2 M9).
+RUNTIME_CAPS_PATH = os.path.join(WORKSPACE_STATE, "runtime_caps.json")
+
+
+def _accounts_platform():
+    return sys.platform.startswith("linux") and os.environ.get("BLAVE_AGENT_LOCAL") != "1"
+
+
+def write_runtime_caps(accounts):
+    """`accounts` = the command layer's accounts level (0 = it takes no account command): written
+    only on a Linux cloud machine whose command layer takes them; True when written."""
+    if not accounts or not _accounts_platform() or not RUNTIME_VERSION:
+        return False
+    os.makedirs(WORKSPACE_STATE, exist_ok=True)
+    with atomic_file.replacing(RUNTIME_CAPS_PATH, encoding="utf-8") as f:
+        json.dump({"accounts": int(accounts), "runtime": RUNTIME_VERSION}, f)
+    return True
+
+
+def _ws_lib_accounts_version():
+    try:
+        m = re.search(rb"^ACCOUNTS_VERSION = ([0-9]+)", atomic_file.read_bytes(os.path.join(WORKSPACE, "lib", "accounts.py")),
+                      re.M)
+    except OSError:
+        return 0
+    return int(m.group(1)) if m else 0
+
+
+def runtime_caps():
+    """{"accounts": n} when this runtime wrote the handshake and the workspace lib declares accounts —
+    the pages offer adding an account only then; None otherwise."""
+    caps = _read_json(RUNTIME_CAPS_PATH)
+    n = caps.get("accounts") if isinstance(caps, dict) else None
+    lib = _ws_lib_accounts_version()
+    if (not isinstance(n, int) or isinstance(n, bool) or n < 1 or not RUNTIME_VERSION
+            or caps.get("runtime") != RUNTIME_VERSION or not _accounts_platform() or lib < 1):
+        return None
+    return {"accounts": min(n, lib)}
 
 
 # Type A/C strategies picked in 下單設定 have NO crontab line and NO scheduled
@@ -946,7 +992,7 @@ def _leg_lots(legs):
 
 def _is_unconfirmed_send(o):
     return (isinstance(o, dict) and not o.get("late_fill") and "fill_state" not in o
-            and venue_traits.has(o.get("exchange"), "hand_wired")
+            and venue_traits.has(venue_traits.venue_of(o.get("exchange")), "hand_wired")
             and any(isinstance(l.get("executed_qty"), (int, float)) and not isinstance(l["executed_qty"], bool)
                     and l["executed_qty"] == 0 for l in _legs(o)))
 
@@ -1203,7 +1249,7 @@ def can_flatten(vens):
     if not os.path.isfile(os.path.join(WORKSPACE, "manager", "flatten.py")):
         return False
     closable = {vid for vid, v in (vens or {}).items() if v.get("account") and v.get("order")}
-    only_identity_gated = bool(closable) and all(venue_traits.has(v, "windows_identity")
+    only_identity_gated = bool(closable) and all(venue_traits.has(venue_traits.venue_of(v), "windows_identity")
                                                  for v in closable)
     return not (only_identity_gated and not _capital_closable())
 
@@ -1247,7 +1293,7 @@ def unbind_clears_book():
 
 def manual_close_venues(vens):
     """Bound venues a flatten here skips for identity (= command_listener._manual_venues)."""
-    gated = sorted(v for v in (vens or {}) if venue_traits.has(v, "windows_identity"))
+    gated = sorted(v for v in (vens or {}) if venue_traits.has(venue_traits.venue_of(v), "windows_identity"))
     return [] if not gated or _capital_closable() else gated
 
 
@@ -1772,15 +1818,17 @@ def _halt_mismatch(m):
             "legs": legs[:20]}
 
 
-def account_guard():
+def account_guard(state_dir=None):
     """The reconciler's account guard (blave-agent manager/reconciler.py):
     whether an exchange account id is seeded, whether a confirmation is
     pending, and why the last id read failed. That read is fail-soft — a
     permission-scoped key just skips the check — so without this a machine
     that never seeds its id looks the same as one that is protected. Never
-    the id itself. None = a reconciler that predates the guard."""
-    stored = _read_json(os.path.join(WORKSPACE_STATE, "venue_account.json"))
-    read = _read_json(os.path.join(WORKSPACE_STATE, "account_id_read.json"))
+    the id itself. None = a reconciler that predates the guard. `state_dir` = one account's state
+    folder (trade_accounts); default the original account's."""
+    state_dir = state_dir or WORKSPACE_STATE
+    stored = _read_json(os.path.join(state_dir, "venue_account.json"))
+    read = _read_json(os.path.join(state_dir, "account_id_read.json"))
     stored = stored if isinstance(stored, dict) else None
     read = read if isinstance(read, dict) else None
     if stored is None and read is None:
@@ -1810,6 +1858,250 @@ def _book_hold(hold):
         return None
     return {"venue": str(hold["venue"]), "reason": str(hold.get("reason") or "")[:300],
             "since": hold.get("since")}
+
+
+# ── several exchange accounts (spec multi-account-per-host v3 §8, §9a) ───────────────────────────────
+# Read as JSON and file names only, like the rest of this reporter: the workspace's lib/accounts.py is not
+# imported. The top-level fields stay the machine's (state/HALT) and the original account's; each
+# account's own pause, guard, heartbeat and exchange read are under `trade_accounts`.
+_SCOPED_ACCOUNT_RE = re.compile(r"^([a-z0-9]{2,20})__a[0-9]{1,3}$")
+_ACCOUNT_ID_RE = re.compile(r"^[a-z0-9]{2,20}(__a[0-9]{1,3})?$")
+IDENTITY_HASH_LEN = 12
+
+
+def _account_state(account_id):
+    """An account's state/ folder: an added one's own; the original one's is state/ (its pause excepted)."""
+    m = _SCOPED_ACCOUNT_RE.match(account_id)
+    return os.path.join(WORKSPACE_STATE, "accounts", account_id) if m else WORKSPACE_STATE
+
+
+def _listed_accounts():
+    doc = _read_json(os.path.join(WORKSPACE, "manager", "accounts.json"))
+    rows = doc.get("accounts") if isinstance(doc, dict) else None
+    return {a: r for a, r in (rows or {}).items() if isinstance(rows, dict) and isinstance(r, dict)
+            and isinstance(a, str) and _ACCOUNT_ID_RE.match(a)}
+
+
+def account_ids(vens):
+    """{id: bound} on a machine with several exchange accounts — an added account's key in .env, or two
+    listed; None on a machine with one."""
+    listed = _listed_accounts()
+    keyed = {v for v, row in (vens or {}).items() if row.get("pair") and _ACCOUNT_ID_RE.match(v)
+             and (_SCOPED_ACCOUNT_RE.match(v) or row.get("order"))}
+    if not any(_SCOPED_ACCOUNT_RE.match(v) for v in keyed) and len(listed) < 2:
+        return None
+    return {a: a in keyed for a in sorted(set(listed) | keyed)}
+
+
+# The key identity_hash is keyed with (Wei 12-09): random, one per machine, made the first time an added
+# account is reported and never sent. A bare hash of a uid of 8–10 digits is reversed by trying them all;
+# keyed, the hash only says "same exchange account as before" on this machine. A new key changes every
+# hash, and the platform then restarts each account's curve — so a key that is there but cannot be read
+# right now skips the hash for that report, and only a missing file makes a new key.
+IDENTITY_KEY_PATH = os.path.join(WORKSPACE_STATE, "identity_key")
+_IDENTITY_KEY_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _link_new(tmp, path):
+    """atomic_file.replacing's last step for a file made once: a key another reporter made first stays."""
+    try:
+        os.link(tmp, path)
+    except FileExistsError:
+        pass
+    finally:
+        os.remove(tmp)
+
+
+def identity_key(_made=False):
+    """This machine's key (bytes), made on first use; None when it is there but unreadable or malformed,
+    or cannot be made (read once more after making it, never again)."""
+    try:
+        text = atomic_file.read_bytes(IDENTITY_KEY_PATH).decode("ascii", "replace").strip()
+    except FileNotFoundError:
+        if _made:   # made (or another reporter did) and still not readable — a dangling link, say
+            print("[portfolio_reporter] identity key missing right after making it — no identity_hash this time",
+                  file=sys.stderr)
+            return None
+        os.makedirs(WORKSPACE_STATE, exist_ok=True)
+        with atomic_file.replacing(IDENTITY_KEY_PATH, perm=0o600, replace=_link_new) as f:
+            f.write(secrets.token_hex(32))
+            f.flush()
+            os.fsync(f.fileno())
+        return identity_key(_made=True)
+    except OSError as e:
+        print(f"[portfolio_reporter] identity key unreadable ({type(e).__name__}) — no identity_hash this time",
+              file=sys.stderr)
+        return None
+    if not _IDENTITY_KEY_RE.match(text):
+        print("[portfolio_reporter] identity key malformed — no identity_hash, the key is not replaced",
+              file=sys.stderr)
+        return None
+    return bytes.fromhex(text)
+
+
+def identity_hash(uid, key):
+    """The exchange account's uid as the platform may see it: an HMAC-SHA256 prefix under this machine's
+    key, never the uid. A different hash under the same account id = another exchange account (the
+    curve restarts, §9a). None without a uid or a key."""
+    if uid is None or str(uid) == "" or not key:
+        return None
+    return hmac.new(key, str(uid).encode(), hashlib.sha256).hexdigest()[:IDENTITY_HASH_LEN]
+
+
+def _account_halt(account_id, freeze):
+    """One account's own pause (state/accounts/<id>/HALT). `freeze` = the machine's halt_freezes(): one
+    lib runs every account."""
+    path = os.path.join(WORKSPACE_STATE, "accounts", account_id, "HALT")
+    if not os.path.exists(path):
+        return {"halted": False, "freeze": freeze}
+    info = _read_json(path, {}) or {}
+    info = info if isinstance(info, dict) else {}
+    return {"halted": True, "freeze": freeze, "at": info.get("ts"),
+            "reason": str(info["reason"])[:300] if isinstance(info.get("reason"), str) else None,
+            "source": str(info["source"])[:64] if isinstance(info.get("source"), str) else None}
+
+
+def _account_read(account_id, acct_json):
+    """The account reader's entry for it (runtime/account_reader: `venues` by account id), the fields
+    the pages draw."""
+    doc = acct_json if isinstance(acct_json, dict) else {}
+    rows = doc.get("venues")
+    e = rows.get(account_id) if isinstance(rows, dict) else None
+    if not isinstance(e, dict):
+        return None
+    err = e.get("error")
+    return {"ok": bool(e.get("ok")), "equity": e.get("equity"), "currency": e.get("currency"),
+            "positions": e.get("positions"), "read_at": doc.get("read_at"),
+            "error": err if isinstance(err, dict) else None}
+
+
+def trade_accounts(vens, freeze=True):
+    """[{id, venue, name, kind, bound, halt, heartbeat_at, alive, account, account_guard, identity_hash,
+    last_flatten}] on a machine with several exchange accounts; None on a machine with one."""
+    ids = account_ids(vens)
+    if ids is None:
+        return None
+    listed = _listed_accounts()
+    acct_json = _read_json(os.path.join(WORKSPACE, "manager", "account.json"))
+    seed = _read_json(os.path.join(WORKSPACE, "manager", "ledger_seed.json"))
+    books = seed.get("venue_account") if isinstance(seed, dict) else None
+    books = books if isinstance(books, dict) else {}
+    key = None
+    if any(isinstance(b, dict) and b.get("id") not in (None, "") for b in books.values()):
+        try:   # a 12-character hash never costs the whole report (full disk, read-only state/, no hard links)
+            key = identity_key()
+        except Exception as e:
+            print(f"[portfolio_reporter] identity key not made ({type(e).__name__}) — no identity_hash this time",
+                  file=sys.stderr)
+    out = []
+    for a, bound in ids.items():
+        row = listed.get(a) or {}
+        venue = venue_traits.venue_of(a)
+        name = row.get("name") if isinstance(row.get("name"), str) and row.get("name") else None
+        st = _account_state(a)
+        life = last_sign_of_life(st)
+        book = books.get(a) if isinstance(books.get(a), dict) else {}
+        out.append({
+            "id": a, "venue": venue,
+            "name": (name or venue_traits.get(venue_traits.venue_of(a), "label") or venue)[:20],
+            "kind": row.get("kind") if row.get("kind") in ("normal", "lead") else "normal",
+            "bound": bound,
+            "halt": _account_halt(a, freeze),
+            "heartbeat_at": life,
+            "alive": _fresh(life),
+            "account": _account_read(a, acct_json),
+            "account_guard": account_guard(st),
+            "identity_hash": identity_hash(book.get("id"), key),
+            # this account's own close (close_all {account}, an unbind): flatten --account writes it here
+            "last_flatten": _small_json(os.path.join(WORKSPACE_STATE, "accounts", a, "last_flatten.json")),
+        })
+    return out
+
+
+# Added accounts nobody trades (spec multi-account-per-host v3 §4.2, §9): the watchdog (no runtime
+# handshake: reason "runtime") or a reconciler started for no account (reason "unset") writes the
+# marker while it lasts; it goes out once as the accounts_runtime_missing machine event (P1), again only
+# when it clears and comes back or names other accounts.
+ACCOUNTS_MISSING_PATH = os.path.join(WORKSPACE_STATE, "accounts_runtime_missing")
+ACCOUNTS_MISSING_SENT = os.path.join(WORKSPACE_STATE, "accounts_runtime_missing.sent")
+_ACCOUNTS_MISSING_MAX = 20
+_SENT_LOCK_STALE_S = 60
+
+
+def accounts_runtime_missing():
+    """Send the marker as an event when it is new; True when sent this call."""
+    if not os.path.exists(ACCOUNTS_MISSING_PATH):
+        try:
+            os.remove(ACCOUNTS_MISSING_SENT)
+        except OSError:
+            pass
+        return False
+    doc = _read_json(ACCOUNTS_MISSING_PATH)
+    if not isinstance(doc, dict) and os.path.exists(ACCOUNTS_MISSING_SENT):
+        return False   # caught mid-write, or garbled: what was sent stands
+    # an empty marker = an older watchdog's (no handshake); {"at"} only = an older reconciler's (exit 78)
+    reason = doc.get("reason") if isinstance(doc, dict) else "runtime"
+    reason = reason if reason in ("runtime", "unset") else "unset"
+    ids = doc.get("accounts") if isinstance(doc, dict) else None
+    ids = sorted({a for a in ids if isinstance(a, str) and _ACCOUNT_ID_RE.match(a)}) if isinstance(ids, list) else []
+    payload = {"reason": reason, "accounts": ids[:_ACCOUNTS_MISSING_MAX]}
+    key = json.dumps(payload, sort_keys=True)
+    lock = ACCOUNTS_MISSING_SENT + ".lock"
+    try:   # the timer and both bridges report: one of them sends
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+    except FileExistsError:
+        try:
+            if time.time() - os.path.getmtime(lock) > _SENT_LOCK_STALE_S:
+                os.remove(lock)
+        except OSError:
+            pass
+        return False
+    os.close(fd)
+    try:
+        try:
+            if atomic_file.read_bytes(ACCOUNTS_MISSING_SENT).decode("utf-8", "replace") == key:
+                return False
+        except OSError:
+            pass
+        if events.append("accounts_runtime_missing", payload) is None:
+            return False
+        with atomic_file.replacing(ACCOUNTS_MISSING_SENT, encoding="utf-8") as f:
+            f.write(key)
+        return True
+    finally:
+        try:
+            os.remove(lock)
+        except OSError:
+            pass
+
+
+def funded(cfg):
+    """Members with money on any account, when the amounts are split across accounts (`allocations`):
+    `amounts` alone is the original account's share and reads 0 for a strategy only another account
+    trades (§3.5). None without `allocations` — `amounts` > 0 says it, as before."""
+    mirror = _read_json(os.path.join(WORKSPACE, "manager", "amounts.ui.json"))
+    valid = (isinstance(mirror, dict) and isinstance(mirror.get("amounts"), dict)
+             and isinstance(mirror.get("exchanges"), dict))   # the mirror lib.portfolio takes (accounts.mirror_valid)
+    src = mirror if valid else cfg
+    if not isinstance(src, dict):
+        return None
+    allocations = src.get("allocations")
+    if not isinstance(allocations, dict) or not allocations:
+        return None
+    amounts = src.get("amounts") if isinstance(src.get("amounts"), dict) else {}
+    out = []
+    for name in sorted(amounts):
+        row = allocations.get(name) if isinstance(allocations.get(name), dict) else {}
+        cells = [amounts.get(name)] + [v for a, v in row.items() if _SCOPED_ACCOUNT_RE.match(str(a))]
+        total = 0.0
+        for v in cells:
+            try:
+                total += float(v or 0)
+            except (TypeError, ValueError):
+                pass
+        if total > 0:
+            out.append(name)
+    return out
 
 
 def _halt_denials(since_ts):
@@ -1880,9 +2172,32 @@ _BUILTIN_CONSTS = ("BUILTIN_METHODS", "DEFAULT_METHOD")
 # owns that window and declares it like any other knob (built-in slope does),
 # and the page offers it. Only a method that declares it gets to receive one.
 _RESERVED_PARAM_KEYS = ("target_vol",)
-# {path: (mtime, size, entry|None)} — a stats.json can be several MB (trades +
-# candles) and this runs every report; only a changed file is parsed again.
+# {path: (mtime_ns, size, entry|None)} — a stats.json can be several MB (trades +
+# candles) and this runs every report; only a changed file is parsed again. A copy sits
+# in the runtime's state dir: the timer, the .path unit and account_reader's kick each
+# start a new process, and without it each one parsed every stats.json. Two reports
+# writing it at once lose one side's new entries, which are then parsed once more.
 _STRATEGY_FIGURES_CACHE = {}
+_figures_cache_loaded = False
+
+
+def _figures_cache_path():
+    import strategy_reporter
+    return os.path.join(strategy_reporter.STATE_DIR, "portfolio_figures.json")
+
+
+def _load_figures_cache():
+    """The state dir's copy into _STRATEGY_FIGURES_CACHE, once per process. A bad file or
+    entry is skipped: it only costs a parse."""
+    global _figures_cache_loaded
+    if _figures_cache_loaded:
+        return
+    _figures_cache_loaded = True
+    import strategy_reporter
+    for path, v in strategy_reporter._load_state_file(_figures_cache_path()).items():
+        if isinstance(v, list) and len(v) == 3 and type(v[0]) is int and type(v[1]) is int \
+                and (v[2] is None or isinstance(v[2], dict)):
+            _STRATEGY_FIGURES_CACHE.setdefault(path, tuple(v))
 
 
 def _strategy_figures(name, path):
@@ -1918,8 +2233,10 @@ def _manager_strategies():
         entries = sorted(os.listdir(root))
     except OSError:
         return []
+    _load_figures_cache()
     out = []
     seen = set()
+    changed = False
     for name in entries:
         path = os.path.join(root, name, "stats.json")
         try:
@@ -1928,11 +2245,12 @@ def _manager_strategies():
             continue
         seen.add(path)
         cached = _STRATEGY_FIGURES_CACHE.get(path)
-        if cached and cached[0] == st.st_mtime and cached[1] == st.st_size:
+        if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
             entry = cached[2]
         else:
             entry = _strategy_figures(name, path)
-            _STRATEGY_FIGURES_CACHE[path] = (st.st_mtime, st.st_size, entry)
+            _STRATEGY_FIGURES_CACHE[path] = (st.st_mtime_ns, st.st_size, entry)
+            changed = True
         if entry:
             row = dict(entry)
             # 績效上次更新時刻 = stats.json 的 mtime(回測、還原的重跑、更新績效
@@ -1944,6 +2262,11 @@ def _manager_strategies():
     for path in list(_STRATEGY_FIGURES_CACHE):
         if path not in seen:
             _STRATEGY_FIGURES_CACHE.pop(path, None)  # deleted strategy; pop: concurrent reports
+            changed = True
+    if changed:
+        import strategy_reporter
+        strategy_reporter._save_state_file(
+            _figures_cache_path(), {p: list(v) for p, v in dict(_STRATEGY_FIGURES_CACHE).items()})
     return out
 
 
@@ -2415,6 +2738,10 @@ def build_report(reporter=None):
     configured = portfolio_configured(cfg_path, hb, last)
 
     states = strategy_states()
+    try:
+        accounts_runtime_missing()   # before events.unsent() below: it rides this report
+    except Exception as e:
+        print(f"[portfolio_reporter] accounts_runtime_missing failed: {type(e).__name__}: {e}", file=sys.stderr)
     report = {
         "config": cfg,
         # 下單方式 as a current workspace lib resolves it — a config not saved
@@ -2534,6 +2861,13 @@ def build_report(reporter=None):
         # start mode the machine would silently ignore (an old workspace
         # ignoring the gate degrades resume_wait to a full catch-up resume).
         "can_wait_start": _workspace_has_signal_gate(),
+        # can_wait_reduce: the workspace's gate releases a reduce while waiting (lib/portfolio
+        # WAIT_REDUCE_MIN_SHRINK, the same lib that writes wait_reduce / wait_position / wait_amount
+        # into the snapshot): the start dialog's 等新訊號 line says 「只減不加」 only then
+        "can_wait_reduce": _workspace_can_wait_reduce(),
+        # strategies whose code changed after their last successful backtest (the save refuses to
+        # fund them, STALE_BACKTEST): the picker marks them before the save. Absent = old runtime
+        "stale_backtest": stale_backtests(),
         # downtime pause (lib/downtime.py): a stop that crossed a bar close
         # froze every live strategy; the exit is the whole-machine start
         # (resume / resume_wait), which ends every pause. `downtime_pause` is
@@ -2581,6 +2915,10 @@ def build_report(reporter=None):
     capl = _read_json(os.path.join(WORKSPACE_STATE, "capital_local_connect.json"))
     if isinstance(capl, dict):
         report["capital_local_connect"] = capl
+    # 達錢 TOUCHANCE on the Windows desktop app (runtime/touchance_local.py): the data page reads this one
+    tcc = _read_json(os.path.join(WORKSPACE_STATE, "touchance_connect.json"))
+    if isinstance(tcc, dict):
+        report["touchance_connect"] = tcc
     pres = _read_json(os.path.join(WORKSPACE_STATE, "president_connect.json"))
     if isinstance(pres, dict):
         # a failed 統一 login stopped logins (lib/president_vault STOP): {kind, at} — the
@@ -2603,11 +2941,24 @@ def build_report(reporter=None):
             spc = dict(spc, login_retry={"retry_at": rt.get("retry_at"), "since": rt.get("since"),
                                          "failures": rt.get("failures")})
         report["sinopac_connect"] = spc
-    # which feed the last 台指期 live tick read its bars from (lib/data._with_broker_tail,
-    # 統一-bound desktop only) — the trade page's one-line 「行情:…」
+    caps = runtime_caps()
+    if caps:
+        report["caps"] = caps
+    accts = trade_accounts(vens, report["halt"].get("freeze", True))
+    if accts is not None:
+        report["trade_accounts"] = accts
+    fnd = funded(cfg)
+    if fnd is not None:
+        report["funded"] = fnd
+    # which feed the last 台指期 live tick read its bars from (lib/data._with_broker_tail: 達錢, the bound
+    # 統一 / 群益, or Blave) — the trade page's one-line 「行情:…」
     src = _read_json(os.path.join(WORKSPACE_STATE, "twfutures_live_source.json"))
     if isinstance(src, dict):
         report["twfutures_live_source"] = src
+    # 這版 runtime 認得 team_mode:api 只對報 true 的主機開團隊主機(deploy_lock.machine_capable),單人主機也帶
+    report["team_capable"] = True
+    # 團隊主機:team_host、deploy_lock(持有者與放開時間)、team_config_version(存檔版本);單人主機不帶
+    report.update(team_host.report_fields(WORKSPACE_STATE))
     return report
 
 
@@ -2754,6 +3105,49 @@ def _workspace_has_signal_gate():
             return b"signal_gate" in f.read()
     except OSError:
         return False
+
+
+def _workspace_can_wait_reduce():
+    # bytes, for the reason given in _workspace_has_signal_gate
+    try:
+        with open(os.path.join(WORKSPACE, "lib", "portfolio.py"), "rb") as f:
+            return b"WAIT_REDUCE_MIN_SHRINK" in f.read()
+    except OSError:
+        return False
+
+
+_STALE_CACHE = {}
+
+
+def stale_backtests():
+    """Sorted names whose strategy.py is not the code of a stored version (strategy_reporter
+    .backtest_stale, the save's own comparison). Cached per strategy on its file's and its index's
+    mtime and size and on whether the workspace lib renames (the stored code is then compared
+    name-blind), so an unchanged workspace costs two stats per strategy."""
+    import strategy_reporter as sr
+    root = os.path.join(WORKSPACE, "strategies")
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return []
+    out, seen, renames = [], set(), sr.lib_renames()
+    for name in names:
+        code = os.path.join(root, name, "strategy.py")
+        idx = os.path.join(root, name, "versions", "index.json")
+        try:
+            c, i = os.stat(code), os.stat(idx)
+        except OSError:
+            continue
+        stamp = (c.st_mtime_ns, c.st_size, i.st_mtime_ns, i.st_size, renames)
+        seen.add(name)
+        hit = _STALE_CACHE.get(name)
+        if not hit or hit[0] != stamp:
+            hit = _STALE_CACHE[name] = (stamp, sr.backtest_stale(name))
+        if hit[1]:
+            out.append(name)
+    for gone in set(_STALE_CACHE) - seen:
+        del _STALE_CACHE[gone]
+    return out
 
 
 def _declared_builtins():

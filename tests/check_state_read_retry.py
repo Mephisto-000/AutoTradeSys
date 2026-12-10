@@ -85,16 +85,26 @@ EXEMPT_CATEGORIES = {
 }
 # (file, function, the open's path argument, category, why) — one row per read point
 EXEMPT = [
+    ('lib/collect.py', '_read_env', 'U.ROOT / ".env"', 'helper', "the open read_retry wraps (_env_text: the .env command_listener replaces)"),
+    ('lib/collect.py', '_read_runs', 'p', 'helper', "the open read_retry wraps (_append_run: userdata/<id>/runs.jsonl)"),
+    ('lib/collect.py', '_read_regular', 'path', 'failclosed',
+     "a collection script or its draft (collect.py, draft.json); reconfirm can swap collect.py mid run (it holds U._lock, not the run lock): a failed read records that run failed (run) or refuses that command (try / enable / reconfirm), and the next slot reads again"),
     ('lib/userdata.py', '_read_text', 'p', 'helper', "the open read_retry wraps (userdata/<id>/rows.jsonl)"),
     ('lib/userdata.py', '_read_bytes', 'full', 'failclosed',
      "an app-written file or the agent's map under tmp/inbound/, read once into memory (hashed and parsed from the same bytes); a failed read refuses the check and it is run again"),
     ('runtime/ws_update.py', '_read_json', 'path', 'helper',
      "the `python -I` update child's plain read (atomic_file is not on its path); the listener side goes through atomic_file.load_json"),
+    ('runtime/deploy_lock.py', '_read', '_path(state_dir)', 'cloud',
+     "state/deploy_lock.json, team hosts only (Linux), read under the flock mutex and written by os.replace: a corrupt file reads as free (the lock is coordination only, not a safety boundary); any other read error propagates and the acquire refuses the command"),
     ('runtime/ws_update.py', 'read_version', 'os.path.join(workspace, "VERSION")', 'code', 'workspace VERSION, written last by the update itself'),
     ('lib/iterate.py', 'plan', '(sdir / "strategy.py").read_bytes', 'code', 'strategy source, read once to classify it'),
     ('lib/iterate.py', '_source', 'p.read_bytes', 'code', 'strategy source, hashed against stats.json code_hash'),
     ('lib/account_bitget.py', 'load_json', 'path',
      'helper', "the half-updated-workspace fallback (lib/winreplace.py without load_json)"),
+    ('lib/ctpro_route.py', 'load_json', 'path',
+     'helper', "the half-updated-workspace fallback (lib/winreplace.py without load_json)"),
+    ('lib/ctpro_route.py', '_read_bytes', 'path',
+     'helper', "the open read_retry wraps (CTPro's signal file as bytes: _current and the write's read-back)"),
     ('lib/account_bitget.py', '_read_lines', 'path',
      'helper', "the open read_retry wraps (state/audit.jsonl, _our_stop_legs)"),
     ('lib/account_capital.py', 'load_json', 'path',
@@ -134,7 +144,7 @@ EXEMPT = [
      'worker', 'polled every 0.25 s while waiting for the turn money lock; a failed read just waits for the next poll'),
     ('lib/guard.py', 'load_json', 'path',
      'helper', "the retry helper's own open, or the half-updated-workspace fallback"),
-    ('lib/costs.py', 'fee_of', 'path',
+    ('lib/costs.py', '_market_fee', 'path',
      'code', 'code / doc / VERSION text, not a state file'),
     ('lib/lint_export.py', '_load', 'os.path.join(DATA_DIR, name)',
      'agent', 'lint export data, agent-time tool'),
@@ -341,6 +351,7 @@ EXEMPT = [
      'env', '.env read by its only replacer, or a loud failure'),
     ('runtime/capital_local.py', 'reap_orphan', 'p["pid"]', 'own', "pid file of this process's child"),
     ('runtime/sinopac_local.py', 'reap_orphan', 'p["pid"]', 'own', "pid file of this process's child"),
+    ('runtime/touchance_local.py', 'reap_orphan', 'p["pid"]', 'own', "pid file of this process's child"),
     ('runtime/codex_engine.py', '_mcp_name_taken', 'path', 'code', 'Codex config read once per spawn'),
     ('runtime/command_listener.py', '_boot_marker', '"/proc/sys/kernel/random/boot_id"',
      'proc', '/proc pseudo-file (Linux)'),
@@ -397,8 +408,6 @@ EXEMPT = [
      'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/command_listener.py', '_restart_reconciler', 'os.path.join(WORKSPACE, ".env")',
      'env', '.env read by its only replacer, or a loud failure'),
-    ('runtime/command_listener.py', '_stale_backtest_refusal', 'os.path.join(WORKSPACE, "strategies", name, "strategy.py")',
-     'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/command_listener.py', '_strategy_cadence', 'os.path.join(WORKSPACE, "strategies", name, "strategy.py")',
      'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/command_listener.py', '_strategy_market_of', 'path', 'code', 'strategy source'),
@@ -455,6 +464,8 @@ EXEMPT = [
      'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/portfolio_reporter.py', '_uses_window', 'path', 'code', 'strategy source'),
     ('runtime/portfolio_reporter.py', '_workspace_has_downtime_pause', 'os.path.join(WORKSPACE, "lib", "portfolio.py")',
+     'code', 'code / doc / VERSION text, not a state file'),
+    ('runtime/portfolio_reporter.py', '_workspace_can_wait_reduce', 'os.path.join(WORKSPACE, "lib", "portfolio.py")',
      'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/portfolio_reporter.py', '_workspace_has_signal_gate', 'os.path.join(WORKSPACE, "lib", "portfolio.py")',
      'code', 'code / doc / VERSION text, not a state file'),
@@ -533,7 +544,7 @@ EXEMPT = [
      'own', 'sdk_sync.json, one writer and reader (the sdk job); module imports nothing else'),
     ('runtime/skill_sync.py', 'main', 'os.path.join(SKILL_DIR, "SKILL.md")',
      'code', 'code / doc / VERSION text, not a state file'),
-    ('runtime/strategy_reporter.py', '_extract', 'path', 'code', 'strategy source'),
+    ('runtime/strategy_reporter.py', '_parse_source', 'path', 'code', 'strategy source'),
     ('lib/strat_folders.py', '_extract', 'path', 'code', 'strategy source (copy of the runtime scan above)'),
     ('runtime/strategy_reporter.py', '_preferences', 'PREFERENCES_PATH',
      'setting', 'preferences.md text, a miss = none this push'),
@@ -545,6 +556,8 @@ EXEMPT = [
      'cache', 'image signature cache / image files, a miss re-uploads'),
     ('runtime/command_listener.py', '_chat_turn_running', 'p', 'failclosed',
      'a turn slot (written once at acquire); unreadable counts as a running turn, the safe side'),
+    ('runtime/strategy_reporter.py', 'backtest_stale', 'os.path.join(STRATEGIES_DIR, name, "strategy.py")',
+     'code', 'code / doc / VERSION text, not a state file'),
     ('runtime/strategy_reporter.py', '_lib_flag', 'path', 'code', 'workspace lib source probe (RESTORE_IN_PLACE / STRATEGY_RENAME)'),
     ('runtime/strategy_reporter.py', 'read_reply_lang_setting', 'REPLY_LANG_PATH',
      'setting', 'reply_lang text, a miss = default language for one call'),
@@ -817,6 +830,33 @@ try:
             check(f"③b {label}, {case}: the file is left exactly as it was ({type(err).__name__ if err else 'no raise'})",
                   after == content, (after[:120], err))
     guard.trip_halt = real_trip
+    # ── ③b lib.collect: runs.jsonl is a read-modify-write, .env feeds the secret-echo guard ──
+    from lib import collect as lcol, userdata as lud  # noqa: E402
+    lud.ROOT = type(lud.ROOT)(WS)
+    dd = type(lud.ROOT)(os.path.join(WS, "userdata", "ud_rr000001"))
+    runs0 = "\n".join(json.dumps({"started_at": i}) for i in range(1, 6)) + "\n"
+    rp = put("userdata/ud_rr000001/runs.jsonl", runs0)
+    out, err, hits, sl = run(rp, 1, lambda: lcol._append_run(dd, {"started_at": 6}))
+    with real_open(rp) as f:
+        after = f.read()
+    check3("③b lib.collect._append_run, one PermissionError: waits it out and appends after the five old runs",
+           err is None and after == runs0 + json.dumps({"started_at": 6}, separators=(",", ":")) + "\n", (after[-80:], err))
+    rp = put("userdata/ud_rr000001/runs.jsonl", runs0)
+    out, err, hits, sl = run(rp, 99, lambda: lcol._append_run(dd, {"started_at": 7}))
+    with real_open(rp) as f:
+        after = f.read()
+    check("③b lib.collect._append_run, retries used up: the history is left exactly as it was", after == runs0, (after[-80:], err))
+    ep = put(".env", "DATA_X_KEY=abcdefghijklmnop\n")
+    out, err, hits, sl = run(ep, 1, lcol._env_values)
+    check3("③b lib.collect._env_values, one PermissionError: waits it out, the key is still in the refusal list",
+           err is None and "abcdefghijklmnop" in out, (out, err))
+    out, err, hits, sl = run(ep, 99, lcol._env_values)
+    check("③b lib.collect._env_values, retries used up: raises (fail closed), never an empty list", isinstance(err, PermissionError), (out, err))
+    os.remove(ep)
+    check("③b lib.collect._env_values, no .env: an empty list", lcol._env_values() == [])
+    rp = put("userdata/ud_rr000001/runs.jsonl", json.dumps({"started_at": 1795499100}) + "\n")
+    out, err, hits, sl = run(rp, 1, lambda: cl._collect_last_ref("ud_rr000001", {"confirmed_at": "2026-01-01T00:00:00+08:00"}))
+    check3("③ command_listener._collect_last_ref, one PermissionError: the last run's start, not the confirm time", out == 1795499100, (out, err))
     for label, fn in (("portfolio._record_order_error", lambda: portfolio._record_order_error("BTCUSDT", "okx", "boom")),
                       ("command_listener._record_manual_close_row", lambda: cl._record_manual_close_row(["TX"]))):
         rows0 = json.dumps([{"ts": "t", "symbol": "ETHUSDT", "error": "old"}])
