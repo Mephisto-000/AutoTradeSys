@@ -18,6 +18,12 @@ gates an order would pass.
   T  a signal file changed outside Blave (any way the agent's shell guard misses): put back + HALT
 
 No network, no broker, no Windows. Run: cd blave-agent && python3 tests/check_ctpro_route.py
+
+Modified by Mephisto-000 on 2026-12-10 (AutoTradeSys fork): lib/order_sinopac.py is the fork's TW-stock lib —
+no futures entry points, and a stock order is not CTPro's (CTPro takes TXF / MXF / TMF only; L6 says the same
+of 群益's stock orders). Without place_futures_market_order the sinopac rounds of L and R skip; S lists the
+fork's stock lib as an SDK send site and manager/sinopac_setup.py (its terminal tool) as an importer.
+The 永豐 worker checks (L7) still run: lib/sinopac_worker.py ships unchanged.
 """
 import json
 import os
@@ -39,6 +45,11 @@ os.makedirs(FOLDER)
 
 from lib import ctpro_route as cr  # noqa: E402
 from lib import guard  # noqa: E402
+import lib.order_sinopac as _osj_probe  # noqa: E402
+
+# AutoTradeSys fork: lib/order_sinopac.py is the TW-stock lib (see the docstring) — upstream's 永豐 futures
+# entry points exist only in upstream's lib
+_SJ_FUTURES = hasattr(_osj_probe, "place_futures_market_order")
 
 cr.ROUTE_PATH = os.path.join(TMP, "credentials", "ctpro_route.json")
 cr.STATE_PATH = os.path.join(TMP, "state", "ctpro_signal.json")
@@ -117,12 +128,16 @@ CALLERS = {
     "lib/execute.py": "lib",                # by name: lib.order_<venue>
     "lib/venue_wiring.py": "lib",
     "lib/portfolio.py": "lib",
+    # AutoTradeSys fork: the SinoPac terminal tool (quote, simulation API test: stock orders only)
+    **({} if _SJ_FUTURES else {"manager/sinopac_setup.py": "fork"}),
 }
 SDK_SENDERS = {
     "lib/order_capital.py": "lib",          # place_* refuse first
     "lib/order_president.py": "lib",
     "lib/sinopac_worker.py": "worker",      # execute() refuses a routed request; --sim-test is simulation only
     "runtime/president_test_order.py": "self",   # refuses while 統一 is routed (test host only)
+    # AutoTradeSys fork: the TW-stock lib sends stock orders itself (not CTPro's, as 群益's stock orders, L6)
+    **({} if _SJ_FUTURES else {"lib/order_sinopac.py": "stock"}),
 }
 found, senders = {}, set()
 for base, dirs, files in os.walk(ROOT):
@@ -193,6 +208,9 @@ CALLS = {
     "sinopac.close_position_partial": lambda: osj.close_position_partial({}, "TMF", "long", 1),
 }
 VENUE_OF = {"capital": "capital", "president": "president", "sinopac": "sinopac"}
+if not _SJ_FUTURES:   # AutoTradeSys fork: no 永豐 futures entry points in the stock lib
+    CALLS = {k: v for k, v in CALLS.items() if not k.startswith("sinopac.")}
+    print("ok   L1–L3 sinopac rounds: not in this fork (lib/order_sinopac is the TW-stock lib)")
 
 
 def outcome(fn):
@@ -298,6 +316,9 @@ op.place_futures_market_order = lambda *a, **k: lib_sends.append(("president", a
 osj.place_futures_market_order = lambda *a, **k: lib_sends.append(("sinopac", a)) or {"status": "filled", "fill_qty": a[3]}
 PLACE = {"capital": rc._capital_place_order, "president": rc._president_place_order,
          "sinopac": rc._sinopac_place_order}
+if not _SJ_FUTURES:   # AutoTradeSys fork: _sinopac_place_order is the hand-wired futures path, unreachable here
+    del PLACE["sinopac"]
+    print("ok   R sinopac round: not in this fork (its sinopac is auto-wired TW stock, not hand-wired futures)")
 
 
 def book(venue, lots):
