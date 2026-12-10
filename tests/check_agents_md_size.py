@@ -1,3 +1,6 @@
+# Modified by Mephisto-000 on 2026-12-11: the AutoTradeSys fork's own AGENTS.md lines (its modification
+#   notice and the Type B rule for SinoPac stocks, 272 characters) get their own allowance on top of
+#   upstream's cap, so upstream's headroom stays what upstream set (docs/modifications.md, 2026-12-11).
 """Minimal check: AGENTS.md does not grow past its size cap (spec blave-vs-general-fixes §2).
 
 The whole file goes into the system prompt every turn on the Blave runtime (the user's credit on
@@ -12,6 +15,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAP = 41603   # characters; raising it needs Wei's OK, with the reason in the commit message
+# AutoTradeSys fork: its one-line modification notice (238) + the Type B rule's SinoPac stocks (34); a new fork
+# line in AGENTS.md raises this in the same commit, with the reason (the user's call in this fork)
+FORK_EXTRA = 272
+CAP += FORK_EXTRA
 
 n = len(open(os.path.join(ROOT, "AGENTS.md"), encoding="utf-8").read())
 if n > CAP:
